@@ -998,7 +998,7 @@ async function preflightCandidate(
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error('Upstream connection timed out')), 18000);
+    const timer = setTimeout(() => controller.abort(new Error('Upstream connection timed out')), 45000);
     const onExternalAbort = () => controller.abort(new Error('Client disconnected'));
     if (abortSignal) {
       if (abortSignal.aborted) {
@@ -1480,7 +1480,7 @@ async function runFfprobeViaFfmpeg(
     const headerArg = skipHeaders ? '' : buildFfmpegHeaderArg(headers);
     const args = [
       '-hide_banner',
-      '-rw_timeout', '18000000',
+      '-rw_timeout', '45000000',
       '-probesize', '1500000',
       '-analyzeduration', '1500000'
     ];
@@ -2540,7 +2540,7 @@ export async function streamTransmuxedMp4(
   const args: string[] = [
     '-hide_banner',
     '-loglevel', 'error',
-    '-rw_timeout', '25000000',
+    '-rw_timeout', '60000000',
     '-fflags', '+genpts',
     '-probesize', '2500000',
     '-analyzeduration', '2000000',
@@ -2684,7 +2684,7 @@ export async function streamTransmuxedMp4(
         });
       }
     }
-  }, 45000);
+  }, 90000);
 
   req.on('close', cleanup);
   res.on('close', cleanup);
@@ -2831,14 +2831,14 @@ export async function extractEmbeddedSubtitleVtt(
   // Extract a 3-minute window per request so remote MKVs finish fast and flush cues cleanly.
   // Do NOT combine -copyts with -t (FFmpeg exits with 0 cues when -ss > -t); instead shift timestamps in JS.
   const windowDurationSec = IS_SERVERLESS ? 150 : 210;
-  const timeoutMs = IS_SERVERLESS ? 22000 : 35000;
+  const timeoutMs = IS_SERVERLESS ? 45000 : 60000;
 
   return new Promise(resolve => {
     const headerArg = skipHeaders ? '' : buildFfmpegHeaderArg(resolved.headers);
     const args = [
       '-hide_banner',
       '-loglevel', 'error',
-      '-rw_timeout', '20000000',
+      '-rw_timeout', '45000000',
       '-probesize', '500000',
       '-analyzeduration', '500000'
     ];
@@ -3204,7 +3204,7 @@ async function runHlsSegmentEncode(
   const args: string[] = [
     '-hide_banner',
     '-loglevel', 'error',
-    '-rw_timeout', IS_SERVERLESS ? '20000000' : '25000000',
+    '-rw_timeout', IS_SERVERLESS ? '45000000' : '60000000',
     '-probesize', hasMappedIndices ? '2000000' : '3500000',
     '-analyzeduration', hasMappedIndices ? '1500000' : '2500000',
     '-reconnect', '1',
@@ -3325,7 +3325,7 @@ async function runHlsSegmentEncode(
 
       const segTimer = setTimeout(() => {
         finish({ ok: false, status: 504, error: 'Timed out encoding HLS transmux segment' });
-      }, IS_SERVERLESS ? 35000 : 55000);
+      }, IS_SERVERLESS ? 60000 : 120000);
 
       if (jobAbort.signal.aborted) {
         onAbort();

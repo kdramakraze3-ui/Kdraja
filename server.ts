@@ -5190,7 +5190,7 @@ app.all('/api/proxy/pixeldrain/:fileId', async (req: Request, res: Response) => 
       }
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), IS_SERVERLESS ? 25000 : 45000);
+      const timeout = setTimeout(() => controller.abort(), IS_SERVERLESS ? 60000 : 120000);
       res.once('close', () => {
         if (!res.writableEnded) controller.abort();
       });
@@ -5954,7 +5954,7 @@ app.get('/api/proxy/stream', async (req: Request, res: Response) => {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), IS_SERVERLESS ? 25000 : 45000);
+    const timeout = setTimeout(() => controller.abort(), IS_SERVERLESS ? 60000 : 120000);
     res.once('close', () => {
       if (!res.writableEnded) controller.abort();
     });

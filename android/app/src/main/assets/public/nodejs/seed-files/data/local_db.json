@@ -128,23 +128,23 @@
       "title": "The Mentalist",
       "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt1196946?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
       "backdropUrl": "https://image.tmdb.org/t/p/original/rJFqKcmMSttdNP58l0dVzY2NcTA.jpg",
-      "stillUrl": "https://image.tmdb.org/t/p/w780/cqz32gA4KSvraRU9wLPdgbVsT4F.jpg",
+      "stillUrl": "https://image.tmdb.org/t/p/w780/3cwaUBQmOSjCMjMqDIpaT5jOopu.jpg",
       "mediaType": "tv",
       "season": 4,
-      "episode": 2,
+      "episode": 10,
       "currentSeason": 4,
-      "currentEpisode": 2,
-      "episodeTitle": "Little Red Book",
-      "currentEpisodeTitle": "Little Red Book",
+      "currentEpisode": 10,
+      "episodeTitle": "Fugue in Red",
+      "currentEpisodeTitle": "Fugue in Red",
       "progress": 1,
       "progressPercent": 1,
-      "duration": 2571,
-      "totalDurationSeconds": 2571,
-      "playbackSeconds": 20,
+      "duration": 2548,
+      "totalDurationSeconds": 2548,
+      "playbackSeconds": 38,
       "completedEpisode": false,
       "isCatchUp": false,
-      "updatedAt": "2026-12-30T07:12:30.676Z",
-      "lastWatchedAt": "2026-12-30T07:12:30.676Z",
+      "updatedAt": "2026-12-30T14:31:54.593Z",
+      "lastWatchedAt": "2026-12-30T14:31:54.593Z",
       "nextEpisode": {
         "seasonNumber": 4,
         "episodeNumber": 2,
@@ -154,6 +154,25 @@
       },
       "unwatchedEpisodesCount": 80,
       "caughtUp": false
+    },
+    {
+      "mediaId": "550",
+      "title": "Fight Club",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/movie/tt0137523?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/c6OLXfKAk5BKeR6broC8pYiCquX.jpg",
+      "stillUrl": "",
+      "mediaType": "movie",
+      "progress": 100,
+      "progressPercent": 100,
+      "duration": 3600,
+      "totalDurationSeconds": 3600,
+      "playbackSeconds": 3600,
+      "completedEpisode": true,
+      "isCatchUp": false,
+      "updatedAt": "2026-12-30T07:26:33.729Z",
+      "lastWatchedAt": "2026-12-30T07:26:33.729Z",
+      "currentSeason": 1,
+      "currentEpisode": 1
     },
     {
       "mediaId": "tmdb-movie-550",
@@ -338,25 +357,6 @@
       "isCatchUp": false,
       "updatedAt": "2026-12-23T08:42:16.731Z",
       "lastWatchedAt": "2026-12-23T08:42:16.731Z",
-      "currentSeason": 1,
-      "currentEpisode": 1
-    },
-    {
-      "mediaId": "550",
-      "title": "Fight Club",
-      "posterUrl": "https://pictorium.elfhosted.com/api/poster/movie/tt0137523?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=d7e1a1a1ef&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
-      "backdropUrl": "https://image.tmdb.org/t/p/original/c6OLXfKAk5BKeR6broC8pYiCquX.jpg",
-      "stillUrl": "",
-      "mediaType": "movie",
-      "progress": 2,
-      "progressPercent": 2,
-      "duration": 635,
-      "totalDurationSeconds": 635,
-      "playbackSeconds": 12,
-      "completedEpisode": false,
-      "isCatchUp": false,
-      "updatedAt": "2026-12-23T08:18:56.702Z",
-      "lastWatchedAt": "2026-12-23T08:18:56.702Z",
       "currentSeason": 1,
       "currentEpisode": 1
     },
@@ -30749,20 +30749,22 @@
                 "isRequired": false,
                 "name": "genre",
                 "options": [
-                  "Adventure",
                   "Action",
+                  "Adventure",
                   "Sci-Fi",
                   "Fantasy",
                   "Comedy",
-                  "Animation",
                   "Drama",
+                  "Animation",
                   "Family",
                   "Thriller",
                   "Mystery",
                   "Crime",
                   "Horror",
+                  "History",
+                  "War",
                   "Romance",
-                  "Music"
+                  "Western"
                 ],
                 "optionsLimit": 1
               },
@@ -30783,17 +30785,17 @@
                 "isRequired": false,
                 "name": "genre",
                 "options": [
-                  "Drama",
                   "Action",
-                  "Fantasy",
+                  "Drama",
                   "Adventure",
+                  "Fantasy",
+                  "Sci-Fi",
                   "Comedy",
                   "Thriller",
-                  "Sci-Fi",
-                  "Romance",
-                  "Crime",
                   "Animation",
+                  "Romance",
                   "Mystery",
+                  "Crime",
                   "Horror",
                   "History",
                   "Sport"
@@ -30898,8 +30900,8 @@
                   "Drama",
                   "Comedy",
                   "Action",
-                  "Thriller",
                   "Animation",
+                  "Thriller",
                   "Crime",
                   "Adventure",
                   "Fantasy",
@@ -30907,23 +30909,23 @@
                   "Romance",
                   "Sci-Fi",
                   "Family",
-                  "History",
                   "Horror",
                   "Reality-TV",
+                  "History",
                   "Documentary",
                   "Game-Show",
                   "Sport",
                   "Short",
-                  "War",
                   "Biography",
                   "Music",
+                  "War",
                   "Musical",
-                  "Western",
                   "Talk-Show",
+                  "Western",
                   "News",
+                  "Sci-Fi & Fantasy",
                   "Action & Adventure",
-                  "Reality",
-                  "Sci-Fi & Fantasy"
+                  "Kids"
                 ],
                 "optionsLimit": 1
               },
@@ -30945,28 +30947,30 @@
                 "name": "genre",
                 "options": [
                   "Drama",
+                  "Action",
                   "Thriller",
                   "Comedy",
-                  "Action",
                   "Adventure",
                   "Sci-Fi",
                   "Fantasy",
                   "Crime",
                   "Horror",
-                  "Family",
                   "Romance",
+                  "Family",
                   "Animation",
                   "Mystery",
                   "Biography",
                   "History",
-                  "Documentary",
-                  "Musical",
                   "War",
+                  "Musical",
+                  "Documentary",
                   "Music",
                   "Sport",
                   "Western",
                   "Short",
-                  "News"
+                  "News",
+                  "Talk-Show",
+                  "TV Movie"
                 ],
                 "optionsLimit": 1
               },
@@ -31064,24 +31068,11 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072254",
-            "name": "Alien Encounters",
+            "id": "aicat_list_for_you_1072249",
+            "name": "Heroes Assemble",
             "pageSize": 50,
             "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072253",
-            "name": "Comfort Comedy",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "type": "movie"
           },
           {
             "extra": [
@@ -31103,11 +31094,11 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072249",
-            "name": "Heroes Assemble",
+            "id": "aicat_list_for_you_1072255",
+            "name": "Gangsters, Mobs & Cartels",
             "pageSize": 50,
             "showInHome": true,
-            "type": "movie"
+            "type": "series"
           },
           {
             "extra": [
@@ -31168,8 +31159,21 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072255",
-            "name": "Gangsters, Mobs & Cartels",
+            "id": "aicat_list_for_you_1072253",
+            "name": "Comfort Comedy",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072254",
+            "name": "Alien Encounters",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -31630,28 +31634,6 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_because_watched_series_seed_583221",
-            "name": "100 Days of Deception",
-            "pageSize": 50,
-            "showInHome": false,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "default": "None",
-                "isRequired": true,
-                "name": "genre",
-                "options": [
-                  "None"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_because_watched_seed_role_director_7359",
             "name": "Director - Bryan Singer",
             "pageSize": 50,
@@ -31718,8 +31700,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_because_watched_seed_role_writer_3303",
-            "name": "Writer - Hawk Ostby",
+            "id": "aicat_because_watched_seed_role_writer_3306",
+            "name": "Writer - Mark Fergus",
             "pageSize": 50,
             "showInHome": false,
             "type": "all"
@@ -32226,72 +32208,6 @@
             ],
             "id": "aicat_because_watched_seed_role_creator_494639",
             "name": "Creator - Moon Soo-jeong",
-            "pageSize": 50,
-            "showInHome": false,
-            "type": "all"
-          },
-          {
-            "extra": [
-              {
-                "default": "None",
-                "isRequired": true,
-                "name": "genre",
-                "options": [
-                  "None"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_because_watched_seed_role_director_266770",
-            "name": "Director - Yoo In-sik",
-            "pageSize": 50,
-            "showInHome": false,
-            "type": "all"
-          },
-          {
-            "extra": [
-              {
-                "default": "None",
-                "isRequired": true,
-                "name": "genre",
-                "options": [
-                  "None"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_because_watched_seed_role_creator_494819",
-            "name": "Creator - Ryu Bo-ri",
-            "pageSize": 50,
-            "showInHome": false,
-            "type": "all"
-          },
-          {
-            "extra": [
-              {
-                "default": "None",
-                "isRequired": true,
-                "name": "genre",
-                "options": [
-                  "None"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_because_watched_seed_role_writer_3306",
-            "name": "Writer - Mark Fergus",
             "pageSize": 50,
             "showInHome": false,
             "type": "all"

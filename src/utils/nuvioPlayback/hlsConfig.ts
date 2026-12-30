@@ -5,8 +5,8 @@ import type Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 import { HLS_MAX_FRAGMENTS_WITHOUT_VIDEO } from './hlsNetworkErrorPolicy.js';
 
-export const NUVIO_HLS_FIRST_BYTE_TIMEOUT_MS = 20_000;
-export const NUVIO_HLS_MANIFEST_MAX_LOAD_MS = 30_000;
+export const NUVIO_HLS_FIRST_BYTE_TIMEOUT_MS = 45_000;
+export const NUVIO_HLS_MANIFEST_MAX_LOAD_MS = 60_000;
 
 export function buildNuvioHlsConfig(opts: {
   isTransmuxHls: boolean;
@@ -65,33 +65,33 @@ export function buildNuvioHlsConfig(opts: {
     // Nuvio/Android parity retry policies: retry transient 5xx/timeouts while buffered media plays
     playlistLoadPolicy: {
       default: {
-        maxTimeToFirstByteMs: isTransmuxHls ? 90_000 : NUVIO_HLS_FIRST_BYTE_TIMEOUT_MS,
-        maxLoadTimeMs: isTransmuxHls ? 120_000 : 25_000,
-        timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
-        errorRetry: { maxNumRetry: isTransmuxHls ? 4 : 10, retryDelayMs: 750, maxRetryDelayMs: 5000 }
+        maxTimeToFirstByteMs: isTransmuxHls ? 180_000 : NUVIO_HLS_FIRST_BYTE_TIMEOUT_MS,
+        maxLoadTimeMs: isTransmuxHls ? 180_000 : 60_000,
+        timeoutRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 2000 },
+        errorRetry: { maxNumRetry: isTransmuxHls ? 5 : 10, retryDelayMs: 1000, maxRetryDelayMs: 6000 }
       }
     },
     manifestLoadPolicy: {
       default: {
-        maxTimeToFirstByteMs: isTransmuxHls ? 120_000 : NUVIO_HLS_MANIFEST_MAX_LOAD_MS,
-        maxLoadTimeMs: isTransmuxHls ? 120_000 : NUVIO_HLS_MANIFEST_MAX_LOAD_MS,
-        timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
-        errorRetry: { maxNumRetry: isTransmuxHls ? 3 : 2, retryDelayMs: 750, maxRetryDelayMs: 8000 }
+        maxTimeToFirstByteMs: isTransmuxHls ? 180_000 : NUVIO_HLS_MANIFEST_MAX_LOAD_MS,
+        maxLoadTimeMs: isTransmuxHls ? 180_000 : NUVIO_HLS_MANIFEST_MAX_LOAD_MS,
+        timeoutRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 2000 },
+        errorRetry: { maxNumRetry: isTransmuxHls ? 4 : 3, retryDelayMs: 1000, maxRetryDelayMs: 8000 }
       }
     },
     fragLoadPolicy: {
       default: {
-        maxTimeToFirstByteMs: isTransmuxHls ? 120_000 : NUVIO_HLS_FIRST_BYTE_TIMEOUT_MS,
-        maxLoadTimeMs: 120_000,
-        timeoutRetry: { maxNumRetry: isTransmuxHls ? 3 : 4, retryDelayMs: 0, maxRetryDelayMs: 0 },
-        errorRetry: { maxNumRetry: isTransmuxHls ? 4 : 6, retryDelayMs: 750, maxRetryDelayMs: 8000 }
+        maxTimeToFirstByteMs: isTransmuxHls ? 180_000 : NUVIO_HLS_FIRST_BYTE_TIMEOUT_MS,
+        maxLoadTimeMs: 180_000,
+        timeoutRetry: { maxNumRetry: isTransmuxHls ? 4 : 5, retryDelayMs: 500, maxRetryDelayMs: 2000 },
+        errorRetry: { maxNumRetry: isTransmuxHls ? 5 : 8, retryDelayMs: 1000, maxRetryDelayMs: 8000 }
       }
     },
     keyLoadPolicy: {
       default: {
         maxTimeToFirstByteMs: NUVIO_HLS_FIRST_BYTE_TIMEOUT_MS,
-        maxLoadTimeMs: 20_000,
-        timeoutRetry: { maxNumRetry: 1, retryDelayMs: 1000, maxRetryDelayMs: 20_000, backoff: 'linear' },
+        maxLoadTimeMs: 45_000,
+        timeoutRetry: { maxNumRetry: 2, retryDelayMs: 1000, maxRetryDelayMs: 20_000, backoff: 'linear' },
         errorRetry: { maxNumRetry: 8, retryDelayMs: 1000, maxRetryDelayMs: 20_000, backoff: 'linear' }
       }
     },

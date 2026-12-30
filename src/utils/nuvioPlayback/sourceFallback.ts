@@ -5,7 +5,7 @@ import { AddonStreamItem } from '../../types/index.js';
 import { pickBestPlayableStream } from '../streamSourceSelection.js';
 
 export const SOURCE_FALLBACK_MAX_SOURCES = 3;
-export const SOURCE_STARTUP_TIMEOUT_MS = 15_000;
+export const SOURCE_STARTUP_TIMEOUT_MS = 45_000;
 
 function streamInfoHash(stream?: Partial<AddonStreamItem> | null): string {
   return String(stream?.infoHash || '').trim().toLowerCase();

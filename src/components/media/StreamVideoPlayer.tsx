@@ -19,7 +19,8 @@ import {
   Layers,
   FastForward,
   RotateCcw,
-  RotateCw
+  RotateCw,
+  X
 } from 'lucide-react';
 import { AddonStreamItem, EpisodeInfo, TorrentStatusResponse } from '../../types/index.js';
 import { api } from '../../services/api.js';
@@ -232,6 +233,36 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   const isBufferingRef = useRef(false);
   isBufferingRef.current = isBuffering;
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [visiblePlayerError, setVisiblePlayerError] = useState<string | null>(null);
+  const errorShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Wait before showing error popup so transient buffering/retries recover silently,
+  // and immediately clear/hide any error popup whenever video is actively playing.
+  useEffect(() => {
+    if (errorShowTimerRef.current) {
+      clearTimeout(errorShowTimerRef.current);
+      errorShowTimerRef.current = null;
+    }
+    if (isPlaying) {
+      setPlayerError(null);
+      setVisiblePlayerError(null);
+      return;
+    }
+    if (!playerError) {
+      setVisiblePlayerError(null);
+      return;
+    }
+    errorShowTimerRef.current = setTimeout(() => {
+      setVisiblePlayerError(prev => (prev === playerError ? prev : playerError));
+      errorShowTimerRef.current = null;
+    }, 6000);
+    return () => {
+      if (errorShowTimerRef.current) {
+        clearTimeout(errorShowTimerRef.current);
+        errorShowTimerRef.current = null;
+      }
+    };
+  }, [playerError, isPlaying]);
   const [usingProxy, setUsingProxy] = useState(false);
   const [usingTransmux, setUsingTransmux] = useState(false);
   const [forceProgressive, setForceProgressive] = useState(false);
@@ -890,9 +921,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     if (!isBuffering || !isDirectVideo || !effectiveMediaUrl || playerError || isMagnet || isEmbed) {
       return;
     }
-    // Nuvio startup timeout is 15s for direct/HLS streams; keep 45s headroom when server FFmpeg transmux is warming up
+    // Nuvio startup timeout is 45s for direct/HLS streams; keep 90s headroom when server FFmpeg transmux is warming up
     const isTransmuxWarmup = usingTransmux || effectiveMediaUrl.includes('/api/proxy/transmux');
-    const timeoutMs = isTransmuxWarmup ? 45_000 : SOURCE_STARTUP_TIMEOUT_MS;
+    const timeoutMs = isTransmuxWarmup ? 90_000 : SOURCE_STARTUP_TIMEOUT_MS;
     const timer = setTimeout(() => {
       if (!isBufferingRef.current) return;
       const v = videoRef.current;
@@ -2021,6 +2052,12 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   // Handle native video time and buffering updates
   const handleTimeUpdate = () => {
     const video = videoRef.current;
+    if (video && !video.paused && !video.ended && video.readyState >= 2) {
+      if (playerError || visiblePlayerError) {
+        setPlayerError(null);
+        setVisiblePlayerError(null);
+      }
+    }
     if (!video) return;
     if (video.readyState >= 3 && !video.seeking) {
       if (video.currentTime > 0) hasPresentedFrameRef.current = true;
@@ -3687,6 +3724,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               onPlaying={() => {
                 stopBuffering();
                 setIsPlaying(true);
+                setPlayerError(null);
+                setVisiblePlayerError(null);
               }}
               onPause={() => {
                 setIsPlaying(false);
@@ -4334,14 +4373,25 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         onCopyLink={handleCopyLink}
       />
 
-      {/* Error Notice Overlay Banner */}
-      {playerError && (
+      {/* Error Notice Overlay Banner (delayed 6s, never visible while video is playing) */}
+      {visiblePlayerError && !isPlaying && (
         <div className="absolute bottom-24 inset-x-3 sm:inset-x-6 p-3.5 bg-[#19120b]/95 border border-amber-500/40 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200 z-40 backdrop-blur-xl shadow-2xl">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>{playerError}</span>
+            <span>{visiblePlayerError}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              onClick={() => {
+                setPlayerError(null);
+                setVisiblePlayerError(null);
+              }}
+              className="min-w-[34px] min-h-[34px] rounded-lg bg-white/10 hover:bg-white/20 text-zinc-200 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
             {onSelectStream && availableStreams.length > 1 && (
               <button
                 type="button"
