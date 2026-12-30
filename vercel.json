@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/public",
+  "functions": {
+    "api/[...route].ts": {
+      "maxDuration": 60,
+      "includeFiles": "{node_modules/ffmpeg-static/**,data/**,server/collections.lock.json,public/manifest.json,public/assets/aistudio/*.json}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!api/|assets/|manifest\\.json|embedded-seed\\.json).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

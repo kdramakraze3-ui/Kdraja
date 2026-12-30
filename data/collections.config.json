@@ -1,0 +1,397 @@
+[
+  {
+    "id": "home",
+    "title": "Home",
+    "type": "home",
+    "route": "/",
+    "sidebarGroup": "Browse",
+    "order": 1
+  },
+  {
+    "id": "genres",
+    "title": "Genres",
+    "type": "genre",
+    "route": "/genres",
+    "sidebarGroup": "Browse",
+    "order": 2
+  },
+  {
+    "id": "discover",
+    "title": "Discover",
+    "type": "system",
+    "route": "/discover",
+    "sidebarGroup": "Browse",
+    "order": 3
+  },
+  {
+    "id": "recommendations",
+    "title": "For You",
+    "type": "system",
+    "route": "/recommendations",
+    "sidebarGroup": "Browse",
+    "order": 4
+  },
+  {
+    "id": "search",
+    "title": "Search",
+    "type": "system",
+    "route": "/search",
+    "sidebarGroup": "Browse",
+    "order": 5
+  },
+  {
+    "id": "movies",
+    "title": "Movies",
+    "type": "category",
+    "route": "/category/movies",
+    "sidebarGroup": "Catalogs",
+    "order": 10
+  },
+  {
+    "id": "tv",
+    "title": "TV Series",
+    "type": "category",
+    "route": "/category/series",
+    "sidebarGroup": "Catalogs",
+    "order": 11
+  },
+  {
+    "id": "anime-calendar",
+    "title": "Anime Schedule",
+    "type": "system",
+    "route": "/anime-calendar",
+    "sidebarGroup": "Catalogs",
+    "order": 12
+  },
+  {
+    "id": "schedule",
+    "title": "TV Schedule",
+    "type": "system",
+    "route": "/schedule",
+    "sidebarGroup": "Catalogs",
+    "order": 13
+  },
+  {
+    "id": "collection-mcu",
+    "title": "Marvel Cinematic Universe",
+    "type": "category",
+    "route": "/collection/mcu",
+    "order": 15
+  },
+  {
+    "id": "collection-star-wars",
+    "title": "Star Wars Saga",
+    "type": "category",
+    "route": "/collection/star-wars",
+    "order": 16
+  },
+  {
+    "id": "collection-harry-potter",
+    "title": "Harry Potter / Wizarding World",
+    "type": "category",
+    "route": "/collection/harry-potter",
+    "order": 17
+  },
+  {
+    "id": "collection-dc",
+    "title": "DC Universe",
+    "type": "category",
+    "route": "/collection/dc",
+    "order": 18
+  },
+  {
+    "id": "collection-lotr",
+    "title": "Lord of the Rings / Middle-earth",
+    "type": "category",
+    "route": "/collection/lotr",
+    "order": 19
+  },
+  {
+    "id": "collection-fast-furious",
+    "title": "Fast and Furious",
+    "type": "category",
+    "route": "/collection/fast-and-furious",
+    "order": 20
+  },
+  {
+    "id": "collection-mission-impossible",
+    "title": "Mission Impossible",
+    "type": "category",
+    "route": "/collection/mission-impossible",
+    "order": 21
+  },
+  {
+    "id": "collection-james-bond",
+    "title": "James Bond 007",
+    "type": "category",
+    "route": "/collection/james-bond",
+    "order": 22
+  },
+  {
+    "id": "collection-john-wick",
+    "title": "John Wick Universe",
+    "type": "category",
+    "route": "/collection/john-wick",
+    "order": 23
+  },
+  {
+    "id": "collection-jurassic-park",
+    "title": "Jurassic Park / World",
+    "type": "category",
+    "route": "/collection/jurassic-park",
+    "order": 24
+  },
+  {
+    "id": "collection-pirates",
+    "title": "Pirates of the Caribbean",
+    "type": "category",
+    "route": "/collection/pirates",
+    "order": 25
+  },
+  {
+    "id": "collection-conjuring",
+    "title": "The Conjuring Universe",
+    "type": "category",
+    "route": "/collection/conjuring",
+    "order": 26
+  },
+  {
+    "id": "collection-xmen",
+    "title": "X-Men Universe",
+    "type": "category",
+    "route": "/collection/x-men",
+    "order": 27
+  },
+  {
+    "id": "collection-spider-man",
+    "title": "Marvel Spider-Man Collection",
+    "type": "category",
+    "route": "/collection/spider-man",
+    "order": 28
+  },
+  {
+    "id": "category-k-drama",
+    "title": "K-Drama",
+    "type": "category",
+    "route": "/category/k-drama",
+    "sidebarGroup": "Regions",
+    "countryCode": "KR",
+    "order": 30
+  },
+  {
+    "id": "category-anime",
+    "title": "Anime",
+    "type": "category",
+    "route": "/category/anime",
+    "sidebarGroup": "Regions",
+    "countryCode": "JP",
+    "order": 31
+  },
+  {
+    "id": "category-c-drama",
+    "title": "C-Drama",
+    "type": "category",
+    "route": "/category/c-drama",
+    "sidebarGroup": "Regions",
+    "countryCode": "CN",
+    "order": 32
+  },
+  {
+    "id": "category-thai-drama",
+    "title": "Thai Drama",
+    "type": "category",
+    "route": "/category/thai-drama",
+    "sidebarGroup": "Regions",
+    "countryCode": "TH",
+    "order": 33
+  },
+  {
+    "id": "category-j-drama",
+    "title": "J-Drama",
+    "type": "category",
+    "route": "/category/j-drama",
+    "sidebarGroup": "Regions",
+    "countryCode": "JP",
+    "order": 34
+  },
+  {
+    "id": "category-indian",
+    "title": "Indian",
+    "type": "category",
+    "route": "/category/indian",
+    "sidebarGroup": "Regions",
+    "countryCode": "IN",
+    "order": 35
+  },
+  {
+    "id": "category-british",
+    "title": "British",
+    "type": "category",
+    "route": "/category/british",
+    "sidebarGroup": "Regions",
+    "countryCode": "GB",
+    "order": 36
+  },
+  {
+    "id": "category-american",
+    "title": "American",
+    "type": "category",
+    "route": "/category/american",
+    "sidebarGroup": "Regions",
+    "countryCode": "US",
+    "order": 37
+  },
+  {
+    "id": "ott",
+    "title": "All Platforms",
+    "type": "ott",
+    "route": "/ott",
+    "sidebarGroup": "Studios & Platforms",
+    "order": 40
+  },
+  {
+    "id": "netflix",
+    "title": "Netflix",
+    "type": "brand",
+    "route": "/brand/netflix",
+    "sidebarGroup": "Studios & Platforms",
+    "order": 41
+  },
+  {
+    "id": "disney-plus",
+    "title": "Disney+",
+    "type": "brand",
+    "route": "/brand/disney-plus",
+    "sidebarGroup": "Studios & Platforms",
+    "order": 42
+  },
+  {
+    "id": "prime-video",
+    "title": "Amazon Prime Video",
+    "type": "brand",
+    "route": "/brand/prime-video",
+    "sidebarGroup": "Studios & Platforms",
+    "order": 43
+  },
+  {
+    "id": "max",
+    "title": "Max / HBO",
+    "type": "brand",
+    "route": "/brand/max",
+    "sidebarGroup": "Studios & Platforms",
+    "order": 44
+  },
+  {
+    "id": "apple-tv",
+    "title": "Apple TV+",
+    "type": "brand",
+    "route": "/brand/apple-tv",
+    "sidebarGroup": "Studios & Platforms",
+    "order": 45
+  },
+  {
+    "id": "genre-action",
+    "title": "Action",
+    "type": "genre",
+    "route": "/genre/action",
+    "order": 50
+  },
+  {
+    "id": "genre-adventure",
+    "title": "Adventure",
+    "type": "genre",
+    "route": "/genre/adventure",
+    "order": 51
+  },
+  {
+    "id": "genre-animation",
+    "title": "Animation",
+    "type": "genre",
+    "route": "/genre/animation",
+    "order": 52
+  },
+  {
+    "id": "genre-comedy",
+    "title": "Comedy",
+    "type": "genre",
+    "route": "/genre/comedy",
+    "order": 53
+  },
+  {
+    "id": "genre-crime",
+    "title": "Crime",
+    "type": "genre",
+    "route": "/genre/crime",
+    "order": 54
+  },
+  {
+    "id": "genre-documentary",
+    "title": "Documentary",
+    "type": "genre",
+    "route": "/genre/documentary",
+    "order": 55
+  },
+  {
+    "id": "genre-drama",
+    "title": "Drama",
+    "type": "genre",
+    "route": "/genre/drama",
+    "order": 56
+  },
+  {
+    "id": "genre-family",
+    "title": "Family",
+    "type": "genre",
+    "route": "/genre/family",
+    "order": 57
+  },
+  {
+    "id": "genre-fantasy",
+    "title": "Fantasy",
+    "type": "genre",
+    "route": "/genre/fantasy",
+    "order": 58
+  },
+  {
+    "id": "genre-horror",
+    "title": "Horror",
+    "type": "genre",
+    "route": "/genre/horror",
+    "order": 60
+  },
+  {
+    "id": "genre-mystery",
+    "title": "Mystery",
+    "type": "genre",
+    "route": "/genre/mystery",
+    "order": 61
+  },
+  {
+    "id": "genre-romance",
+    "title": "Romance",
+    "type": "genre",
+    "route": "/genre/romance",
+    "order": 62
+  },
+  {
+    "id": "genre-sci-fi",
+    "title": "Sci-Fi",
+    "type": "genre",
+    "route": "/genre/sci-fi",
+    "order": 63
+  },
+  {
+    "id": "genre-thriller",
+    "title": "Thriller",
+    "type": "genre",
+    "route": "/genre/thriller",
+    "order": 64
+  },
+  {
+    "id": "genre-anime",
+    "title": "Anime",
+    "type": "genre",
+    "route": "/genre/anime",
+    "order": 67
+  }
+]

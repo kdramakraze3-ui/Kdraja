@@ -1,0 +1,9 @@
+android/
+dist/
+.github/
+*.apk
+*.aab
+*.log
+tmp/
+public/assets/aistudio/Screenshot_*
+.aistudio/

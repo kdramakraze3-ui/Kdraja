@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" class="bg-[#0b0c09]" style="background-color: #0b0c09; color-scheme: dark;">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0c09" />
+    <title>Pineapple Nuvio — Personal Streaming Tracker & Companion</title>
+    <meta name="description" content="Personal streaming tracker, Nuvio companion, and Trakt alternative with Netflix-style interface, TMDB and TVDB metadata resolution, and watch history synchronization." />
+    <meta property="og:title" content="Pineapple Nuvio — Personal Streaming Tracker & Companion" />
+    <meta property="og:description" content="Personal streaming tracker, Nuvio companion, and Trakt alternative with Netflix-style interface, TMDB and TVDB metadata resolution, and watch history synchronization." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0c09'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23facc15'/%3E%3C/svg%3E" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="PINEAPPLE+" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Bricolage+Grotesque:wght@500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <style>html,body{min-height:100vh;margin:0;padding:0;color:#f5f5f5!important;background-color:#0b0c09!important}#root{background-color:#0b0c09;min-height:100vh}</style>
+    <script>
+      (function() {
+        function showBootFallback(reason) {
+          var loader = document.getElementById('initial-preloader');
+          if (!loader) return;
+          var msg = reason ? String(reason).slice(0, 180) : 'Taking longer than expected to load.';
+          loader.innerHTML = '<div style="padding: 24px; max-width: 380px; text-align: center; background: #131510; border: 1px solid rgba(245, 184, 0, 0.3); border-radius: 16px; margin: 16px;"><div style="font-size: 16px; font-weight: bold; color: #f5b800; margin-bottom: 8px;">Pineapple+</div><div style="font-size: 12px; color: #a1a1aa; margin-bottom: 16px; word-break: break-word;">' + msg.replace(/</g, '&lt;') + '</div><button onclick="location.reload()" style="padding: 8px 18px; border-radius: 10px; background: #f5b800; color: #000; font-weight: 600; border: none; cursor: pointer;">Reload Application</button></div>';
+        }
+        window.__showBootFallback = showBootFallback;
+        window.addEventListener('error', function(event) {
+          if (document.getElementById('initial-preloader')) {
+            showBootFallback(event && event.message ? event.message : 'Script error while starting app.');
+          }
+        });
+        window.addEventListener('unhandledrejection', function(event) {
+          if (document.getElementById('initial-preloader')) {
+            var r = event && event.reason;
+            showBootFallback(r && r.message ? r.message : (r || 'Network error while starting app.'));
+          }
+        });
+        setTimeout(function() {
+          if (document.getElementById('initial-preloader')) {
+            showBootFallback('Connection is slow. Tap Reload to try again.');
+          }
+        }, 12000);
+      })();
+    </script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script type="module" crossorigin src="/assets/index-DuNp_ppW.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/dist-D2r-QyNc.js">
+    <link rel="modulepreload" crossorigin href="/assets/createLucideIcon-ChzhywsM.js">
+    <link rel="modulepreload" crossorigin href="/assets/posterPattern-BUgSldjb.js">
+    <link rel="modulepreload" crossorigin href="/assets/accountsAuth-VbUbf0yN.js">
+    <link rel="modulepreload" crossorigin href="/assets/check-CZz0XQra.js">
+    <link rel="modulepreload" crossorigin href="/assets/chevron-left-D7zSsPpd.js">
+    <link rel="modulepreload" crossorigin href="/assets/chevron-right-BetpYHQa.js">
+    <link rel="modulepreload" crossorigin href="/assets/external-link-o8JacV--.js">
+    <link rel="modulepreload" crossorigin href="/assets/film-CRPqsXDB.js">
+    <link rel="modulepreload" crossorigin href="/assets/heart-CQSHvBSH.js">
+    <link rel="modulepreload" crossorigin href="/assets/loader-circle-Ded5twEs.js">
+    <link rel="modulepreload" crossorigin href="/assets/usePosterRefreshToken-CC6R2C_w.js">
+    <link rel="modulepreload" crossorigin href="/assets/usePosterColorGlow-Bhu4ZTxV.js">
+    <link rel="modulepreload" crossorigin href="/assets/usePosterUrlPattern-DOVvYAeL.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-lZsbfZnd.css">
+  </head>
+  <body class="bg-[#0b0c09] text-zinc-100 min-h-screen" style="background-color: #0b0c09; color: #f5f5f5; margin: 0; min-height: 100vh;">
+    <div id="root" style="min-height: 100vh; background-color: #0b0c09;">
+      <div id="initial-preloader" style="position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #0b0c09; color: #f5f5f5; z-index: 99999; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+        <div style="width: 44px; height: 44px; border: 3px solid rgba(245, 184, 0, 0.15); border-top: 3px solid #f5b800; border-radius: 50%; animation: pplus-spin 0.75s linear infinite; margin-bottom: 14px;"></div>
+        <div style="font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #f5b800;">Pineapple+</div>
+        <div style="font-size: 11px; color: rgba(255, 255, 255, 0.45); margin-top: 6px; font-family: monospace;">Loading entertainment experience...</div>
+        <style>@keyframes pplus-spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}</style>
+      </div>
+    </div>
+  </body>
+</html>
+

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#050507</color>
+    <color name="colorPrimaryDark">#050507</color>
+    <color name="colorAccent">#F5B800</color>
+    <color name="pineappleSplashBackground">#050507</color>
+</resources>
