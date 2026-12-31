@@ -124,6 +124,46 @@
   "watchHistory": [],
   "continueWatching": [
     {
+      "mediaId": "tt12042730",
+      "title": "Project Hail Mary",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/movie/tt12042730?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/o8d54pvtPMYQdR5uPSYaMzKZJdB.jpg",
+      "stillUrl": "",
+      "mediaType": "movie",
+      "progress": 13,
+      "progressPercent": 13,
+      "duration": 9644,
+      "totalDurationSeconds": 9644,
+      "playbackSeconds": 1223,
+      "completedEpisode": false,
+      "isCatchUp": false,
+      "updatedAt": "2026-12-31T06:51:28.984Z",
+      "lastWatchedAt": "2026-12-31T06:51:28.984Z"
+    },
+    {
+      "mediaId": "tmdb-tv-76479",
+      "title": "The Boys",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt1190634?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/bq28ajZaoMyzEIm6REelqyqtEDZ.jpg",
+      "stillUrl": "https://image.tmdb.org/t/p/w780/goKrbjePcjv6eJ7covjw0MPT62V.jpg",
+      "mediaType": "tv",
+      "season": 1,
+      "episode": 1,
+      "currentSeason": 1,
+      "currentEpisode": 1,
+      "episodeTitle": "The Name of the Game",
+      "currentEpisodeTitle": "The Name of the Game",
+      "progress": 4,
+      "progressPercent": 4,
+      "duration": 3762,
+      "totalDurationSeconds": 3762,
+      "playbackSeconds": 151,
+      "completedEpisode": false,
+      "isCatchUp": false,
+      "updatedAt": "2026-12-31T06:46:48.796Z",
+      "lastWatchedAt": "2026-12-31T06:46:48.796Z"
+    },
+    {
       "mediaId": "tmdb-tv-5920",
       "title": "The Mentalist",
       "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt1196946?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
@@ -524,9 +564,9 @@
       "updatedAt": "2026-12-24T11:13:25.810Z"
     },
     "event-quote-24h-v32:movie-1440769-the-beekeeper-2": {
-      "value": "{\"timestamp\":1798558353729,\"quote\":{\"text\":\"He's been busy.\",\"source\":\"tagline\"}}",
+      "value": "{\"timestamp\":1798699674809,\"quote\":{\"text\":\"He's been busy.\",\"source\":\"tagline\"}}",
       "method": "event-quote-24h",
-      "updatedAt": "2026-12-29T15:32:33.729Z"
+      "updatedAt": "2026-12-31T06:47:54.809Z"
     },
     "event-quote-24h-v32:movie-1384758-ice-age-boiling-point": {
       "value": "{\"timestamp\":1797086107714,\"quote\":{\"text\":\"Coming in hot.\",\"source\":\"tagline\"}}",
@@ -652,6 +692,26 @@
       "value": "{\"moment\":{\"videoId\":\"rcDp4cQOmvw\",\"title\":\"The mentalist best epic scene ever\",\"channelName\":\"Salmane Ouarabe\",\"durationText\":\"2:31\",\"durationSeconds\":151,\"seasonNumber\":4,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
       "method": "iconic-moment-hit",
       "updatedAt": "2026-12-30T05:11:38.433Z"
+    },
+    "realquote-v32:tmdb-tv-76479:s1": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2026-12-31T06:25:45.068Z"
+    },
+    "iconic-moment-v2:tv:76479:s1": {
+      "value": "{\"moment\":{\"videoId\":\"4KMrP5fsOxM\",\"title\":\"The Boys S1E1- Ending Scene\",\"channelName\":\"palestne\",\"durationText\":\"1:49\",\"durationSeconds\":109,\"seasonNumber\":1,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2026-12-31T06:25:46.839Z"
+    },
+    "realquote-v32:tmdb-movie-687163": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2026-12-31T06:47:56.826Z"
+    },
+    "iconic-moment-v2:movie:687163": {
+      "value": "{\"moment\":{\"videoId\":\"pPbxgvnfdWw\",\"title\":\"Project Hail Mary (2026) Petrova Line Scene 2160p HDR\",\"channelName\":\"FilmFrames\",\"durationText\":\"2:50\",\"durationSeconds\":170,\"seasonNumber\":0,\"mediaType\":\"movie\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2026-12-31T06:47:58.194Z"
     }
   },
   "installedAddons": [
@@ -30749,22 +30809,22 @@
                 "isRequired": false,
                 "name": "genre",
                 "options": [
-                  "Action",
                   "Adventure",
+                  "Action",
                   "Sci-Fi",
                   "Fantasy",
+                  "Thriller",
+                  "Animation",
                   "Comedy",
                   "Drama",
-                  "Animation",
                   "Family",
-                  "Thriller",
+                  "Horror",
                   "Mystery",
                   "Crime",
-                  "Horror",
-                  "History",
-                  "War",
                   "Romance",
-                  "Western"
+                  "Music",
+                  "Musical",
+                  "War"
                 ],
                 "optionsLimit": 1
               },
@@ -30787,17 +30847,17 @@
                 "options": [
                   "Action",
                   "Drama",
-                  "Adventure",
-                  "Fantasy",
                   "Sci-Fi",
-                  "Comedy",
+                  "Adventure",
                   "Thriller",
+                  "Comedy",
+                  "Fantasy",
+                  "Crime",
+                  "Mystery",
                   "Animation",
                   "Romance",
-                  "Mystery",
-                  "Crime",
-                  "Horror",
                   "History",
+                  "Horror",
                   "Sport"
                 ],
                 "optionsLimit": 1
@@ -31055,6 +31115,32 @@
                 "name": "skip"
               }
             ],
+            "id": "aicat_list_for_you_1072254",
+            "name": "Alien Encounters",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072247",
+            "name": "Korean Drama",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
             "id": "aicat_list_for_you_1072246",
             "name": "Korean Crime & Thrillers",
             "pageSize": 50,
@@ -31081,21 +31167,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072247",
-            "name": "Korean Drama",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072255",
-            "name": "Gangsters, Mobs & Cartels",
+            "id": "aicat_list_for_you_1072253",
+            "name": "Comfort Comedy",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -31159,21 +31232,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072253",
-            "name": "Comfort Comedy",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072254",
-            "name": "Alien Encounters",
+            "id": "aicat_list_for_you_1072255",
+            "name": "Gangsters, Mobs & Cartels",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -35750,6 +35810,16 @@
       "imdbId": "tt1196946",
       "confidenceScore": 95,
       "resolvedAt": "2026-12-30T05:11:53.449Z"
+    },
+    {
+      "internalId": "tv-76479",
+      "title": "TMDB 76479",
+      "mediaType": "tv",
+      "tmdbId": 76479,
+      "tvdbId": 355567,
+      "imdbId": "tt1190634",
+      "confidenceScore": 95,
+      "resolvedAt": "2026-12-31T06:25:47.511Z"
     }
   ],
   "users": [],
@@ -38157,6 +38227,43 @@
       "nextRetryAt": 1798629097153,
       "sources": {
         "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt1190634:s1": {
+      "key": "v32_tt1190634:s1",
+      "imdbId": "tt1190634",
+      "seasonNumber": 1,
+      "titleName": "The Boys",
+      "synopsis": "Superpowered individuals are recognized as superheroes, but in reality, abuse their powers for personal gain, information the public is kept unaware of.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2026-12-31T06:25:45.047Z",
+      "nextRetryAt": 1798719945047,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt12042730": {
+      "key": "v32_tt12042730",
+      "imdbId": "tt12042730",
+      "titleName": "Project Hail Mary",
+      "synopsis": "Science teacher Ryland Grace wakes up on a spaceship light years from home with no recollection of who he is or how he got there. As his memory returns, he begins to uncover his mission: solve the riddle of the mysterious substance causing the sun to die out. He must call on his scientific knowledge and unorthodox ideas to save everything on Earth from extinction.",
+      "synopsisSource": "tmdb",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2026-12-31T06:47:56.804Z",
+      "nextRetryAt": 1798721276804,
+      "sources": {
+        "synopsisSource": "TMDB Overview",
         "quoteSource": "None"
       },
       "verifiedCount": 0,

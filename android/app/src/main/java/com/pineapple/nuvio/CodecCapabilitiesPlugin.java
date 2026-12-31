@@ -92,10 +92,10 @@ public class CodecCapabilitiesPlugin extends Plugin {
                 } catch (JSONException ignored) {}
             }
         }
-        PineappleMediaCodecSelector.setBlacklistedCodecs(codecs);
+        MyMediaCodecSelector.setBlacklistedCodecs(codecs);
         JSObject ret = new JSObject();
         JSArray active = new JSArray();
-        for (String c : PineappleMediaCodecSelector.getBlacklistedCodecs()) {
+        for (String c : MyMediaCodecSelector.getBlacklistedCodecs()) {
             active.put(c);
         }
         ret.put("blacklistedCodecs", active);
@@ -106,7 +106,7 @@ public class CodecCapabilitiesPlugin extends Plugin {
     public void getBlacklistedCodecs(PluginCall call) {
         JSObject ret = new JSObject();
         JSArray active = new JSArray();
-        for (String c : PineappleMediaCodecSelector.getBlacklistedCodecs()) {
+        for (String c : MyMediaCodecSelector.getBlacklistedCodecs()) {
             active.put(c);
         }
         ret.put("blacklistedCodecs", active);

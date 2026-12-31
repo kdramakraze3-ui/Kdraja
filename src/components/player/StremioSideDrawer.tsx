@@ -27,6 +27,11 @@ import {
   NuvioAutoplayFilters,
   rankAndSelectAutoplayStream
 } from '../../utils/nuvioAutoplayFilter.js';
+import {
+  PlayerChapter,
+  formatPlayerTime,
+  getCurrentChapterIndex
+} from '../../utils/stremioPlayerLogic.js';
 
 export interface StremioSeasonSummary {
   seasonNumber: number;
@@ -36,6 +41,7 @@ export interface StremioSeasonSummary {
 
 export interface StremioSideDrawerProps {
   isOpen: boolean;
+  initialTab?: 'sources' | 'episodes' | 'chapters';
   onClose: () => void;
   onToggle: () => void;
   showEdgeHandle: boolean;
@@ -58,11 +64,15 @@ export interface StremioSideDrawerProps {
   currentSeason?: number;
   currentEpisode?: number;
   onSelectEpisode?: (seasonNumber: number, episodeNumber: number) => void;
+  chapters?: PlayerChapter[];
+  currentTime?: number;
+  onJumpToChapter?: (startSeconds: number) => void;
   autoplayFilters?: NuvioAutoplayFilters;
 }
 
 export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
   isOpen,
+  initialTab,
   onClose,
   onToggle,
   showEdgeHandle,
@@ -85,13 +95,17 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
   currentSeason = 1,
   currentEpisode = 1,
   onSelectEpisode,
+  chapters = [],
+  currentTime = 0,
+  onJumpToChapter,
   autoplayFilters = DEFAULT_NUVIO_AUTOPLAY_FILTERS
 }) => {
   const hasEpisodesTab = Boolean(
     onSelectEpisode && (episodes.length > 0 || seasons.length > 0 || isLoadingEpisodes)
   );
-  const [activeTab, setActiveTab] = useState<'sources' | 'episodes'>(() =>
-    hasEpisodesTab && availableStreams.length <= 1 ? 'episodes' : 'sources'
+  const hasChaptersTab = chapters.length > 0;
+  const [activeTab, setActiveTab] = useState<'sources' | 'episodes' | 'chapters'>(() =>
+    initialTab || (hasEpisodesTab && availableStreams.length <= 1 ? 'episodes' : 'sources')
   );
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceQuality, setSourceQuality] = useState<QualityFilter>('all');
@@ -100,10 +114,19 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
   const [sourceSort, setSourceSort] = useState<SortOption>('recommended');
 
   useEffect(() => {
+    if (!isOpen || !initialTab) return;
+    if (initialTab === 'episodes' && !hasEpisodesTab) return;
+    if (initialTab === 'chapters' && !hasChaptersTab) return;
+    setActiveTab(initialTab);
+  }, [isOpen, initialTab, hasEpisodesTab, hasChaptersTab]);
+
+  useEffect(() => {
     if (!hasEpisodesTab && activeTab === 'episodes') {
       setActiveTab('sources');
+    } else if (!hasChaptersTab && activeTab === 'chapters') {
+      setActiveTab('sources');
     }
-  }, [hasEpisodesTab, activeTab]);
+  }, [hasEpisodesTab, hasChaptersTab, activeTab]);
 
   const rawSources = useMemo(
     () => (availableStreams.length > 0 ? availableStreams : [activeStream]),
@@ -123,14 +146,15 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
     });
   }, [rawSources, sourceType, sourceQuality, sourceCachedOnly, sourceSort, sourceSearch]);
 
+  const currentChapterIdx = getCurrentChapterIndex(chapters, currentTime);
   const validSeasons = seasons.filter(s => s.seasonNumber > 0);
-  const canOpen = availableStreams.length > 0 || hasEpisodesTab || Boolean(overview);
+  const canOpen = availableStreams.length > 0 || hasEpisodesTab || hasChaptersTab || Boolean(overview);
 
   if (!canOpen) return null;
 
   return (
     <>
-      {/* Stremio right-edge drawer handle */}
+      {/* Subtle right-edge drawer handle */}
       <button
         type="button"
         onClick={e => {
@@ -138,9 +162,9 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
           onToggle();
         }}
         onDoubleClick={e => e.stopPropagation()}
-        aria-label={isOpen ? 'Close sources and episodes drawer' : 'Open sources and episodes drawer'}
-        title="Sources & Episodes (D)"
-        className={`hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 z-30 w-8 h-16 rounded-l-2xl bg-[#0e0f16]/80 hover:bg-[#181a24] backdrop-blur-xl border border-r-0 border-white/15 text-zinc-200 hover:text-amber-300 items-center justify-center shadow-xl transition-all duration-200 cursor-pointer ${
+        aria-label={isOpen ? 'Close side panel' : 'Open side panel'}
+        title="Sources, Episodes & Chapters (D)"
+        className={`hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 z-30 w-8 h-16 rounded-l-2xl bg-[#0e0f16]/80 hover:bg-[#181a24] backdrop-blur-xl border border-r-0 border-white/15 text-zinc-200 hover:text-white items-center justify-center shadow-xl transition-all duration-200 cursor-pointer ${
           showEdgeHandle || isOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-3 pointer-events-none'
         }`}
       >
@@ -158,9 +182,9 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
         >
           <aside
             role="dialog"
-            aria-label="Stream sources and episodes"
+            aria-label="Stream sources, episodes, and chapters"
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-md h-full bg-[#0b0c12]/96 backdrop-blur-2xl border-l border-white/12 flex flex-col shadow-[-20px_0_60px_rgba(0,0,0,0.85)] text-white"
+            className="w-full max-w-[420px] h-full rounded-l-2xl bg-[#0b0c12]/96 backdrop-blur-2xl border-l border-white/12 flex flex-col shadow-[-20px_0_60px_rgba(0,0,0,0.85)] text-white overflow-hidden"
           >
             {/* Header with Metadata Summary */}
             <div className="p-4 sm:p-5 border-b border-white/10 flex items-start justify-between gap-3 shrink-0">
@@ -213,9 +237,9 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
               </button>
             </div>
 
-            {/* Tab Switcher */}
-            {(hasEpisodesTab || availableStreams.length > 0) && (
-              <div className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2 shrink-0 bg-black/25">
+            {/* Tab Switcher: Sources | Episodes | Chapters */}
+            {(hasEpisodesTab || hasChaptersTab || availableStreams.length > 0) && (
+              <div className="px-4 py-2.5 border-b border-white/10 flex items-center gap-1.5 shrink-0 bg-black/25">
                 <button
                   type="button"
                   onClick={() => setActiveTab('sources')}
@@ -224,7 +248,7 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
                       ? { backgroundColor: accent.hex, color: accent.contrastText }
                       : undefined
                   }
-                  className={`flex-1 min-h-[38px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`flex-1 min-h-[38px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     activeTab === 'sources'
                       ? 'font-bold'
                       : 'bg-white/6 hover:bg-white/12 text-zinc-300'
@@ -243,7 +267,7 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
                         ? { backgroundColor: accent.hex, color: accent.contrastText }
                         : undefined
                     }
-                    className={`flex-1 min-h-[38px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    className={`flex-1 min-h-[38px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       activeTab === 'episodes'
                         ? 'font-bold'
                         : 'bg-white/6 hover:bg-white/12 text-zinc-300'
@@ -253,11 +277,82 @@ export const StremioSideDrawer: React.FC<StremioSideDrawerProps> = React.memo(({
                     <span>Episodes</span>
                   </button>
                 )}
+
+                {hasChaptersTab && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('chapters')}
+                    style={
+                      activeTab === 'chapters'
+                        ? { backgroundColor: accent.hex, color: accent.contrastText }
+                        : undefined
+                    }
+                    className={`flex-1 min-h-[38px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      activeTab === 'chapters'
+                        ? 'font-bold'
+                        : 'bg-white/6 hover:bg-white/12 text-zinc-300'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Chapters ({chapters.length})</span>
+                  </button>
+                )}
               </div>
             )}
 
             {/* Drawer Content */}
-            {activeTab === 'sources' ? (
+            {activeTab === 'chapters' ? (
+              <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2 no-scrollbar">
+                {chapters.map((ch, idx) => {
+                  const isCurrent = idx === currentChapterIdx;
+                  return (
+                    <button
+                      key={`${ch.title}-${ch.startSec}`}
+                      type="button"
+                      onClick={() => {
+                        onJumpToChapter?.(ch.startSec);
+                        onClose();
+                      }}
+                      style={
+                        isCurrent
+                          ? { backgroundColor: accent.softBg, borderColor: accent.border }
+                          : undefined
+                      }
+                      className={`w-full p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                        isCurrent
+                          ? 'text-white'
+                          : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 text-zinc-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0"
+                          style={
+                            isCurrent
+                              ? { backgroundColor: accent.hex, color: accent.contrastText }
+                              : { backgroundColor: 'rgba(255,255,255,0.08)', color: '#a1a1aa' }
+                          }
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-[13px] font-semibold truncate">
+                            {ch.title}
+                          </div>
+                          <div className="text-[11px] font-mono text-zinc-400 tabular-nums mt-0.5">
+                            {formatPlayerTime(ch.startSec)}
+                            {ch.endSec ? ` – ${formatPlayerTime(ch.endSec)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      {isCurrent && (
+                        <Check className="w-4 h-4 shrink-0" style={{ color: accent.hex }} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : activeTab === 'sources' ? (
               <div className="flex-1 flex flex-col min-h-0">
                 {rawSources.length > 1 && (
                   <div className="px-3 sm:px-4 py-2.5 border-b border-white/8 space-y-2 bg-black/20 shrink-0">

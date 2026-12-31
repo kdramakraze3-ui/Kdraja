@@ -139,6 +139,7 @@ export const StremioControlBar: React.FC<StremioControlBarProps> = React.memo(({
     >
       <div className="max-w-7xl mx-auto flex flex-col gap-2">
         <StremioSeekBar
+          variant="legacy"
           currentTime={currentTime}
           duration={duration}
           bufferedEnd={bufferedEnd}

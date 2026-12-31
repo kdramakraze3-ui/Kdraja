@@ -111,7 +111,7 @@ public final class CodecCache {
             return false;
         }
         for (MediaCodecInfo info : decoders) {
-            if (PineappleMediaCodecSelector.isCodecBlacklisted(info.getName())) {
+            if (MyMediaCodecSelector.isCodecBlacklisted(info.getName())) {
                 continue;
             }
             if (isHardwareCodecInfo(info)) {
@@ -131,7 +131,7 @@ public final class CodecCache {
             return false;
         }
         for (MediaCodecInfo info : decoders) {
-            if (PineappleMediaCodecSelector.isCodecBlacklisted(info.getName())) {
+            if (MyMediaCodecSelector.isCodecBlacklisted(info.getName())) {
                 continue;
             }
             if (isSoftwareOnlyCodecInfo(info) || !isHardwareCodecInfo(info)) {
@@ -151,7 +151,7 @@ public final class CodecCache {
             return false;
         }
         for (MediaCodecInfo info : decoders) {
-            if (PineappleMediaCodecSelector.isCodecBlacklisted(info.getName())) {
+            if (MyMediaCodecSelector.isCodecBlacklisted(info.getName())) {
                 continue;
             }
             try {
@@ -224,7 +224,7 @@ public final class CodecCache {
             for (MediaCodecInfo info : infos) {
                 boolean hw = isHardwareCodecInfo(info);
                 boolean sw = isSoftwareOnlyCodecInfo(info);
-                boolean blacklisted = PineappleMediaCodecSelector.isCodecBlacklisted(info.getName());
+                boolean blacklisted = MyMediaCodecSelector.isCodecBlacklisted(info.getName());
                 if (!blacklisted) {
                     if (hw) anyHw = true;
                     if (sw) anySw = true;
@@ -243,7 +243,7 @@ public final class CodecCache {
         }
 
         JSArray blacklistedArr = new JSArray();
-        for (String b : PineappleMediaCodecSelector.getBlacklistedCodecs()) {
+        for (String b : MyMediaCodecSelector.getBlacklistedCodecs()) {
             blacklistedArr.put(b);
         }
 

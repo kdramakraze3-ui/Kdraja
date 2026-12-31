@@ -341,6 +341,16 @@ export class PlaybackEngineManager {
   }
 }
 
+export function resolveEngine(
+  mimeType: string,
+  isHdr: boolean,
+  isAnime: boolean
+): PlaybackEngineId {
+  return resolvePlaybackEngine({ mimeType, isHdr, isAnime }).engine;
+}
+
+export class PlaybackManager extends PlaybackEngineManager {}
+
 export function resolveStreamPlaybackDecision(opts: {
   stream?: Partial<AddonStreamItem> | null;
   playableUrl?: string;

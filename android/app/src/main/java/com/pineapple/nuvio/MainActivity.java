@@ -31,6 +31,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         CodecCache.init(getApplicationContext());
         registerPlugin(CodecCapabilitiesPlugin.class);
+        registerPlugin(NuvioExoPlayerPlugin.class);
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
         if (getSupportActionBar() != null) {

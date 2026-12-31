@@ -64,6 +64,8 @@ import {
   vlcWasmEngine
 } from '../../utils/vlcCodecEngine.js';
 import {
+  buildChaptersFromSegments,
+  PlayerChapter,
   StremioAudioTrack,
   StremioSubtitleTrack,
   StremioVideoScale,
@@ -78,9 +80,11 @@ import {
   getLanguageLabel,
   normalizeLangCode,
   resolveEffectivePlaybackMetrics,
+  resolveResumePositionSeconds,
   shouldEmitProgressUpdate,
   shouldUpdatePlayerUiTick
 } from '../../utils/stremioPlayerLogic.js';
+import { parseWebVttCues } from '../../utils/subtitles.js';
 import {
   ExoPlayerSessionHandle,
   isExoPlayerSupported,
@@ -103,10 +107,13 @@ import {
   SOURCE_FALLBACK_MAX_SOURCES,
   SOURCE_STARTUP_TIMEOUT_MS,
   buildNuvioHlsConfig,
+  createAudioTrackController,
   createHlsBufferMonitor,
+  createPlaybackWatchdog,
   describeNuvioEngineLabel,
   detectAnimeContent,
   detectHdrContent,
+  formatPlaybackDiagnostic,
   getAlternativePlaybackEngine,
   getPlaybackEngineCandidates,
   isCodecPlaybackError,
@@ -122,6 +129,7 @@ import { StremioControlBar } from '../player/StremioControlBar.js';
 import {
   ActiveStremioMenu,
   HlsLevelOption,
+  NuvioEngineModal,
   StremioAudioMenu,
   StremioOptionsMenu,
   StremioSpeedMenu,
@@ -129,19 +137,29 @@ import {
   StremioSubtitlesMenu
 } from '../player/StremioMenus.js';
 import {
+  NuvioModernControls,
+  SidePanelInitialTab
+} from '../player/NuvioModernControls.js';
+import {
   StremioSeasonSummary,
   StremioSideDrawer
 } from '../player/StremioSideDrawer.js';
+import { PlayerExternalModal } from '../player/PlayerOverlays.js';
 import {
-  PlayerExternalModal,
-  PlayerUpNextOverlay
-} from '../player/PlayerOverlays.js';
-import {
+  NuvioErrorModal,
+  NuvioGestureOverlay,
+  NuvioNextEpisodeCard,
+  NuvioOpeningOverlay,
+  NuvioParentalGuideOverlay,
   NuvioPauseOverlay,
   NuvioScreenLockOverlay,
-  NuvioSkipSegmentButton
+  NuvioSkipSegmentButton,
+  NuvioStreamInfoOverlay,
+  NuvioUndoSkipButton
 } from '../player/NuvioPlayerOverlays.js';
 import {
+  DEFAULT_NUVIO_PLAYER_PREFS,
+  NightModeDrcLevel,
   NUVIO_ACCENT_THEMES,
   NuvioPlayerPreferences,
   SkipSegment,
@@ -149,8 +167,10 @@ import {
   findActiveSkipSegment,
   formatOsdClock,
   getSubtitleColorHex,
+  getSubtitleFontCss,
   loadNuvioPlayerPreferences,
-  saveNuvioPlayerPreferences
+  saveNuvioPlayerPreferences,
+  stripSdhText
 } from '../../utils/nuvioPlayerSettings.js';
 import {
   NuvioAutoplayFilters,
@@ -322,6 +342,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }
   });
   const resumeAtRef = useRef<number>(0);
+  const knownDurationRef = useRef<number>(0);
+  const hlsTotalDurationRef = useRef<number>(0);
+  const pendingSeekRef = useRef<{ targetSec: number; setAtMs: number } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedInfo, setCopiedInfo] = useState(false);
   const [showControls, setShowControls] = useState(true);
@@ -355,7 +378,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   // Stremio Popover Menus, Drawer, External Modal & OSD indicators
   const [activeMenu, setActiveMenu] = useState<ActiveStremioMenu>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<SidePanelInitialTab>('sources');
   const [showExternalModal, setShowExternalModal] = useState(false);
+  const [showStreamInfo, setShowStreamInfo] = useState(false);
   const [showVolumeOsd, setShowVolumeOsd] = useState(false);
   const volumeOsdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [seekOsd, setSeekOsd] = useState<{ deltaSec: number; targetSec: number } | null>(null);
@@ -366,8 +391,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     dir: 0
   });
   const [upNextDismissedKey, setUpNextDismissedKey] = useState<string>('');
+  const [dismissedSkipKey, setDismissedSkipKey] = useState<string>('');
 
-  // Nuvio Stream X Preferences, Theme, OSD Clock, Pause Overlay, Lock & Skip Segments
+  // Nuvio Stream X Preferences, Theme, OSD Clock, Pause Overlay, Lock, Brightness & Gestures
   const [nuvioPrefs, setNuvioPrefs] = useState<NuvioPlayerPreferences>(() =>
     loadNuvioPlayerPreferences()
   );
@@ -393,15 +419,62 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   const appliedResumeKeyRef = useRef<string>('');
   const autoSelectedAudioKeyRef = useRef<string>('');
   const [isScreenLocked, setIsScreenLocked] = useState(false);
+  const [isLockHudVisible, setIsLockHudVisible] = useState(false);
+  const lockHudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTouchAtRef = useRef<number>(0);
+  const lastMousePosRef = useRef<{ x: number; y: number }>({ x: -1, y: -1 });
   const [logoFailed, setLogoFailed] = useState(false);
   const [osdClockText, setOsdClockText] = useState(() => formatOsdClock());
   const [showPauseIdleOverlay, setShowPauseIdleOverlay] = useState(false);
+  const [hasPresentedFrame, setHasPresentedFrame] = useState(false);
+  const [showParentalGuide, setShowParentalGuide] = useState(false);
+  const [brightness, setBrightness] = useState<number>(() =>
+    nuvioPrefs.rememberBrightness ? nuvioPrefs.brightnessLevel : 100
+  );
+  const [activeTouchGesture, setActiveTouchGesture] = useState<'brightness' | 'volume' | 'seek' | 'speed' | null>(null);
+  const [gestureSeekPreviewSec, setGestureSeekPreviewSec] = useState<number | null>(null);
+  const [gestureSeekDeltaSec, setGestureSeekDeltaSec] = useState<number>(0);
   const [skipSegments, setSkipSegments] = useState<SkipSegment[]>([]);
   const [cancelledAutoSkipKey, setCancelledAutoSkipKey] = useState<string>('');
   const [autoSkipCountdown, setAutoSkipCountdown] = useState<number | null>(null);
+  const [undoSkipState, setUndoSkipState] = useState<{ fromSec: number; key: string } | null>(null);
+  const [showDiagnosticDetails, setShowDiagnosticDetails] = useState(false);
+  const audioTrackControllerRef = useRef(createAudioTrackController());
+  const lastNonOffSubtitleIdRef = useRef<string>('');
   const lastTouchTapRef = useRef<{ at: number; side: 'left' | 'right' | 'center' }>({
     at: 0,
     side: 'center'
+  });
+  const touchGestureRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    pointerType: string;
+    startX: number;
+    startY: number;
+    mode: 'pending' | 'brightness' | 'volume' | 'seek' | 'speed';
+    startBrightness: number;
+    startVolume: number;
+    startTimeSec: number;
+    previewTimeSec: number | null;
+    zone: 'left' | 'right' | 'center';
+    width: number;
+    height: number;
+    longPressTimer: ReturnType<typeof setTimeout> | null;
+  }>({
+    active: false,
+    pointerId: null,
+    pointerType: 'mouse',
+    startX: 0,
+    startY: 0,
+    mode: 'pending',
+    startBrightness: 100,
+    startVolume: 100,
+    startTimeSec: 0,
+    previewTimeSec: null,
+    zone: 'center',
+    width: 1,
+    height: 1,
+    longPressTimer: null
   });
 
   useEffect(() => {
@@ -461,7 +534,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   const [currentSubtitleText, setCurrentSubtitleText] = useState<string | null>(null);
   const failedSubIdsRef = useRef<Set<string>>(new Set());
   const subFallbackCountRef = useRef<number>(0);
-  const hlsSubManifestRef = useRef<{ trackId: string; segments: { url: string; start: number; end: number; fetched: boolean }[] } | null>(null);
+  const hlsSubManifestRef = useRef<{ trackId: string; isEmbedded?: boolean; segments: { url: string; start: number; end: number; fetched: boolean }[] } | null>(null);
+  const hlsPtsOriginRef = useRef<number>(0);
   const allSubtitlesRef = useRef<StremioSubtitleTrack[]>([]);
 
   // Audio & HLS Quality State
@@ -475,10 +549,16 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
 
   // VLC Audio DSP, Video FX, A-B Loop & Client-Side WASM Engine State
   const [showVlcModal, setShowVlcModal] = useState(false);
-  const [volumeBoost, setVolumeBoost] = useState<number>(100);
+  const [volumeBoost, setVolumeBoost] = useState<number>(() =>
+    nuvioPrefs.keepAudioAmplification
+      ? Math.round(100 + (nuvioPrefs.audioAmplificationDb / 6) * 100)
+      : 100
+  );
   const [eqPreset, setEqPreset] = useState<string>('flat');
   const [eqBands, setEqBands] = useState<number[]>(() => [...VLC_EQ_PRESETS.flat.gains]);
-  const [nightModeDrc, setNightModeDrc] = useState<boolean>(false);
+  const [nightModeDrc, setNightModeDrc] = useState<boolean>(
+    nuvioPrefs.nightModeLevel !== 'off'
+  );
   const [vlcVideoFilters, setVlcVideoFilters] = useState<VlcVideoFilterState>(DEFAULT_VLC_VIDEO_FILTERS);
   const [loopA, setLoopA] = useState<number | null>(null);
   const [loopB, setLoopB] = useState<number | null>(null);
@@ -565,12 +645,15 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     };
   }, []);
 
-  // Sync VLC Web Audio DSP (200% boost, 10-band EQ, Night Mode DRC, and Web Audio DelayNode)
+  // Sync VLC Web Audio DSP (200% boost, 10-band EQ, Night Mode DRC levels, and Web Audio DelayNode)
   useEffect(() => {
     const video = videoRef.current;
+    const effectiveNight: NightModeDrcLevel | boolean =
+      nuvioPrefs.nightModeLevel !== 'off' ? nuvioPrefs.nightModeLevel : nightModeDrc;
     const dspActive =
       volumeBoost > 100 ||
-      nightModeDrc ||
+      Boolean(nightModeDrc) ||
+      nuvioPrefs.nightModeLevel !== 'off' ||
       audioDelaySec > 0.01 ||
       eqBands.some(b => Math.abs(b) > 0.05);
     if (!video) return;
@@ -583,10 +666,21 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     if (vlcDspRef.current) {
       vlcDspRef.current.setVolumeBoostPercent(volumeBoost, video);
       eqBands.forEach((db, idx) => vlcDspRef.current?.setBandGain(idx, db, video));
-      vlcDspRef.current.setNightCompressor(nightModeDrc, video);
+      vlcDspRef.current.setNightCompressor(effectiveNight, video);
       vlcDspRef.current.setAudioDelaySeconds(Math.max(0, audioDelaySec), video);
     }
-  }, [volumeBoost, eqBands, nightModeDrc, audioDelaySec]);
+  }, [volumeBoost, eqBands, nightModeDrc, nuvioPrefs.nightModeLevel, audioDelaySec]);
+
+  // Brief 5s Parental Advisory indicator when playback starts
+  useEffect(() => {
+    if (!hasPresentedFrame) {
+      setShowParentalGuide(false);
+      return;
+    }
+    setShowParentalGuide(true);
+    const timer = setTimeout(() => setShowParentalGuide(false), 5000);
+    return () => clearTimeout(timer);
+  }, [hasPresentedFrame, stream.id]);
 
   useEffect(() => {
     return () => {
@@ -597,6 +691,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
       if (clickDebounceRef.current) clearTimeout(clickDebounceRef.current);
       if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+      if (lockHudTimerRef.current) clearTimeout(lockHudTimerRef.current);
     };
   }, []);
 
@@ -776,9 +871,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
 
   useEffect(() => {
     const nextSourceKey = sourceFallbackKey(stream);
-    const sameActiveSource = playbackManagerRef.current.getState().sourceKey === nextSourceKey;
-    // Never interrupt an already-playing stream mid-playback due to late async subtitle/device probes
-    if (sameActiveSource && hasPresentedFrameRef.current) {
+    const currentState = playbackManagerRef.current.getState();
+    const sameActiveSource = currentState.sourceKey === nextSourceKey;
+    // Never reset engine selection or failover state once playback/failover has started on the same source
+    if (sameActiveSource && (hasPresentedFrameRef.current || currentState.failoverUsed || currentState.manualOverride !== null)) {
       return;
     }
     const decision = playbackManagerRef.current.onNewSource({
@@ -787,32 +883,13 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       isHdr: detectHdrContent({ stream, playableUrl }),
       isAnime: detectAnimeContent({
         mediaDetails,
-        stream,
-        subtitles: addonSubtitles
+        stream
       }),
       capabilities: deviceCodecs
     });
     setEngineDecision(decision);
     setEngineFailoverState(playbackManagerRef.current.getState());
-  }, [stream, playableUrl, mediaDetails, addonSubtitles, deviceCodecs]);
-
-  const handleChangeEngineOverride = useCallback(
-    (override: PlaybackEngineId | null) => {
-      setManualEngineOverride(override);
-      const nextState = playbackManagerRef.current.setManualOverride(override);
-      setEngineFailoverState(nextState);
-      setPlayerError(null);
-      if (override === 'LIBMPV' && serverCanTransmux && !isDash && !isEmbed && !isMagnet) {
-        setDolbyTransmuxReason('Manual -> libmpv / FFmpeg Engine');
-        setUsingTransmux(true);
-        startBuffering(true);
-      } else if (override === 'EXOPLAYER') {
-        setUsingTransmux(false);
-        setDolbyTransmuxReason(null);
-      }
-    },
-    [serverCanTransmux, isDash, isEmbed, isMagnet]
-  );
+  }, [stream, playableUrl, mediaDetails, deviceCodecs]);
 
   // Active URL to load (WASM blob > Nuvio-style direct Pixeldrain > server transmux > anti-CORS proxy > direct)
   const effectiveMediaUrl = useMemo(() => {
@@ -998,6 +1075,42 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     manualEngineOverride
   ]);
 
+  const handleChangeEngineOverride = useCallback(
+    (override: PlaybackEngineId | null) => {
+      const v = videoRef.current;
+      const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
+      const livePos = resolveResumePositionSeconds({
+        rawCurrentTime: v?.currentTime || 0,
+        transmuxStartOffset,
+        isContinuousTransmux: isCont,
+        pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+        pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+        lastUiTimeSec: lastUiTickRef.current.time
+      });
+      setManualEngineOverride(override);
+      const nextState = playbackManagerRef.current.setManualOverride(override);
+      setEngineFailoverState(nextState);
+      setPlayerError(null);
+      if (override === 'LIBMPV' && serverCanTransmux && !isDash && !isEmbed && !isMagnet) {
+        if (livePos > 2) {
+          resumeAtRef.current = livePos;
+          if (!isServerlessBackend && !preferSegmentedHls) {
+            setTransmuxStartOffset(Math.floor(livePos));
+          }
+        }
+        setDolbyTransmuxReason('Manual -> libmpv / FFmpeg Engine');
+        setUsingTransmux(true);
+        startBuffering(true);
+      } else if (override === 'EXOPLAYER') {
+        if (livePos > 2) resumeAtRef.current = livePos;
+        setTransmuxStartOffset(0);
+        setUsingTransmux(false);
+        setDolbyTransmuxReason(null);
+      }
+    },
+    [serverCanTransmux, isDash, isEmbed, isMagnet, effectiveMediaUrl, transmuxStartOffset, isServerlessBackend, preferSegmentedHls]
+  );
+
   // Nuvio-derived startup & stall watchdog: differentiates pre-first-frame startup failures
   // from post-first-frame rebuffers and uses bounded candidate fallback across healthy sources.
   const watchdogStepRef = useRef<{ key: string; step: number }>({ key: '', step: 0 });
@@ -1022,6 +1135,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       prematureEndRetryRef.current = { key: streamKey, count: 0 };
       transmuxModeFallbackTriedRef.current = { key: streamKey, toContinuous: false, toHls: false };
       hasPresentedFrameRef.current = false;
+      setHasPresentedFrame(false);
+      setDismissedSkipKey('');
       attemptedEnginesRef.current = { key: streamKey, set: new Set() };
       hls416RetryRef.current = { key: streamKey, retried: false };
       const currentKey = sourceFallbackKey(stream);
@@ -1153,6 +1268,36 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     stream,
     onSelectStream
   ]);
+
+  // Nuvio Frame-Delivery Watchdog (polls every 1s for advancing frames & videoWidth > 0; resets when paused)
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !isDirectVideo || !effectiveMediaUrl || playerError || isMagnet || isEmbed) {
+      return;
+    }
+    const isTransmuxWarmup = usingTransmux || effectiveMediaUrl.includes('/api/proxy/transmux');
+    const timeoutMs = isTransmuxWarmup ? 90_000 : SOURCE_STARTUP_TIMEOUT_MS;
+    const watchdog = createPlaybackWatchdog(
+      v,
+      (reasonMsg, hadFrames) => {
+        if (hadFrames) {
+          // Stall mid-playback: auto-upgrade direct stream to relay/proxy before surfacing any error
+          if (!usingProxy && !effectiveMediaUrl.includes('/api/proxy') && /^https?:\/\//i.test(playableUrl)) {
+            setUsingProxy(true);
+            startBuffering(true);
+            return;
+          }
+        }
+        if (!triggerCodecFailoverRef.current(reasonMsg)) {
+          stopBuffering();
+          setPlayerError(reasonMsg);
+        }
+      },
+      timeoutMs,
+      1000
+    );
+    return () => watchdog.stop();
+  }, [isDirectVideo, effectiveMediaUrl, playerError, isMagnet, isEmbed, usingProxy, usingTransmux, playableUrl]);
 
 
   // Resolve Pixeldrain stream metadata, transmux requirements, and rate-limit status before playing
@@ -1286,6 +1431,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     setProbedAudioTracks([]);
     setProbedSubtitleTracks([]);
     setProbedDuration(0);
+    knownDurationRef.current = 0;
+    hlsTotalDurationRef.current = 0;
+    pendingSeekRef.current = null;
     setDolbyTransmuxReason(null);
     lastProbedUrlRef.current = '';
     setTransmuxStartOffset(0);
@@ -1322,12 +1470,14 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   // Background stream header probe for direct/MP4/proxy streams to catch unlabeled Dolby Audio (AC-3/E-AC-3/TrueHD)
   // or Dolby Vision (dvh1/dvhe) tracks that would otherwise play silently or with wrong colors on mobile WebView.
   useEffect(() => {
-    if (!playableUrl || !isDirectVideo || !serverCanTransmux || isEmbed || isDash || isMagnet) return;
+    if (!playableUrl || !isDirectVideo || !serverCanTransmux || isEmbed || isDash) return;
+    if (isMagnet && !torrentStatus?.ready) return;
     const classified = classifyStreamSource(playableUrl, stream);
     const isInternalProxyUrl =
       playableUrl.startsWith('/api/proxy/stream?') ||
       playableUrl.startsWith('/api/proxy/transmux?') ||
-      playableUrl.startsWith('/api/proxy/pixeldrain/');
+      playableUrl.startsWith('/api/proxy/pixeldrain/') ||
+      playableUrl.startsWith('/api/torrent/stream?');
     const canProbeUrl =
       /^https?:\/\//i.test(playableUrl) || isInternalProxyUrl || classified.isPixeldrain;
     if (classified.isHls || !canProbeUrl) return;
@@ -1389,13 +1539,32 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         }
 
         if (Number.isFinite(probe.duration) && probe.duration > 0) {
+          knownDurationRef.current = Math.max(knownDurationRef.current, probe.duration);
           setProbedDuration(probe.duration);
-          setDuration(prev => (Number.isFinite(prev) && prev > 0 ? prev : probe.duration));
+          setDuration(prev =>
+            Number.isFinite(prev) && prev > probe.duration * 0.5 ? prev : probe.duration
+          );
         }
 
+        const captureCurForTransmuxSwitch = () => {
+          const cur = resolveResumePositionSeconds({
+            rawCurrentTime: videoRef.current?.currentTime || 0,
+            transmuxStartOffset,
+            isContinuousTransmux: effectiveMediaUrl.includes('/api/proxy/transmux?'),
+            pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+            pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+            lastUiTimeSec: lastUiTickRef.current.time
+          });
+          if (cur > 2) {
+            resumeAtRef.current = cur;
+            if (!isServerlessBackend && !preferSegmentedHls) {
+              setTransmuxStartOffset(Math.floor(cur));
+            }
+          }
+        };
+
         if (probe.isDolbyVision && !browserDolbySupport.dolbyVision) {
-          const cur = (effectiveMediaUrl.includes('/api/proxy/transmux?') ? transmuxStartOffset : 0) + (videoRef.current?.currentTime || 0);
-          if (cur > 1) resumeAtRef.current = cur;
+          captureCurForTransmuxSwitch();
           setForceTranscodeVideo(true);
           setDolbyTransmuxReason('Dolby Vision -> 8-bit BT.709 H.264/AAC');
           setUsingTransmux(true);
@@ -1418,8 +1587,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             : !probe.hasUnsafeAudio;
 
         if ((probe.hasUnsafeAudio || probe.isUnsupportedContainer) && !isPrimaryAudioSupported) {
-          const cur = (effectiveMediaUrl.includes('/api/proxy/transmux?') ? transmuxStartOffset : 0) + (videoRef.current?.currentTime || 0);
-          if (cur > 1) resumeAtRef.current = cur;
+          captureCurForTransmuxSwitch();
           if (isDolbyAudioCodecString(primaryCodec)) {
             setDolbyTransmuxReason(`${primaryCodec.toUpperCase()} -> Stereo AAC`);
           }
@@ -1433,7 +1601,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       cancelled = true;
       clearTimeout(probeDelayTimer);
     };
-  }, [playableUrl, isDirectVideo, serverCanTransmux, isEmbed, isDash, isMagnet, stream, browserDolbySupport, pixeldrainResolved?.isNotFound]);
+  }, [playableUrl, isDirectVideo, serverCanTransmux, isEmbed, isDash, isMagnet, torrentStatus?.ready, stream, browserDolbySupport, pixeldrainResolved?.isNotFound]);
 
   // Prepare & poll server-side P2P torrent stream if needed
   useEffect(() => {
@@ -1509,11 +1677,19 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     setPlayerError(null);
     stopBuffering();
     const reloadingSeekTransmux = effectiveMediaUrl.includes('/api/proxy/transmux?') && transmuxStartOffset > 0;
-    if (resumeAtRef.current <= 0 && !reloadingSeekTransmux) {
+    const pendingAge = pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : Infinity;
+    const activePendingSeek =
+      pendingSeekRef.current && pendingAge <= 30_000 ? pendingSeekRef.current.targetSec : 0;
+    if (resumeAtRef.current <= 0 && !reloadingSeekTransmux && activePendingSeek <= 2) {
       setCurrentTime(0);
-      if (probedDuration <= 0) setDuration(0);
+      if (probedDuration <= 0 && knownDurationRef.current <= 0) setDuration(0);
     } else if (reloadingSeekTransmux) {
       setCurrentTime(transmuxStartOffset);
+    } else if (resumeAtRef.current > 2 || activePendingSeek > 2) {
+      if (resumeAtRef.current <= 2 && activePendingSeek > 2) {
+        resumeAtRef.current = activePendingSeek;
+      }
+      setCurrentTime(Math.max(resumeAtRef.current, activePendingSeek));
     }
 
     const video = videoRef.current;
@@ -1555,11 +1731,23 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         ? isMpegtsDirectCandidate(playableUrl)
         : null;
 
-    const captureResumeTime = () => {
-      const pos =
-        (effectiveMediaUrl.includes('/api/proxy/transmux?') ? transmuxStartOffset : 0) +
-        (videoRef.current?.currentTime || 0);
+    const captureResumeTime = (): number => {
+      const pos = resolveResumePositionSeconds({
+        rawCurrentTime: videoRef.current?.currentTime || 0,
+        transmuxStartOffset,
+        isContinuousTransmux: effectiveMediaUrl.includes('/api/proxy/transmux?'),
+        pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+        pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+        lastUiTimeSec: lastUiTickRef.current.time
+      });
       if (pos > 2) resumeAtRef.current = pos;
+      return pos;
+    };
+
+    const prepareContinuousTransmuxResume = (posSec: number) => {
+      if (posSec > 2 && !isServerlessBackend && !preferSegmentedHls) {
+        setTransmuxStartOffset(Math.floor(posSec));
+      }
     };
 
     if (isExpiredStreamUrl(effectiveMediaUrl)) {
@@ -1567,6 +1755,43 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       setPlayerError('This signed stream URL has expired. Switch to another source.');
       return;
     }
+
+    const attemptVideoPlay = (targetVideo: HTMLVideoElement) => {
+      if (cancelled) return;
+      const playPromise = targetVideo.play();
+      if (!playPromise || typeof playPromise.then !== 'function') return;
+      playPromise
+        .then(() => {
+          if (!cancelled) setIsPlaying(true);
+        })
+        .catch(err => {
+          if (cancelled) return;
+          const errName = String((err as any)?.name || '');
+          const errMsg = String((err as any)?.message || '');
+          if (
+            isExpectedPlayInterruption(err) ||
+            errName === 'AbortError' ||
+            errName === 'NotSupportedError' ||
+            /no supported source|interrupted by a new load/i.test(errMsg)
+          ) {
+            return;
+          }
+          if (errName === 'NotAllowedError') {
+            targetVideo.muted = true;
+            setIsMuted(true);
+            setAutoplayMuted(true);
+            targetVideo.play()
+              .then(() => {
+                if (!cancelled) setIsPlaying(true);
+              })
+              .catch(() => {
+                if (!cancelled) setIsPlaying(false);
+              });
+          } else {
+            setIsPlaying(false);
+          }
+        });
+    };
 
     if (mpegtsMediaType) {
       startBuffering(true);
@@ -1585,15 +1810,12 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           }
         });
         stopBuffering();
-        video.play().then(() => setIsPlaying(true)).catch(err => {
-          if (isExpectedPlayInterruption(err)) return;
-          video.muted = true;
-          video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
-        });
+        attemptVideoPlay(video);
       } else {
-        video.src = effectiveMediaUrl;
-        video.load();
-        video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+        if (video.getAttribute('src') !== effectiveMediaUrl) {
+          video.src = effectiveMediaUrl;
+        }
+        attemptVideoPlay(video);
       }
     } else if (isDashUrl) {
       startBuffering(true);
@@ -1708,7 +1930,11 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         }
         const totalHlsDur = (data as any)?.levels?.[0]?.details?.totalduration;
         if (Number.isFinite(totalHlsDur) && totalHlsDur > 0) {
-          setDuration(prev => (Number.isFinite(prev) && prev > 0 ? prev : totalHlsDur));
+          hlsTotalDurationRef.current = Math.max(hlsTotalDurationRef.current, totalHlsDur);
+          knownDurationRef.current = Math.max(knownDurationRef.current, totalHlsDur);
+          setDuration(prev =>
+            Number.isFinite(prev) && prev > totalHlsDur * 0.5 ? prev : totalHlsDur
+          );
         }
 
         // Check HLS manifest video/audio codecs for Dolby Vision / AC-3 / E-AC-3 unsupported on Android WebView
@@ -1719,7 +1945,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             levels.every(l => isDolbyVisionCodecString((l as any).videoCodec || (l as any).codecSet)) &&
             !browserDolbySupport.dolbyVision;
           if (hasDoViLevel) {
-            captureResumeTime();
+            const pos = captureResumeTime();
+            prepareContinuousTransmuxResume(pos);
             setForceTranscodeVideo(true);
             setDolbyTransmuxReason('HLS Dolby Vision -> 8-bit H.264/AAC');
             hls.destroy();
@@ -1747,7 +1974,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     hls.audioTrack = nonDolbyTrack.id;
                   } catch {}
                 } else {
-                  captureResumeTime();
+                  const pos = captureResumeTime();
+                  prepareContinuousTransmuxResume(pos);
                   setDolbyTransmuxReason('HLS Dolby Audio -> Stereo AAC');
                   hls.destroy();
                   setUsingTransmux(true);
@@ -1756,7 +1984,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               }
             }
           } else if (allLevelsDolbyAudio) {
-            captureResumeTime();
+            const pos = captureResumeTime();
+            prepareContinuousTransmuxResume(pos);
             setDolbyTransmuxReason('HLS Dolby Audio -> Stereo AAC');
             hls.destroy();
             setUsingTransmux(true);
@@ -1776,18 +2005,18 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         }
         video.volume = volume / 100;
         video.playbackRate = playbackRate;
-        video.play().then(() => setIsPlaying(true)).catch(err => {
-          if (isExpectedPlayInterruption(err)) return;
-          video.muted = true;
-          setIsMuted(true);
-          setAutoplayMuted(true);
-          video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
-        });
+        attemptVideoPlay(video);
       });
 
       hls.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
         const totalDur = data?.details?.totalduration;
         if (Number.isFinite(totalDur) && totalDur > 0) {
+          // Ignore anomalous 1-segment fallback durations when full VOD duration is already known
+          if (hlsTotalDurationRef.current > 60 && totalDur < hlsTotalDurationRef.current * 0.5) {
+            return;
+          }
+          hlsTotalDurationRef.current = totalDur;
+          knownDurationRef.current = Math.max(knownDurationRef.current, totalDur);
           setDuration(totalDur);
         }
       });
@@ -1827,7 +2056,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     setSelectedAudioTrackId(`hls-audio-${nonDolby.id}`);
                   } catch {}
                 } else {
-                  captureResumeTime();
+                  const pos = captureResumeTime();
+                  prepareContinuousTransmuxResume(pos);
                   setDolbyTransmuxReason('HLS Dolby Audio -> Stereo AAC');
                   hls.destroy();
                   setUsingTransmux(true);
@@ -1869,10 +2099,19 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
 
       hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
         networkRecoveryAttempts = 0;
+        const fragStartPts = Number((data as any)?.frag?.startPTS);
+        const fragStart = Number((data as any)?.frag?.start);
+        if (Number.isFinite(fragStartPts) && Number.isFinite(fragStart)) {
+          const origin = fragStartPts - fragStart;
+          if (Math.abs(origin) > 0.05 && Math.abs(hlsPtsOriginRef.current - origin) > 0.05) {
+            hlsPtsOriginRef.current = origin > 0 ? origin : 0;
+          }
+        }
         const status = bufferMonitor.onFragBuffered(data as any);
         if (status.videoNotBuffered && !isTransmuxHls && serverCanTransmux) {
           console.warn('[NuvioPlayback] HLS audio/fragments buffering without video frames; escalating to transmux.');
-          captureResumeTime();
+          const pos = captureResumeTime();
+          prepareContinuousTransmuxResume(pos);
           setDolbyTransmuxReason('HLS Video Codec Fallback -> H.264/AAC');
           hls.destroy();
           setUsingTransmux(true);
@@ -1883,12 +2122,13 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         if (cancelled) return;
         const respStatus = Number((data as any)?.response?.code || (data as any)?.networkDetails?.status || 0);
 
-        // NuvioTVSmart fast-fail on 416 (Range Not Satisfiable): reload at current position (or 0 at startup) once before failing
+        // NuvioTVSmart fast-fail on 416 (Range Not Satisfiable): reload at current/seeked position instead of resetting to 0
         if (!data.fatal && respStatus === 416 && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
           if (!hls416RetryRef.current.retried) {
             hls416RetryRef.current.retried = true;
+            const resumePos = captureResumeTime();
             try {
-              hls.startLoad(video.currentTime > 2 ? -1 : 0);
+              hls.startLoad(video.currentTime > 2 ? -1 : resumePos > 2 ? resumePos : 0);
               return;
             } catch {}
           }
@@ -1945,7 +2185,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           data.details === Hls.ErrorDetails.BUFFER_INCOMPATIBLE_CODECS_ERROR ||
           data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR;
         if (!isTransmuxHls && isCodecError && serverCanTransmux) {
-          captureResumeTime();
+          const pos = captureResumeTime();
+          prepareContinuousTransmuxResume(pos);
           const errCodec = String((data as any)?.mimeType || (data as any)?.err?.message || '');
           if (isDolbyVisionCodecString(errCodec)) {
             setForceTranscodeVideo(true);
@@ -1975,8 +2216,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             case Hls.ErrorTypes.NETWORK_ERROR:
               if (respStatus === 416 && !hls416RetryRef.current.retried) {
                 hls416RetryRef.current.retried = true;
+                const resumePos = captureResumeTime();
                 try {
-                  hls.startLoad(video.currentTime > 2 ? -1 : 0);
+                  hls.startLoad(video.currentTime > 2 ? -1 : resumePos > 2 ? resumePos : 0);
                   return;
                 } catch {}
               }
@@ -1986,7 +2228,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   if (cancelled || hlsRef.current !== hls) return;
                   try {
                     hls.stopLoad();
-                    hls.startLoad();
+                    const pos = resumeAtRef.current;
+                    hls.startLoad(video.currentTime > 2 ? -1 : pos > 2 ? pos : -1);
                   } catch {}
                 }, HLS_NETWORK_RECOVERY_DELAY_MS);
                 return;
@@ -2008,6 +2251,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                 mediaRecoveryAttempts += 1;
                 hls.recoverMediaError();
               } else if (!isTransmuxHls && serverCanTransmux) {
+                const pos = captureResumeTime();
+                prepareContinuousTransmuxResume(pos);
                 hls.destroy();
                 playbackManagerRef.current.onPlaybackError(true);
                 setEngineFailoverState(playbackManagerRef.current.getState());
@@ -2033,19 +2278,16 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl') && isHlsUrl) {
       // Native Safari/iOS HLS
-      video.src = effectiveMediaUrl;
-      video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+      if (video.getAttribute('src') !== effectiveMediaUrl) {
+        video.src = effectiveMediaUrl;
+      }
+      attemptVideoPlay(video);
     } else {
       // Standard MP4 / WebM / WASM Blob progressive video
-      video.src = effectiveMediaUrl;
-      video.load();
-      video.play().then(() => setIsPlaying(true)).catch(err => {
-        console.warn('[StreamVideoPlayer] Autoplay rejected, retrying muted...', err);
-        video.muted = true;
-        setIsMuted(true);
-        setAutoplayMuted(true);
-        video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
-      });
+      if (video.getAttribute('src') !== effectiveMediaUrl) {
+        video.src = effectiveMediaUrl;
+      }
+      attemptVideoPlay(video);
     }
 
     return () => {
@@ -2118,39 +2360,11 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     needed.forEach(s => {
       s.fetched = true;
     });
-    const decodeEntities = (s: string) =>
-      s.replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&nbsp;/gi, ' ');
-    const parseTs = (ts: string) => {
-      const p = ts.trim().split(':');
-      if (p.length === 3) return (parseFloat(p[0]) || 0) * 3600 + (parseFloat(p[1]) || 0) * 60 + (parseFloat(p[2].replace(',', '.')) || 0);
-      if (p.length === 2) return (parseFloat(p[0]) || 0) * 60 + (parseFloat(p[1].replace(',', '.')) || 0);
-      return 0;
-    };
-    const parseVttChunk = (raw: string) => {
-      const cues: Array<{ start: number; end: number; text: string }> = [];
-      const lines = raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line.includes('-->')) continue;
-        const m = line.match(/((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})/);
-        if (!m) continue;
-        const start = parseTs(m[1]);
-        const end = parseTs(m[2]);
-        i++;
-        const buf: string[] = [];
-        while (i < lines.length && lines[i].trim() !== '') {
-          const cleaned = decodeEntities(lines[i].replace(/<[^>]+>/g, '').replace(/\{[^}]+\}/g, '')).trim();
-          if (cleaned) buf.push(cleaned);
-          i++;
-        }
-        if (buf.length > 0 && end >= start) cues.push({ start, end, text: buf.join('\n') });
-      }
-      return cues;
-    };
+    const ptsOrigin = manifest.isEmbedded ? 0 : hlsPtsOriginRef.current;
     Promise.allSettled(
       needed.map(async seg => {
         const sr = await apiFetch(seg.url);
-        return sr.ok ? parseVttChunk(await sr.text()) : [];
+        return sr.ok ? parseWebVttCues(await sr.text(), { videoPtsOriginSec: ptsOrigin }) : [];
       })
     ).then(results => {
       const extra: Array<{ start: number; end: number; text: string }> = [];
@@ -2188,7 +2402,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }
     if (!video) return;
     if (video.readyState >= 3 && !video.seeking) {
-      if (video.currentTime > 0) hasPresentedFrameRef.current = true;
+      if (video.currentTime > 0) {
+        hasPresentedFrameRef.current = true;
+        setHasPresentedFrame(prev => (prev ? prev : true));
+      }
       stopBuffering();
     }
     const rawBufEnd =
@@ -2214,15 +2431,39 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         }
       }
     }
+    const isHlsActive =
+      Boolean(hlsRef.current) ||
+      effectiveMediaUrl.includes('.m3u8') ||
+      effectiveMediaUrl.includes('/api/proxy/transmux-hls');
+    const bestKnownDuration = Math.max(
+      knownDurationRef.current,
+      hlsTotalDurationRef.current,
+      Number.isFinite(duration) && duration > 0 ? duration : 0
+    );
     const metrics = resolveEffectivePlaybackMetrics({
       rawCurrentTime: video.currentTime,
       rawDuration: video.duration,
       rawBufferedEnd: rawBufEnd,
       transmuxStartOffset,
       probedDuration,
+      knownDuration: bestKnownDuration,
       isContinuousTransmux: isContinuous,
+      isHls: isHlsActive,
       readyState: video.readyState
     });
+
+    if (metrics.duration > 0) {
+      knownDurationRef.current = Math.max(knownDurationRef.current, metrics.duration);
+    }
+    if (
+      pendingSeekRef.current &&
+      !video.seeking &&
+      video.readyState >= 2 &&
+      (Math.abs(metrics.currentTime - pendingSeekRef.current.targetSec) <= 4 ||
+        Date.now() - pendingSeekRef.current.setAtMs > 12_000)
+    ) {
+      pendingSeekRef.current = null;
+    }
 
     if (hlsSubManifestRef.current) {
       loadSegmentedHlsSubtitlesAround(metrics.currentTime);
@@ -2256,7 +2497,17 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   };
 
   const handleVideoError = () => {
-    const pos = videoRef.current?.currentTime || 0;
+    const v = videoRef.current;
+    if (!v || !effectiveMediaUrl || !isDirectVideo) return;
+    const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
+    const pos = resolveResumePositionSeconds({
+      rawCurrentTime: v.currentTime || 0,
+      transmuxStartOffset,
+      isContinuousTransmux: isCont,
+      pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+      pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+      lastUiTimeSec: lastUiTickRef.current.time
+    });
     if (pos > 2) resumeAtRef.current = pos;
 
     if (!usingTransmux && !pixeldrainForceProxy && effectiveMediaUrl.startsWith('https://pixeldrain.com/api/file/')) {
@@ -2281,6 +2532,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           }
         } catch {}
         if (serverCanTransmux && playableUrl && !playableUrl.includes('.m3u8') && !playableUrl.includes('.mpd')) {
+          if (pos > 2 && !isServerlessBackend && !preferSegmentedHls) {
+            setTransmuxStartOffset(Math.floor(pos));
+          }
           setUsingTransmux(true);
           startBuffering(true);
         } else {
@@ -2296,6 +2550,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       setUsingProxy(true);
     } else if (serverCanTransmux && !usingTransmux && playableUrl && !playableUrl.includes('.mpd')) {
       console.log('[StreamVideoPlayer] Video decode error. Switching to FFmpeg browser compatibility transmux.');
+      if (pos > 2 && !isServerlessBackend && !preferSegmentedHls) {
+        setTransmuxStartOffset(Math.floor(pos));
+      }
       setUsingTransmux(true);
       startBuffering(true);
     } else if (
@@ -2303,41 +2560,17 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       usingTransmux &&
       effectiveMediaUrl.includes('/api/proxy/transmux?')
     ) {
-      void (async () => {
-        try {
-          const checkCtrl = new AbortController();
-          const checkRes = await apiFetch(effectiveMediaUrl, {
-            headers: { Range: 'bytes=0-0' },
-            signal: checkCtrl.signal
-          });
-          if (checkRes.ok) {
-            checkCtrl.abort();
-          } else if (checkRes.status === 429 || checkRes.status === 403 || checkRes.status === 404) {
-            const errJson = await checkRes.json().catch(() => null);
-            setPlayerError(
-              errJson?.error ||
-                (checkRes.status === 429
-                  ? 'Upstream media host temporarily rate-limited this link (HTTP 429). Try again shortly or switch to another source.'
-                  : 'Upstream media source is unavailable or denied access.')
-            );
-            stopBuffering();
-            return;
-          }
-        } catch {}
-        if (!isServerlessBackend && !transmuxModeFallbackTriedRef.current.toHls) {
-          // Fallback to segmented HLS transmux if continuous MP4 pipe fails on this source (try once per stream)
-          transmuxModeFallbackTriedRef.current.toHls = true;
-          const liveCur =
-            transmuxStartOffset + (videoRef.current?.currentTime || 0);
-          if (liveCur > 2) resumeAtRef.current = liveCur;
-          setForceContinuousTransmux(false);
-          setPreferSegmentedHls(true);
-          startBuffering(true);
-        } else if (!triggerCodecFailoverRef.current('Video playback decode error.')) {
-          setPlayerError('Video playback error. Open VLC Codec Hub to decode in-browser with WASM FFmpeg.');
-          stopBuffering();
-        }
-      })();
+      if (!isServerlessBackend && !transmuxModeFallbackTriedRef.current.toHls) {
+        // Immediately promote continuous pipe failures to segmented HLS transmux without spawning a second continuous FFmpeg process
+        transmuxModeFallbackTriedRef.current.toHls = true;
+        if (pos > 2) resumeAtRef.current = pos;
+        setForceContinuousTransmux(false);
+        setPreferSegmentedHls(true);
+        startBuffering(true);
+      } else if (!triggerCodecFailoverRef.current('Video playback decode error.')) {
+        setPlayerError('Video playback error. Open VLC Codec Hub to decode in-browser with WASM FFmpeg.');
+        stopBuffering();
+      }
     } else if (!triggerCodecFailoverRef.current('Video playback decode error.')) {
       setPlayerError('Video playback error. Open VLC Codec Hub to decode in-browser with WASM FFmpeg.');
       stopBuffering();
@@ -2345,6 +2578,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   };
 
   const resetHideControlsTimer = useCallback(() => {
+    setShowPauseIdleOverlay(false);
     setShowControls(true);
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     controlsTimeoutRef.current = setTimeout(() => {
@@ -2354,14 +2588,45 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }, 2800);
   }, [isPlaying, activeMenu, isDrawerOpen, isSeekingTimeline]);
 
+  const showLockHudTemporarily = useCallback((forceShow?: boolean) => {
+    if (lockHudTimerRef.current) {
+      clearTimeout(lockHudTimerRef.current);
+      lockHudTimerRef.current = null;
+    }
+    setIsLockHudVisible(prev => {
+      const next = typeof forceShow === 'boolean' ? forceShow : !prev;
+      if (next) {
+        lockHudTimerRef.current = setTimeout(() => {
+          setIsLockHudVisible(false);
+          lockHudTimerRef.current = null;
+        }, 3200);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleContainerMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (isScreenLocked) return;
+      if (Date.now() - lastTouchAtRef.current < 750) return;
+      const dx = Math.abs(e.clientX - lastMousePosRef.current.x);
+      const dy = Math.abs(e.clientY - lastMousePosRef.current.y);
+      if (lastMousePosRef.current.x >= 0 && dx < 4 && dy < 4) return;
+      lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+      resetHideControlsTimer();
+    },
+    [isScreenLocked, resetHideControlsTimer]
+  );
+
   useEffect(() => {
+    if (isScreenLocked) return;
     if (!isPlaying || activeMenu || isDrawerOpen || isSeekingTimeline) {
       setShowControls(true);
       if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     } else {
       resetHideControlsTimer();
     }
-  }, [isPlaying, activeMenu, isDrawerOpen, isSeekingTimeline, resetHideControlsTimer]);
+  }, [isScreenLocked, isPlaying, activeMenu, isDrawerOpen, isSeekingTimeline, resetHideControlsTimer]);
 
   const handleTogglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -2392,8 +2657,14 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   const seekToSeconds = useCallback((target: number) => {
     const video = videoRef.current;
     if (!video) return;
-    const effectiveDur = (Number.isFinite(duration) && duration > 0 ? duration : 0) || probedDuration;
+    const effectiveDur = Math.max(
+      Number.isFinite(duration) && duration > 0 ? duration : 0,
+      probedDuration,
+      knownDurationRef.current,
+      hlsTotalDurationRef.current
+    );
     const clampedTarget = clampSeekTargetSeconds(target, effectiveDur);
+    pendingSeekRef.current = { targetSec: clampedTarget, setAtMs: Date.now() };
     if (effectiveMediaUrl.includes('/api/proxy/transmux?')) {
       resumeAtRef.current = 0;
       setTransmuxStartOffset(Math.floor(clampedTarget));
@@ -2411,7 +2682,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       }
       setCurrentTime(clampedTarget);
     }
-  }, [duration, probedDuration, effectiveMediaUrl]);
+    if (hlsSubManifestRef.current) {
+      loadSegmentedHlsSubtitlesAround(clampedTarget);
+    }
+  }, [duration, probedDuration, effectiveMediaUrl, loadSegmentedHlsSubtitlesAround]);
 
   const handleToggleFullscreen = useCallback(async () => {
     const doc = document as any;
@@ -2769,6 +3043,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     setCurrentSubtitleText(null);
     failedSubIdsRef.current.clear();
     subFallbackCountRef.current = 0;
+    hlsPtsOriginRef.current = 0;
 
     const rawId = stream.imdbId || (stream.tmdbId ? `tmdb-${stream.season ? 'tv' : 'movie'}-${stream.tmdbId}` : '');
     if (!rawId) return;
@@ -3016,6 +3291,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   }, [selectedAudioTrackId, audioTracks]);
 
   const handleSelectAudioTrack = useCallback((track: StremioAudioTrack) => {
+    audioTrackControllerRef.current.setManual(true);
     setSelectedAudioTrackId(track.id);
     if (track.source === 'hls' && hlsRef.current) {
       setNuvioHlsAudioTrack(hlsRef.current, track.index);
@@ -3031,32 +3307,79 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       return;
     }
     if (track.source === 'metadata' && serverCanTransmux) {
-      resumeAtRef.current = videoRef.current?.currentTime || 0;
+      const livePos = resolveResumePositionSeconds({
+        rawCurrentTime: videoRef.current?.currentTime || 0,
+        transmuxStartOffset,
+        isContinuousTransmux: effectiveMediaUrl.includes('/api/proxy/transmux?'),
+        pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+        pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+        lastUiTimeSec: lastUiTickRef.current.time
+      });
+      if (livePos > 2) {
+        resumeAtRef.current = livePos;
+        if (!isServerlessBackend && !preferSegmentedHls) {
+          setTransmuxStartOffset(Math.floor(livePos));
+        }
+      }
       setSelectedTransmuxAudioIndex(track.index);
       if (!usingTransmux) {
         setUsingTransmux(true);
       }
     }
-  }, [serverCanTransmux, usingTransmux]);
+  }, [serverCanTransmux, usingTransmux, effectiveMediaUrl, transmuxStartOffset, isServerlessBackend, preferSegmentedHls]);
 
-  // Auto-select preferred audio language from Autoplay Rules when multi-audio tracks arrive
+  useEffect(() => {
+    audioTrackControllerRef.current.setManual(false);
+    setShowDiagnosticDetails(false);
+  }, [stream.id]);
+
+  // Auto-select preferred audio language using scored AudioTrackController (respects manual overrides)
   useEffect(() => {
     const pref = autoplayFilters.preferredAudioLang;
     if (!pref || pref === 'any' || audioTracks.length <= 1) return;
     const key = `${stream.id}:${pref}`;
     if (autoSelectedAudioKeyRef.current === key) return;
-    const matchIdx = findPreferredAudioTrackIndex(
-      audioTracks.map(t => ({ language: t.lang, label: t.label })),
-      pref
-    );
-    if (matchIdx >= 0) {
-      autoSelectedAudioKeyRef.current = key;
-      const target = audioTracks[matchIdx];
-      if (target && target.id !== effectiveSelectedAudioId) {
-        handleSelectAudioTrack(target);
+    const currentIdx = audioTracks.findIndex(t => t.id === effectiveSelectedAudioId);
+    audioTrackControllerRef.current.update(
+      audioTracks.map(t => ({ lang: t.lang, label: t.label, codec: t.codec })),
+      pref,
+      currentIdx,
+      matchedIdx => {
+        autoSelectedAudioKeyRef.current = key;
+        const target = audioTracks[matchedIdx];
+        if (target && target.id !== effectiveSelectedAudioId) {
+          setSelectedAudioTrackId(target.id);
+          if (target.source === 'hls' && hlsRef.current) {
+            setNuvioHlsAudioTrack(hlsRef.current, target.index);
+          } else if (target.source === 'native' && videoRef.current) {
+            const nativeList = (videoRef.current as any).audioTracks;
+            if (nativeList && typeof nativeList.length === 'number') {
+              for (let i = 0; i < nativeList.length; i++) {
+                nativeList[i].enabled = i === target.index;
+              }
+            }
+          } else if (target.source === 'metadata' && serverCanTransmux) {
+            const livePos = resolveResumePositionSeconds({
+              rawCurrentTime: videoRef.current?.currentTime || 0,
+              transmuxStartOffset,
+              isContinuousTransmux: effectiveMediaUrl.includes('/api/proxy/transmux?'),
+              pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+              pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+              lastUiTimeSec: lastUiTickRef.current.time
+            });
+            if (livePos > 2) {
+              resumeAtRef.current = livePos;
+              if (!isServerlessBackend && !preferSegmentedHls) {
+                setTransmuxStartOffset(Math.floor(livePos));
+              }
+            }
+            setSelectedTransmuxAudioIndex(target.index);
+            if (!usingTransmux) setUsingTransmux(true);
+          }
+        }
       }
-    }
-  }, [audioTracks, autoplayFilters.preferredAudioLang, stream.id, effectiveSelectedAudioId, handleSelectAudioTrack]);
+    );
+  }, [audioTracks, autoplayFilters.preferredAudioLang, stream.id, effectiveSelectedAudioId, serverCanTransmux, usingTransmux, effectiveMediaUrl, transmuxStartOffset, isServerlessBackend, preferSegmentedHls]);
 
   // Fetch & parse WebVTT cues for the active track with automatic fallback on failure or empty cues
   useEffect(() => {
@@ -3067,50 +3390,21 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }
 
     let cancelled = false;
-    const src = activeSubtitle.url.startsWith('blob:')
+    const isEmbeddedTrack = activeSubtitle.origin === 'EMBEDDED';
+    const knownDur = (Number.isFinite(duration) && duration > 0 ? duration : 0) || probedDuration;
+    const baseSrc = activeSubtitle.url.startsWith('blob:')
       ? activeSubtitle.url
       : activeSubtitle.url.startsWith('/')
         ? resolveApiUrl(activeSubtitle.url)
         : resolveApiUrl(`/api/proxy/subtitle?url=${encodeURIComponent(activeSubtitle.url)}`);
+    const src = isEmbeddedTrack && baseSrc.includes('/api/proxy/embedded-subtitle')
+      ? `${baseSrc}${baseSrc.includes('?') ? '&' : '?'}manifest=1${knownDur > 0 ? `&duration=${Math.ceil(knownDur)}` : ''}`
+      : baseSrc;
 
-    const decodeEntities = (s: string) =>
-      s
-        .replace(/&amp;/gi, '&')
-        .replace(/&lt;/gi, '<')
-        .replace(/&gt;/gi, '>')
-        .replace(/&quot;/gi, '"')
-        .replace(/&#39;|&apos;/gi, "'")
-        .replace(/&nbsp;/gi, ' ');
-
-    const parseVtt = (text: string) => {
-      const cues: Array<{ start: number; end: number; text: string }> = [];
-      const lines = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-      const parseTs = (ts: string) => {
-        const parts = ts.trim().split(':');
-        if (parts.length === 3) return (parseFloat(parts[0]) || 0) * 3600 + (parseFloat(parts[1]) || 0) * 60 + (parseFloat(parts[2].replace(',', '.')) || 0);
-        if (parts.length === 2) return (parseFloat(parts[0]) || 0) * 60 + (parseFloat(parts[1].replace(',', '.')) || 0);
-        return 0;
-      };
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (line.includes('-->')) {
-          const m = line.match(/((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})/);
-          if (m) {
-            const start = parseTs(m[1]);
-            const end = parseTs(m[2]);
-            i++;
-            const buf: string[] = [];
-            while (i < lines.length && lines[i].trim() !== '') {
-              const cleaned = decodeEntities(lines[i].replace(/<[^>]+>/g, '').replace(/\{[^}]+\}/g, '')).trim();
-              if (cleaned) buf.push(cleaned);
-              i++;
-            }
-            if (buf.length > 0 && end >= start) cues.push({ start, end, text: buf.join('\n') });
-          }
-        }
-      }
-      return cues;
-    };
+    const parseVtt = (text: string) =>
+      parseWebVttCues(text, {
+        videoPtsOriginSec: isEmbeddedTrack ? 0 : hlsPtsOriginRef.current
+      });
 
     allSubtitlesRef.current = allSubtitles;
 
@@ -3162,11 +3456,12 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           } catch {}
         }
         let toFetch = segments;
-        if (segments.length > 24) {
-          const cur = videoRef.current?.currentTime || 0;
-          const windowed = segments.filter(s => s.end >= Math.max(0, cur - 15) && s.start <= cur + 180);
-          toFetch = windowed.length > 0 ? windowed : segments.slice(0, 18);
-          hlsSubManifestRef.current = { trackId: activeSubtitle.id, segments };
+        if (segments.length > 6 || isEmbeddedTrack) {
+          const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
+          const cur = (isCont ? transmuxStartOffset : 0) + (videoRef.current?.currentTime || 0);
+          const windowed = segments.filter(s => s.end >= Math.max(0, cur - 15) && s.start <= cur + 240);
+          toFetch = windowed.length > 0 ? windowed : segments.slice(0, isEmbeddedTrack ? 2 : 12);
+          hlsSubManifestRef.current = { trackId: activeSubtitle.id, isEmbedded: isEmbeddedTrack, segments };
         }
         toFetch.forEach(s => {
           s.fetched = true;
@@ -3199,7 +3494,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     fetchAndParse()
       .then(cues => {
         if (cancelled) return;
-        if (cues.length === 0) {
+        const manifest = hlsSubManifestRef.current;
+        const hasPendingSegments = Boolean(manifest && manifest.trackId === activeSubtitle.id && manifest.segments.some(s => !s.fetched));
+        if (cues.length === 0 && !hasPendingSegments) {
           setParsedSubtitleCues([]);
           tryFallback();
           return;
@@ -3367,7 +3664,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           subtitles: allSubtitles,
           activeSubtitleId,
           playbackRate,
-          startAtSeconds: resumeSec
+          startAtSeconds: resumeSec,
+          mimeType: engineDecision.mimeType,
+          isHdr: engineDecision.isHdr,
+          isAnime: engineDecision.isAnime
         },
         {
           onReady: dur => {
@@ -3412,6 +3712,19 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             if (!triggerCodecFailoverRef.current(errInfo.message)) {
               setPlayerError(errInfo.message);
             }
+          },
+          onFailover: failoverInfo => {
+            exoSessionRef.current = null;
+            if (failoverInfo.resumeSeconds > 0) {
+              resumeAtRef.current = failoverInfo.resumeSeconds;
+            }
+            if (failoverInfo.action === 'switch_engine' && failoverInfo.nextEngine === 'LIBMPV' && serverCanTransmux && !isDash && !isEmbed) {
+              setDolbyTransmuxReason('Native ExoPlayer Failover -> libmpv / FFmpeg');
+              setUsingTransmux(true);
+              startBuffering(true);
+            } else {
+              triggerCodecFailoverRef.current('Native ExoPlayer codec failover');
+            }
           }
         }
       );
@@ -3427,15 +3740,32 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     const isCodecErr = isCodecPlaybackError(reasonMsg);
     const result = playbackManagerRef.current.onPlaybackError(isCodecErr);
     setEngineFailoverState(result.state);
+    const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
+    const livePos = resolveResumePositionSeconds({
+      rawCurrentTime: videoRef.current?.currentTime || 0,
+      transmuxStartOffset,
+      isContinuousTransmux: isCont,
+      pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+      pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+      lastUiTimeSec: lastUiTickRef.current.time
+    });
     if (result.action === 'switch_engine') {
       if (result.nextEngine === 'LIBMPV') {
         if (serverCanTransmux && playableUrl && !isDash && !isEmbed) {
+          if (livePos > 2) {
+            resumeAtRef.current = livePos;
+            if (!isServerlessBackend && !preferSegmentedHls) {
+              setTransmuxStartOffset(Math.floor(livePos));
+            }
+          }
           setDolbyTransmuxReason('Codec Failover -> libmpv / FFmpeg');
           setUsingTransmux(true);
           startBuffering(true);
           return true;
         }
       } else if (result.nextEngine === 'EXOPLAYER') {
+        if (livePos > 2) resumeAtRef.current = livePos;
+        setTransmuxStartOffset(0);
         setUsingTransmux(false);
         setDolbyTransmuxReason(null);
         if (canUseExoPlayer && (externalStreamUrl || playableUrl)) {
@@ -3468,12 +3798,16 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
 
   const handleSelectSubtitleTrack = (id: string) => {
     if (id === 'off') {
+      if (activeSubtitleId !== 'off') {
+        lastNonOffSubtitleIdRef.current = activeSubtitleId;
+      }
       setActiveSubtitleId('off');
       try {
         localStorage.setItem('nuvio_preferred_sub_lang', 'off');
       } catch {}
       return;
     }
+    lastNonOffSubtitleIdRef.current = id;
     failedSubIdsRef.current.delete(id);
     subFallbackCountRef.current = 0;
     setActiveSubtitleId(id);
@@ -3485,6 +3819,21 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }
   };
 
+  const handleToggleLastSubtitle = useCallback(() => {
+    if (activeSubtitleId !== 'off') {
+      lastNonOffSubtitleIdRef.current = activeSubtitleId;
+      setActiveSubtitleId('off');
+      return;
+    }
+    const candidate =
+      (lastNonOffSubtitleIdRef.current &&
+        allSubtitles.find(s => s.id === lastNonOffSubtitleIdRef.current)?.id) ||
+      allSubtitles[0]?.id;
+    if (candidate) {
+      setActiveSubtitleId(candidate);
+    }
+  }, [activeSubtitleId, allSubtitles]);
+
   const handleSelectHlsLevel = (levelIndex: number) => {
     setActiveHlsLevel(levelIndex);
     if (hlsRef.current) {
@@ -3492,9 +3841,234 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }
   };
 
-  const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+  const clearLongPressTimer = () => {
+    if (touchGestureRef.current.longPressTimer) {
+      clearTimeout(touchGestureRef.current.longPressTimer);
+      touchGestureRef.current.longPressTimer = null;
+    }
+  };
+
+  const isInteractiveTarget = (target: EventTarget | null) =>
+    Boolean(
+      target &&
+        typeof (target as HTMLElement).closest === 'function' &&
+        (target as HTMLElement).closest('button, a, input, [role="slider"], [role="dialog"]')
+    );
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDirectVideo) return;
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      lastTouchAtRef.current = Date.now();
+    }
+    if (isInteractiveTarget(e.target)) return;
     if (isScreenLocked) {
+      showLockHudTemporarily();
+      return;
+    }
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+    const g = touchGestureRef.current;
+    clearLongPressTimer();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+    const zone: 'left' | 'right' | 'center' =
+      relX < 0.35 ? 'left' : relX > 0.65 ? 'right' : 'center';
+
+    g.active = true;
+    g.pointerId = e.pointerId;
+    g.pointerType = e.pointerType || 'touch';
+    g.startX = e.clientX;
+    g.startY = e.clientY;
+    g.mode = 'pending';
+    g.startBrightness = brightness;
+    g.startVolume = volume;
+    g.startTimeSec = currentTime;
+    g.previewTimeSec = null;
+    g.zone = zone;
+    g.width = Math.max(1, rect.width);
+    g.height = Math.max(1, rect.height);
+
+    if (
+      !activeMenu &&
+      !isDrawerOpen &&
+      !showExternalModal &&
+      !showVlcModal &&
+      isPlaying
+    ) {
+      g.longPressTimer = setTimeout(() => {
+        if (!g.active || g.mode !== 'pending') return;
+        g.mode = 'speed';
+        holdTriggeredRef.current = true;
+        rateBeforeHoldRef.current = playbackRate;
+        if (videoRef.current) videoRef.current.playbackRate = 2;
+        setIsSpeedBoostHeld(true);
+        setActiveTouchGesture('speed');
+      }, 420);
+    }
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = touchGestureRef.current;
+    if (!g.active || g.pointerId !== e.pointerId) return;
+    if (isScreenLocked || !nuvioPrefs.touchGesturesEnabled || activeMenu || isDrawerOpen) return;
+    if (g.pointerType === 'mouse') return;
+
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    const dist = Math.hypot(dx, dy);
+
+    if (g.mode === 'pending' && dist > 14) {
+      clearLongPressTimer();
+      if (Math.abs(dx) > Math.abs(dy) * 1.25 && duration > 0) {
+        g.mode = 'seek';
+        setIsSeekingTimeline(true);
+        setActiveTouchGesture('seek');
+      } else if (Math.abs(dy) > Math.abs(dx) * 1.2) {
+        if (g.zone === 'left') {
+          g.mode = 'brightness';
+          setActiveTouchGesture('brightness');
+        } else if (g.zone === 'right') {
+          g.mode = 'volume';
+          setActiveTouchGesture('volume');
+        }
+      }
+    }
+
+    if (g.mode === 'brightness') {
+      const deltaPct = (-dy / Math.max(180, g.height * 0.65)) * 100;
+      const nextB = Math.max(10, Math.min(100, Math.round(g.startBrightness + deltaPct)));
+      setBrightness(nextB);
+      if (nuvioPrefs.rememberBrightness) {
+        updateNuvioPrefs({ brightnessLevel: nextB });
+      }
+    } else if (g.mode === 'volume') {
+      const deltaPct = (-dy / Math.max(180, g.height * 0.65)) * 100;
+      const nextV = clampVolume(g.startVolume + deltaPct);
+      handleVolumeChange(nextV);
+    } else if (g.mode === 'seek' && duration > 0) {
+      // NuvioMobile horizontal seek calibration: 60s (<30m), 90s (<60m), 120s (>=60m)
+      const fullSpanSec = duration < 1800 ? 60 : duration < 3600 ? 90 : 120;
+      const deltaSec = (dx / Math.max(200, g.width * 0.75)) * fullSpanSec;
+      const target = clampSeekTargetSeconds(g.startTimeSec + deltaSec, duration);
+      g.previewTimeSec = target;
+      setGestureSeekPreviewSec(target);
+      setGestureSeekDeltaSec(target - g.startTimeSec);
+    }
+  };
+
+  const handleStagePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = touchGestureRef.current;
+    clearLongPressTimer();
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      lastTouchAtRef.current = Date.now();
+    }
+
+    if (!g.active || g.pointerId !== e.pointerId) {
+      stopSpeedHold();
+      return;
+    }
+
+    if (g.mode === 'speed') {
+      stopSpeedHold();
+      setActiveTouchGesture(null);
+      g.active = false;
+      g.mode = 'pending';
+      return;
+    }
+
+    if (g.mode === 'seek') {
+      const target = g.previewTimeSec;
+      g.active = false;
+      g.mode = 'pending';
+      setIsSeekingTimeline(false);
+      setActiveTouchGesture(null);
+      setGestureSeekPreviewSec(null);
+      if (target !== null) {
+        seekToSeconds(target);
+      }
       resetHideControlsTimer();
+      return;
+    }
+
+    if (g.mode === 'brightness' || g.mode === 'volume') {
+      g.active = false;
+      g.mode = 'pending';
+      setActiveTouchGesture(null);
+      return;
+    }
+
+    g.active = false;
+    g.mode = 'pending';
+    stopSpeedHold();
+
+    if (isInteractiveTarget(e.target)) return;
+
+    // Touch single-tap toggles controls overlay; double-tap edge seeks +-step
+    if ((e.pointerType === 'touch' || e.pointerType === 'pen') && isDirectVideo && !isScreenLocked) {
+      if (activeMenu) {
+        setActiveMenu(null);
+        return;
+      }
+      if (isDrawerOpen) {
+        setIsDrawerOpen(false);
+        return;
+      }
+      if (nuvioPrefs.touchGesturesEnabled) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+        const side: 'left' | 'right' | 'center' =
+          relX < 0.32 ? 'left' : relX > 0.68 ? 'right' : 'center';
+        const now = Date.now();
+        if (
+          side !== 'center' &&
+          lastTouchTapRef.current.side === side &&
+          now - lastTouchTapRef.current.at < 300
+        ) {
+          if (clickDebounceRef.current) {
+            clearTimeout(clickDebounceRef.current);
+            clickDebounceRef.current = null;
+          }
+          lastTouchTapRef.current = { at: 0, side: 'center' };
+          const step = nuvioPrefs.skipStepSeconds;
+          const delta = side === 'left' ? -step : step;
+          const target = clampSeekTargetSeconds(currentTime + delta, duration);
+          seekToSeconds(target);
+          triggerSeekOsd(delta, target);
+          return;
+        }
+        lastTouchTapRef.current = { at: now, side };
+      }
+
+      if (clickDebounceRef.current) {
+        clearTimeout(clickDebounceRef.current);
+        clickDebounceRef.current = null;
+      }
+      clickDebounceRef.current = setTimeout(() => {
+        clickDebounceRef.current = null;
+        setShowPauseIdleOverlay(false);
+        setShowControls(prev => {
+          const next = !prev;
+          if (next) resetHideControlsTimer();
+          else if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+          return next;
+        });
+      }, 220);
+    }
+  };
+
+  const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    // Touch clicks are already handled crisply in handleStagePointerEnd
+    const nativeEv = e.nativeEvent as PointerEvent;
+    if (
+      nativeEv?.pointerType === 'touch' ||
+      nativeEv?.pointerType === 'pen' ||
+      Date.now() - lastTouchAtRef.current < 450
+    ) {
+      return;
+    }
+    if (isInteractiveTarget(e.target)) return;
+    if (isScreenLocked) {
+      showLockHudTemporarily();
       return;
     }
     if (activeMenu) {
@@ -3509,29 +4083,6 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       holdTriggeredRef.current = false;
       return;
     }
-    // Mobile/touch double-tap left/right edges to seek -step/+step seconds
-    const nativeEv = e.nativeEvent as PointerEvent;
-    if (nativeEv?.pointerType === 'touch' && isDirectVideo) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
-      const side: 'left' | 'right' | 'center' =
-        relX < 0.32 ? 'left' : relX > 0.68 ? 'right' : 'center';
-      const now = Date.now();
-      if (
-        side !== 'center' &&
-        lastTouchTapRef.current.side === side &&
-        now - lastTouchTapRef.current.at < 320
-      ) {
-        lastTouchTapRef.current = { at: 0, side: 'center' };
-        const step = nuvioPrefs.skipStepSeconds;
-        const delta = side === 'left' ? -step : step;
-        const target = clampSeekTargetSeconds(currentTime + delta, duration);
-        seekToSeconds(target);
-        triggerSeekOsd(delta, target);
-        return;
-      }
-      lastTouchTapRef.current = { at: now, side };
-    }
     if (clickDebounceRef.current) {
       clearTimeout(clickDebounceRef.current);
       clickDebounceRef.current = null;
@@ -3543,8 +4094,16 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }, 200);
   };
 
-  const handleStageDoubleClick = () => {
-    if (isScreenLocked) return;
+  const handleStageDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const nativeEv = e.nativeEvent as PointerEvent;
+    if (
+      nativeEv?.pointerType === 'touch' ||
+      nativeEv?.pointerType === 'pen' ||
+      Date.now() - lastTouchAtRef.current < 450
+    ) {
+      return;
+    }
+    if (isInteractiveTarget(e.target) || isScreenLocked) return;
     if (clickDebounceRef.current) {
       clearTimeout(clickDebounceRef.current);
       clickDebounceRef.current = null;
@@ -3629,6 +4188,22 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   );
 
   useEffect(() => {
+    if (!undoSkipState) return;
+    const timer = setTimeout(() => setUndoSkipState(null), 8000);
+    return () => clearTimeout(timer);
+  }, [undoSkipState]);
+
+  const executeSkipSegment = useCallback(
+    (seg: SkipSegment) => {
+      const fromSec = currentTime;
+      setAutoSkipCountdown(null);
+      setUndoSkipState({ fromSec, key: `${seg.kind}:${Math.round(seg.startSec)}` });
+      seekToSeconds(clampSeekTargetSeconds(seg.endSec, duration));
+    },
+    [currentTime, duration, seekToSeconds]
+  );
+
+  useEffect(() => {
     if (!shouldAutoSkipActive || !activeSkipSegment) {
       setAutoSkipCountdown(null);
       return;
@@ -3639,23 +4214,66 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       remaining -= 1;
       if (remaining <= 0) {
         clearInterval(id);
-        setAutoSkipCountdown(null);
-        seekToSeconds(clampSeekTargetSeconds(activeSkipSegment.endSec, duration));
+        executeSkipSegment(activeSkipSegment);
       } else {
         setAutoSkipCountdown(remaining);
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [shouldAutoSkipActive, activeSkipKey]);
+  }, [shouldAutoSkipActive, activeSkipKey, executeSkipSegment]);
 
-  const overlayVisible =
-    !isScreenLocked &&
-    (showControls || !isPlaying || Boolean(activeMenu) || isDrawerOpen || isSeekingTimeline || Boolean(playerError));
-  const canPiP =
-    typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
-  const hasDrawerContent =
-    availableStreams.length > 0 ||
-    Boolean(onSelectEpisode && (episodes.length > 0 || seasons.length > 0 || isLoadingEpisodes));
+  const chapters = useMemo<PlayerChapter[]>(
+    () => buildChaptersFromSegments(skipSegments, duration),
+    [skipSegments, duration]
+  );
+
+  const parentalAdvisoryItems = useMemo(() => {
+    if (!mediaDetails?.genres?.length) return [];
+    const genreNames = mediaDetails.genres
+      .map(g => (typeof g === 'string' ? g : g?.name || ''))
+      .filter(Boolean);
+    const lines: string[] = [];
+    if (genreNames.some(g => /horror|thriller|crime/i.test(g))) {
+      lines.push('Intensity / Suspense');
+    }
+    if (genreNames.some(g => /action|war|western/i.test(g))) {
+      lines.push('Action Violence');
+    }
+    return lines;
+  }, [mediaDetails?.genres]);
+
+  const currentEpisodeTitle = useMemo(() => {
+    if (mediaType !== 'tv' || !episodes.length) return undefined;
+    return episodes.find(
+      e => e.seasonNumber === currentSeason && e.episodeNumber === currentEpisode
+    )?.title;
+  }, [mediaType, episodes, currentSeason, currentEpisode]);
+
+  const activeAudioTrackObj = useMemo(
+    () => audioTracks.find(t => t.id === effectiveSelectedAudioId) || audioTracks[0],
+    [audioTracks, effectiveSelectedAudioId]
+  );
+
+  const showOpening =
+    nuvioPrefs.showOpeningOverlay &&
+    !hasPresentedFrame &&
+    !playerError &&
+    !visiblePlayerError &&
+    (isDirectVideo || isMagnet);
+
+  const openingStatusText = useMemo(() => {
+    if (isMagnet && !torrentStatus?.ready) {
+      return torrentStatus
+        ? `Connecting to swarm (${torrentStatus.peers} peers)...`
+        : 'Connecting to BitTorrent swarm...';
+    }
+    if (usingTransmux) return 'Preparing FFmpeg stream...';
+    if (isBuffering) return 'Buffering stream...';
+    return 'Starting playback...';
+  }, [isMagnet, torrentStatus, usingTransmux, isBuffering]);
+
+  const visibleSkipSegment =
+    activeSkipSegment && dismissedSkipKey !== activeSkipKey ? activeSkipSegment : null;
 
   const upNextKey = nextEpisode ? `${nextEpisode.seasonNumber}-${nextEpisode.episodeNumber}` : '';
   const remainingSeconds = duration > 0 ? Math.max(0, duration - currentTime) : 0;
@@ -3665,6 +4283,32 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     duration > 60 &&
     remainingSeconds <= 30 &&
     remainingSeconds > 0.2;
+
+  const hideDetailsForSkip = Boolean(
+    !isScreenLocked &&
+      !activeMenu &&
+      !showUpNext &&
+      (undoSkipState || visibleSkipSegment)
+  );
+
+  const renderedSubtitleText = useMemo(() => {
+    if (!currentSubtitleText) return null;
+    if (!nuvioPrefs.stripSdh) return currentSubtitleText;
+    const stripped = stripSdhText(currentSubtitleText);
+    return stripped || null;
+  }, [currentSubtitleText, nuvioPrefs.stripSdh]);
+
+  const overlayVisible =
+    !isScreenLocked &&
+    !showOpening &&
+    !showPauseIdleOverlay &&
+    (showControls || !isPlaying || Boolean(activeMenu) || isDrawerOpen || isSeekingTimeline || Boolean(playerError));
+  const canPiP =
+    typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
+  const hasDrawerContent =
+    availableStreams.length > 0 ||
+    chapters.length > 0 ||
+    Boolean(onSelectEpisode && (episodes.length > 0 || seasons.length > 0 || isLoadingEpisodes));
 
   const metaParts = [
     episodeCode,
@@ -3681,8 +4325,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   return (
     <div
       ref={containerRef}
-      onMouseMove={resetHideControlsTimer}
-      onPointerDown={resetHideControlsTimer}
+      onMouseMove={handleContainerMouseMove}
       onWheel={handleStageWheel}
       className={`relative w-full overflow-hidden bg-[#050507] flex flex-col select-none ${
         isFullscreen
@@ -3693,110 +4336,117 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       } ${!overlayVisible && isDirectVideo ? 'cursor-none' : ''} ${className}`}
       style={isFullscreen ? { height: '100dvh', maxHeight: '100dvh', width: '100%' } : undefined}
     >
-      {/* Top Navigation Bar (Nuvio Stream X Logo, Unboxed Metadata & OSD Clock) */}
-      <div
-        onClick={e => e.stopPropagation()}
-        onDoubleClick={e => e.stopPropagation()}
-        className={`absolute top-0 inset-x-0 z-30 px-3 sm:px-6 pt-3 sm:pt-4 pb-12 bg-gradient-to-b from-black/92 via-black/52 to-transparent flex items-center justify-between gap-3 transition-all duration-200 ${
-          overlayVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Go back"
-              className={`min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                overlayVisible ? 'backdrop-blur-md' : ''
-              }`}
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Back</span>
-            </button>
-          )}
-          <div className="min-w-0">
-            {mediaDetails?.logoUrl && !logoFailed ? (
-              <img
-                src={mediaDetails.logoUrl}
-                alt={mediaTitle}
-                referrerPolicy="no-referrer"
-                onError={() => setLogoFailed(true)}
-                className="h-7 sm:h-9 w-auto max-w-[200px] object-contain object-left drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
-              />
-            ) : (
-              <h1 className="text-sm sm:text-base font-bold text-white truncate">
-                {mediaTitle}
-              </h1>
+      {/* Legacy Top Navigation Bar (rendered only when Legacy Layout is enabled) */}
+      {nuvioPrefs.useLegacyLayout && (
+        <div
+          onClick={e => e.stopPropagation()}
+          onDoubleClick={e => e.stopPropagation()}
+          className={`absolute top-0 inset-x-0 z-30 px-3 sm:px-6 pt-3 sm:pt-4 pb-12 bg-gradient-to-b from-black/92 via-black/52 to-transparent flex items-center justify-between gap-3 transition-all duration-200 ${
+            overlayVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Go back"
+                className={`min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                  overlayVisible ? 'backdrop-blur-md' : ''
+                }`}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">Back</span>
+              </button>
             )}
-            {metaParts.length > 0 && (
-              <p className="text-[11px] sm:text-xs font-mono text-zinc-300 truncate tabular-nums mt-0.5">
-                {metaParts.join(' · ')}
-              </p>
+            <div className="min-w-0">
+              {mediaDetails?.logoUrl && !logoFailed ? (
+                <img
+                  src={mediaDetails.logoUrl}
+                  alt={mediaTitle}
+                  referrerPolicy="no-referrer"
+                  onError={() => setLogoFailed(true)}
+                  className="h-7 sm:h-9 w-auto max-w-[200px] object-contain object-left drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
+                />
+              ) : (
+                <h1 className="text-sm sm:text-base font-bold text-white truncate">
+                  {mediaTitle}
+                </h1>
+              )}
+              {metaParts.length > 0 && (
+                <p className="text-[11px] sm:text-xs font-mono text-zinc-300 truncate tabular-nums mt-0.5">
+                  {metaParts.join(' · ')}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {resumedFromSec >= 10 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setResumedFromSec(0);
+                  resumeAtRef.current = 0;
+                  seekToSeconds(0);
+                }}
+                style={{ borderColor: nuvioAccent.border }}
+                className="min-h-[34px] px-2.5 rounded-lg bg-black/75 hover:bg-black/90 border text-[11px] font-mono text-zinc-100 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Restart from beginning"
+              >
+                <span>Resumed {formatResumeTimestamp(resumedFromSec)}</span>
+                <span style={{ color: nuvioAccent.hex }} className="font-semibold">Start Over</span>
+              </button>
+            )}
+            {nuvioPrefs.showOsdClock && (
+              <span className="hidden sm:inline text-xs font-mono font-medium text-zinc-200/90 tabular-nums px-2">
+                {osdClockText}
+              </span>
+            )}
+            {canUseExoPlayer && isDirectVideo && (externalStreamUrl || playableUrl) && (
+              <button
+                type="button"
+                onClick={() => void handleOpenInExoPlayer()}
+                aria-label="Play in ExoPlayer"
+                title="Play in native Android ExoPlayer"
+                style={{ backgroundColor: nuvioAccent.hex, color: nuvioAccent.contrastText }}
+                className="min-h-[40px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>ExoPlayer</span>
+              </button>
+            )}
+            {hasDrawerContent && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveMenu(null);
+                  setDrawerTab('sources');
+                  setIsDrawerOpen(prev => !prev);
+                }}
+                aria-label="Open sources and episodes"
+                className={`min-h-[40px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  overlayVisible ? 'backdrop-blur-md' : ''
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" style={{ color: nuvioAccent.hex }} />
+                <span className="hidden sm:inline">Sources & Episodes</span>
+                <span className="sm:hidden">Sources</span>
+              </button>
             )}
           </div>
         </div>
+      )}
 
-        <div className="flex items-center gap-2 shrink-0">
-          {resumedFromSec >= 10 && (
-            <button
-              type="button"
-              onClick={() => {
-                setResumedFromSec(0);
-                resumeAtRef.current = 0;
-                seekToSeconds(0);
-              }}
-              style={{ borderColor: nuvioAccent.border }}
-              className="min-h-[34px] px-2.5 rounded-lg bg-black/75 hover:bg-black/90 border text-[11px] font-mono text-zinc-100 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              title="Restart from beginning"
-            >
-              <span>Resumed {formatResumeTimestamp(resumedFromSec)}</span>
-              <span style={{ color: nuvioAccent.hex }} className="font-semibold">Start Over</span>
-            </button>
-          )}
-          {nuvioPrefs.showOsdClock && (
-            <span className="hidden sm:inline text-xs font-mono font-medium text-zinc-200/90 tabular-nums px-2">
-              {osdClockText}
-            </span>
-          )}
-          {canUseExoPlayer && isDirectVideo && (externalStreamUrl || playableUrl) && (
-            <button
-              type="button"
-              onClick={() => void handleOpenInExoPlayer()}
-              aria-label="Play in ExoPlayer"
-              title="Play in native Android ExoPlayer"
-              style={{ backgroundColor: nuvioAccent.hex, color: nuvioAccent.contrastText }}
-              className="min-h-[40px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>ExoPlayer</span>
-            </button>
-          )}
-          {hasDrawerContent && (
-            <button
-              type="button"
-              onClick={() => {
-                setActiveMenu(null);
-                setIsDrawerOpen(prev => !prev);
-              }}
-              aria-label="Open sources and episodes"
-              className={`min-h-[40px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                overlayVisible ? 'backdrop-blur-md' : ''
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" style={{ color: nuvioAccent.hex }} />
-              <span className="hidden sm:inline">Sources & Episodes</span>
-              <span className="sm:hidden">Sources</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Screen Lock Unlock Button */}
+      {/* Locked Player Overlay (NuvioMobile LockedPlayerOverlay) */}
       <NuvioScreenLockOverlay
-        visible={isScreenLocked && showControls}
+        visible={isScreenLocked && isLockHudVisible}
+        currentTime={currentTime}
+        duration={duration}
         accent={nuvioAccent}
         onUnlock={() => {
+          if (lockHudTimerRef.current) clearTimeout(lockHudTimerRef.current);
+          setIsLockHudVisible(false);
           setIsScreenLocked(false);
           resetHideControlsTimer();
         }}
@@ -3804,20 +4454,13 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
 
       {/* Main Player Stage */}
       <div
-        className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden bg-black"
+        className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden bg-black touch-none"
         onClick={isDirectVideo ? handleStageClick : undefined}
         onDoubleClick={isDirectVideo ? handleStageDoubleClick : undefined}
-        onPointerDown={e => {
-          if (isDirectVideo && e.button === 0 && isPlaying && !activeMenu && !isDrawerOpen) {
-            startSpeedHold();
-          }
-        }}
-        onPointerUp={() => {
-          stopSpeedHold();
-        }}
-        onPointerCancel={() => {
-          stopSpeedHold();
-        }}
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerEnd}
+        onPointerCancel={handleStagePointerEnd}
       >
         {isDirectVideo ? (
           <>
@@ -3858,10 +4501,38 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   video.volume = volume / 100;
                   video.playbackRate = playbackRate;
                   const isContinuous = effectiveMediaUrl.includes('/api/proxy/transmux?');
-                  if (isContinuous && (!Number.isFinite(video.duration) || video.duration <= 0) && probedDuration > 0) {
-                    setDuration(probedDuration);
-                  } else if (Number.isFinite(video.duration) && video.duration > 0) {
-                    setDuration(video.duration);
+                  const isHlsActive =
+                    Boolean(hlsRef.current) ||
+                    effectiveMediaUrl.includes('.m3u8') ||
+                    effectiveMediaUrl.includes('/api/proxy/transmux-hls');
+                  const rawBuf =
+                    video.buffered.length > 0
+                      ? (() => {
+                          try {
+                            return video.buffered.end(video.buffered.length - 1);
+                          } catch {
+                            return 0;
+                          }
+                        })()
+                      : 0;
+                  const metrics = resolveEffectivePlaybackMetrics({
+                    rawCurrentTime: video.currentTime,
+                    rawDuration: video.duration,
+                    rawBufferedEnd: rawBuf,
+                    transmuxStartOffset,
+                    probedDuration,
+                    knownDuration: Math.max(
+                      knownDurationRef.current,
+                      hlsTotalDurationRef.current,
+                      Number.isFinite(duration) && duration > 0 ? duration : 0
+                    ),
+                    isContinuousTransmux: isContinuous,
+                    isHls: isHlsActive,
+                    readyState: video.readyState
+                  });
+                  if (metrics.duration > 0) {
+                    knownDurationRef.current = Math.max(knownDurationRef.current, metrics.duration);
+                    setDuration(metrics.duration);
                   }
                   const nativeList = (video as any).audioTracks;
                   if (nativeList && typeof nativeList.length === 'number' && nativeList.length > 0) {
@@ -3874,7 +4545,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   }
                 }
                 if (resumeAtRef.current > 2 && video && !effectiveMediaUrl.includes('/api/proxy/transmux?')) {
-                  if (video.currentTime < 1) {
+                  if (Math.abs(video.currentTime - resumeAtRef.current) > 1.5) {
                     try {
                       video.currentTime = resumeAtRef.current;
                     } catch {}
@@ -3882,7 +4553,11 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   resumeAtRef.current = 0;
                 }
               }}
-              onLoadedData={stopBuffering}
+              onLoadedData={() => {
+                hasPresentedFrameRef.current = true;
+                setHasPresentedFrame(true);
+                stopBuffering();
+              }}
               onCanPlay={stopBuffering}
               onCanPlayThrough={stopBuffering}
               onSeeked={() => {
@@ -3890,6 +4565,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                 if (v) {
                   if (v.readyState >= 3) stopBuffering();
                   const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
+                  const isHlsActive =
+                    Boolean(hlsRef.current) ||
+                    effectiveMediaUrl.includes('.m3u8') ||
+                    effectiveMediaUrl.includes('/api/proxy/transmux-hls');
                   const rawBuf = v.buffered.length > 0 ? (() => { try { return v.buffered.end(v.buffered.length - 1); } catch { return 0; } })() : 0;
                   const metrics = resolveEffectivePlaybackMetrics({
                     rawCurrentTime: v.currentTime,
@@ -3897,24 +4576,42 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     rawBufferedEnd: rawBuf,
                     transmuxStartOffset,
                     probedDuration,
+                    knownDuration: Math.max(
+                      knownDurationRef.current,
+                      hlsTotalDurationRef.current,
+                      Number.isFinite(duration) && duration > 0 ? duration : 0
+                    ),
                     isContinuousTransmux: isCont,
+                    isHls: isHlsActive,
                     readyState: v.readyState
                   });
+                  if (metrics.duration > 0) {
+                    knownDurationRef.current = Math.max(knownDurationRef.current, metrics.duration);
+                  }
+                  if (
+                    pendingSeekRef.current &&
+                    Math.abs(metrics.currentTime - pendingSeekRef.current.targetSec) <= 4
+                  ) {
+                    pendingSeekRef.current = null;
+                  }
                   lastUiTickRef.current = {
                     time: metrics.currentTime,
                     buffered: metrics.bufferedEnd,
                     duration: metrics.duration
                   };
                   setCurrentTime(metrics.currentTime);
-                  setDuration(metrics.duration);
+                  if (metrics.duration > 0) setDuration(metrics.duration);
                   if (rawBuf > 0 || isCont) setBufferedEnd(metrics.bufferedEnd);
                   if (hlsSubManifestRef.current) loadSegmentedHlsSubtitlesAround(metrics.currentTime);
                 }
               }}
               onWaiting={() => startBuffering(false)}
               onPlaying={() => {
+                hasPresentedFrameRef.current = true;
+                setHasPresentedFrame(true);
                 stopBuffering();
                 resumeAtRef.current = 0;
+                pendingSeekRef.current = null;
                 setIsPlaying(true);
                 setPlayerError(null);
                 setVisiblePlayerError(null);
@@ -3925,16 +4622,54 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                 if (v) {
                   if (v.readyState >= 3 && !v.seeking) stopBuffering();
                   const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
-                  const effCur = (isCont ? transmuxStartOffset : 0) + (Number.isFinite(v.currentTime) ? v.currentTime : 0);
-                  const effDur = (Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0) || probedDuration || duration;
-                  if (effDur > 0 && effCur > 2) emitProgressIfAllowed(effCur, effDur, true);
+                  const isHlsActive =
+                    Boolean(hlsRef.current) ||
+                    effectiveMediaUrl.includes('.m3u8') ||
+                    effectiveMediaUrl.includes('/api/proxy/transmux-hls');
+                  const metrics = resolveEffectivePlaybackMetrics({
+                    rawCurrentTime: v.currentTime,
+                    rawDuration: v.duration,
+                    rawBufferedEnd: 0,
+                    transmuxStartOffset,
+                    probedDuration,
+                    knownDuration: Math.max(
+                      knownDurationRef.current,
+                      hlsTotalDurationRef.current,
+                      Number.isFinite(duration) && duration > 0 ? duration : 0
+                    ),
+                    isContinuousTransmux: isCont,
+                    isHls: isHlsActive,
+                    readyState: v.readyState
+                  });
+                  if (metrics.duration > 0 && metrics.currentTime > 2) {
+                    emitProgressIfAllowed(metrics.currentTime, metrics.duration, true);
+                  }
                 }
               }}
               onEnded={() => {
                 const v = videoRef.current;
                 const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
-                const dur = (v && Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0) || duration || probedDuration || 0;
-                const pos = (isCont ? transmuxStartOffset : 0) + (v && Number.isFinite(v.currentTime) ? v.currentTime : 0);
+                const isHlsActive =
+                  Boolean(hlsRef.current) ||
+                  effectiveMediaUrl.includes('.m3u8') ||
+                  effectiveMediaUrl.includes('/api/proxy/transmux-hls');
+                const metrics = resolveEffectivePlaybackMetrics({
+                  rawCurrentTime: v?.currentTime || 0,
+                  rawDuration: v?.duration || 0,
+                  rawBufferedEnd: 0,
+                  transmuxStartOffset,
+                  probedDuration,
+                  knownDuration: Math.max(
+                    knownDurationRef.current,
+                    hlsTotalDurationRef.current,
+                    Number.isFinite(duration) && duration > 0 ? duration : 0
+                  ),
+                  isContinuousTransmux: isCont,
+                  isHls: isHlsActive,
+                  readyState: v?.readyState || 0
+                });
+                const dur = metrics.duration;
+                const pos = metrics.currentTime;
                 const streamKey = String(stream?.id || stream?.url || stream?.directUrl || '');
                 if (prematureEndRetryRef.current.key !== streamKey) {
                   prematureEndRetryRef.current = { key: streamKey, count: 0 };
@@ -3995,9 +4730,30 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               ))}
             </video>
 
-            {/* 2x Hold Speed Boost Indicator */}
-            {isSpeedBoostHeld && (
-              <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-xl bg-black/80 backdrop-blur-md border border-white/15 text-white text-xs sm:text-sm font-mono font-bold flex items-center gap-1.5 shadow-xl pointer-events-none">
+            {/* Software Brightness Dimming Scrim (swipe left vertical gesture) */}
+            {brightness < 100 && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-black pointer-events-none z-[12] transition-opacity duration-75"
+                style={{ opacity: Math.max(0, Math.min(0.78, ((100 - brightness) / 100) * 0.78)) }}
+              />
+            )}
+
+            {/* Touch Gesture Indicators (Modern side bars / top-center seek / 2x speed, or Legacy pill) */}
+            <NuvioGestureOverlay
+              useLegacyLayout={nuvioPrefs.useLegacyLayout}
+              activeGesture={activeTouchGesture}
+              brightnessPercent={brightness}
+              volumePercent={volume}
+              isMuted={isMuted}
+              seekPreviewTime={gestureSeekPreviewSec}
+              seekDeltaSec={gestureSeekDeltaSec}
+              accent={nuvioAccent}
+            />
+
+            {/* Keyboard 2x Hold Speed Indicator (when not already driven by touch gesture) */}
+            {isSpeedBoostHeld && activeTouchGesture !== 'speed' && (
+              <div className="absolute top-10 left-1/2 -translate-x-1/2 z-30 text-sm sm:text-base font-bold text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)] flex items-center gap-1.5 pointer-events-none">
                 <span>2x</span>
                 <FastForward className="w-4 h-4 fill-current" style={{ color: nuvioAccent.hex }} />
               </div>
@@ -4025,8 +4781,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               </button>
             )}
 
-            {/* Volume OSD Indicator */}
-            {showVolumeOsd && (
+            {/* Keyboard/Wheel Volume OSD Indicator */}
+            {showVolumeOsd && !activeTouchGesture && (
               <div className="absolute top-1/2 left-6 -translate-y-1/2 z-30 px-3.5 py-2.5 rounded-2xl bg-[#0d0e14]/90 backdrop-blur-xl border border-white/12 shadow-2xl flex items-center gap-3 pointer-events-none">
                 <VolumeOsdIcon className="w-5 h-5 shrink-0" style={{ color: nuvioAccent.hex }} />
                 <div className="w-24 h-1.5 rounded-full bg-white/20 overflow-hidden">
@@ -4041,8 +4797,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               </div>
             )}
 
-            {/* Seek OSD Indicator */}
-            {seekOsd && (
+            {/* Double-tap / Keyboard Seek OSD Indicator */}
+            {seekOsd && !activeTouchGesture && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-25">
                 <div className="px-5 py-3 rounded-2xl bg-[#0d0e14]/90 backdrop-blur-xl border border-white/12 shadow-2xl flex items-center gap-2.5 text-white">
                   {seekOsd.deltaSec >= 0 ? (
@@ -4060,13 +4816,13 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               </div>
             )}
 
-            {/* Custom Subtitle Overlay with Nuvio Styling */}
-            {currentSubtitleText && !showPauseIdleOverlay && (
+            {/* Custom Subtitle Overlay with Nuvio Styling (Font, Shadow, SDH Strip) */}
+            {renderedSubtitleText && !showPauseIdleOverlay && (
               <div
                 className="absolute inset-x-4 flex justify-center pointer-events-none z-20 transition-all duration-200"
                 style={{
                   bottom: overlayVisible
-                    ? `calc(${subtitleVerticalOffsetPercent}% + 96px)`
+                    ? `calc(${subtitleVerticalOffsetPercent}% + 108px)`
                     : `${subtitleVerticalOffsetPercent + 3}%`
                 }}
               >
@@ -4075,25 +4831,49 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     nuvioPrefs.subtitleBg === 'box'
                       ? 'bg-black/92 shadow-xl'
                       : nuvioPrefs.subtitleBg === 'none'
-                        ? 'bg-transparent [text-shadow:0_2px_6px_rgba(0,0,0,1),0_0_2px_rgba(0,0,0,1)]'
-                        : 'bg-black/68 shadow-lg [text-shadow:0_1px_4px_rgba(0,0,0,0.95)]'
+                        ? 'bg-transparent'
+                        : 'bg-black/68 shadow-lg'
                   } ${nuvioPrefs.subtitleBold ? 'font-bold' : 'font-medium'}`}
                   style={{
                     fontSize: `${Math.round(16 * (subtitleSizePercent / 100))}px`,
-                    color: getSubtitleColorHex(nuvioPrefs.subtitleColor)
+                    color: getSubtitleColorHex(nuvioPrefs.subtitleColor),
+                    fontFamily: getSubtitleFontCss(nuvioPrefs.subtitleFont),
+                    textShadow: nuvioPrefs.subtitleShadow
+                      ? '0 2px 6px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1)'
+                      : 'none'
                   }}
                 >
-                  {currentSubtitleText}
+                  {renderedSubtitleText}
                 </div>
               </div>
             )}
 
-            {/* Nuvio Pause Overlay */}
+            {/* Opening Artwork Overlay (shown smoothly until first video frame renders) */}
+            <NuvioOpeningOverlay
+              visible={showOpening}
+              mediaTitle={mediaTitle}
+              logoUrl={mediaDetails?.logoUrl}
+              backdropUrl={mediaDetails?.backdropUrl || mediaDetails?.posterUrl}
+              statusMessage={openingStatusText}
+              torrentProgressPct={torrentStatus?.progress ?? null}
+              accent={nuvioAccent}
+              onBack={onClose}
+            />
+
+            {/* Parental Guide Overlay (brief 5s accent-bar advisory on playback start) */}
+            <NuvioParentalGuideOverlay
+              visible={showParentalGuide && hasPresentedFrame && !overlayVisible}
+              items={parentalAdvisoryItems}
+              accent={nuvioAccent}
+            />
+
+            {/* Nuvio Pause Metadata Overlay */}
             <NuvioPauseOverlay
               visible={showPauseIdleOverlay}
               mediaTitle={mediaTitle}
               logoUrl={mediaDetails?.logoUrl}
               episodeCode={episodeCode}
+              episodeTitle={currentEpisodeTitle}
               year={mediaDetails?.year}
               quality={stream.quality || stream.resolution}
               overview={mediaDetails?.overview}
@@ -4103,8 +4883,26 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               onResume={handleTogglePlay}
             />
 
-            {/* Buffering Spinner */}
-            {isBuffering && !playerError && (
+            {/* Stream Info Overlay (NuvioMobile StreamInfoOverlay) */}
+            <NuvioStreamInfoOverlay
+              visible={showStreamInfo && !isScreenLocked}
+              onClose={() => setShowStreamInfo(false)}
+              sourceName={stream.serverName || stream.name}
+              addonName={stream.addonName}
+              filename={stream.title}
+              engineLabel={activeEngineLabel}
+              resolution={stream.quality || stream.resolution}
+              videoCodec={stream.videoCodec}
+              audioCodec={stream.audioCodec || activeAudioTrackObj?.codec}
+              audioTrackLabel={activeAudioTrackObj?.label}
+              subtitleLabel={activeSubtitle?.label}
+              subtitleSource={activeSubtitle?.source || activeSubtitle?.origin}
+              bufferedAheadSec={Math.max(0, bufferedEnd - currentTime)}
+              accent={nuvioAccent}
+            />
+
+            {/* Legacy Buffering Spinner & Legacy Center Play Button */}
+            {nuvioPrefs.useLegacyLayout && isBuffering && !playerError && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
                 <div className="w-14 h-14 rounded-full bg-black/65 backdrop-blur-md border border-white/15 shadow-2xl flex items-center justify-center">
                   <div
@@ -4115,8 +4913,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               </div>
             )}
 
-            {/* Center Play Button when paused before idle Pause Overlay kicks in */}
-            {!isPlaying && !isBuffering && !playerError && !activeMenu && !isDrawerOpen && !showPauseIdleOverlay && !isScreenLocked && (
+            {nuvioPrefs.useLegacyLayout && !isPlaying && !isBuffering && !playerError && !activeMenu && !isDrawerOpen && !showPauseIdleOverlay && !isScreenLocked && (
               <button
                 type="button"
                 aria-label="Play video"
@@ -4136,9 +4933,25 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               </button>
             )}
 
-            {/* Nuvio Popover Menu Layer */}
+            {/* Modern Buffering Spinner when controls are hidden */}
+            {!nuvioPrefs.useLegacyLayout && !overlayVisible && isBuffering && !showOpening && !playerError && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+                <div
+                  className="w-10 h-10 rounded-full border-[3px] border-white/20 animate-spin"
+                  style={{ borderTopColor: nuvioAccent.hex }}
+                />
+              </div>
+            )}
+
+            {/* Nuvio Modals Layer (Subtitles, Audio, Speed, Options, Statistics, Engine) */}
             {activeMenu && !isScreenLocked && (
-              <div className="absolute bottom-24 sm:bottom-28 right-3 sm:right-6 z-40">
+              <div
+                onClick={e => {
+                  e.stopPropagation();
+                  setActiveMenu(null);
+                }}
+                className="absolute inset-0 z-40 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+              >
                 {activeMenu === 'subtitles' && (
                   <StremioSubtitlesMenu
                     subtitles={allSubtitles}
@@ -4166,12 +4979,36 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     onChangeSubtitleBg={bg => updateNuvioPrefs({ subtitleBg: bg })}
                     subtitleBold={nuvioPrefs.subtitleBold}
                     onChangeSubtitleBold={bold => updateNuvioPrefs({ subtitleBold: bold })}
+                    subtitleFont={nuvioPrefs.subtitleFont}
+                    onChangeSubtitleFont={font => updateNuvioPrefs({ subtitleFont: font })}
+                    subtitleShadow={nuvioPrefs.subtitleShadow}
+                    onChangeSubtitleShadow={shadow => updateNuvioPrefs({ subtitleShadow: shadow })}
+                    stripSdh={nuvioPrefs.stripSdh}
+                    onChangeStripSdh={strip => updateNuvioPrefs({ stripSdh: strip })}
+                    onResetSubtitleAppearance={() => {
+                      setSubtitleDelaySec(0);
+                      setSubtitleSizePercent(100);
+                      setSubtitleVerticalOffsetPercent(5);
+                      try {
+                        localStorage.setItem('stremio_sub_size', '100');
+                        localStorage.setItem('stremio_sub_offset', '5');
+                      } catch {}
+                      updateNuvioPrefs({
+                        subtitleColor: DEFAULT_NUVIO_PLAYER_PREFS.subtitleColor,
+                        subtitleBg: DEFAULT_NUVIO_PLAYER_PREFS.subtitleBg,
+                        subtitleBold: DEFAULT_NUVIO_PLAYER_PREFS.subtitleBold,
+                        subtitleFont: DEFAULT_NUVIO_PLAYER_PREFS.subtitleFont,
+                        subtitleShadow: DEFAULT_NUVIO_PLAYER_PREFS.subtitleShadow,
+                        stripSdh: DEFAULT_NUVIO_PLAYER_PREFS.stripSdh
+                      });
+                    }}
                     accent={nuvioAccent}
                     canDownloadSubtitle={parsedSubtitleCues.length > 0}
                     onDownloadActiveSubtitle={handleDownloadActiveSubtitle}
                     onUploadSubtitleFile={handleUploadSubtitleFile}
                     onRefreshSubtitles={handleRefreshSubtitles}
                     isRefreshingSubtitles={isRefreshingSubtitles}
+                    onClose={() => setActiveMenu(null)}
                   />
                 )}
 
@@ -4182,12 +5019,27 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     onSelectTrack={handleSelectAudioTrack}
                     audioDelaySec={audioDelaySec}
                     onChangeAudioDelay={setAudioDelaySec}
+                    amplificationDb={nuvioPrefs.audioAmplificationDb}
+                    onChangeAmplificationDb={db => {
+                      updateNuvioPrefs({ audioAmplificationDb: db });
+                      setVolumeBoost(Math.round(100 + (db / 6) * 100));
+                    }}
+                    keepAmplification={nuvioPrefs.keepAudioAmplification}
+                    onChangeKeepAmplification={keep =>
+                      updateNuvioPrefs({ keepAudioAmplification: keep })
+                    }
+                    nightModeLevel={nuvioPrefs.nightModeLevel}
+                    onChangeNightModeLevel={lvl => {
+                      updateNuvioPrefs({ nightModeLevel: lvl });
+                      setNightModeDrc(lvl !== 'off');
+                    }}
                     isTransmuxing={usingTransmux}
                     accent={nuvioAccent}
                     onOpenVlcHub={() => {
                       setActiveMenu(null);
                       setShowVlcModal(true);
                     }}
+                    onClose={() => setActiveMenu(null)}
                   />
                 )}
 
@@ -4271,31 +5123,76 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     accent={nuvioAccent}
                   />
                 )}
+
+                {activeMenu === 'engine' && (
+                  <NuvioEngineModal
+                    activeEngineLabel={activeEngineLabel}
+                    resolvedEngine={engineFailoverState.activeEngine}
+                    manualEngineOverride={manualEngineOverride}
+                    onChangeEngineOverride={handleChangeEngineOverride}
+                    canUseExoPlayer={canUseExoPlayer && Boolean(externalStreamUrl || playableUrl)}
+                    onOpenInExoPlayer={() => {
+                      setActiveMenu(null);
+                      void handleOpenInExoPlayer();
+                    }}
+                    usingProxy={usingProxy}
+                    onToggleProxy={() => setUsingProxy(prev => !prev)}
+                    usingTransmux={usingTransmux}
+                    canTransmux={serverCanTransmux && !pixeldrainResolved?.isNotFound}
+                    onTriggerTransmux={() => {
+                      setPlayerError(null);
+                      setUsingTransmux(prev => !prev);
+                      startBuffering(true);
+                    }}
+                    onOpenStreamStats={() => {
+                      setActiveMenu(null);
+                      setShowStreamInfo(true);
+                    }}
+                    onClose={() => setActiveMenu(null)}
+                    accent={nuvioAccent}
+                  />
+                )}
               </div>
             )}
 
-            {/* Skip Intro / Recap / Credits Action Button */}
-            {activeSkipSegment && !isScreenLocked && !activeMenu && !showUpNext && (
-              <NuvioSkipSegmentButton
-                segment={activeSkipSegment}
-                autoSkipCountdown={autoSkipCountdown}
+            {/* Skip Intro / Recap / Credits Action & 8s Undo Skip Button (bottom-left NuvioMobile placement) */}
+            {undoSkipState && !isScreenLocked && !activeMenu && !showUpNext ? (
+              <NuvioUndoSkipButton
+                controlsVisible={overlayVisible}
                 accent={nuvioAccent}
-                onSkip={() => {
-                  setAutoSkipCountdown(null);
-                  seekToSeconds(clampSeekTargetSeconds(activeSkipSegment.endSec, duration));
-                }}
-                onCancelAutoSkip={() => {
-                  setAutoSkipCountdown(null);
-                  setCancelledAutoSkipKey(activeSkipKey);
+                onUndo={() => {
+                  const target = undoSkipState.fromSec;
+                  setUndoSkipState(null);
+                  seekToSeconds(clampSeekTargetSeconds(target, duration));
                 }}
               />
+            ) : (
+              visibleSkipSegment &&
+              !isScreenLocked &&
+              !activeMenu &&
+              !showUpNext && (
+                <NuvioSkipSegmentButton
+                  segment={visibleSkipSegment}
+                  currentTime={currentTime}
+                  controlsVisible={overlayVisible}
+                  autoSkipCountdown={autoSkipCountdown}
+                  accent={nuvioAccent}
+                  onSkip={() => executeSkipSegment(visibleSkipSegment)}
+                  onCancelAutoSkip={() => {
+                    setAutoSkipCountdown(null);
+                    setCancelledAutoSkipKey(activeSkipKey);
+                  }}
+                  onDismiss={() => setDismissedSkipKey(activeSkipKey)}
+                />
+              )
             )}
 
-            {/* Up Next Overlay */}
+            {/* Next Episode Card (NuvioMobile NextEpisodeCard) */}
             {showUpNext && nextEpisode && onSelectEpisode && !isScreenLocked && (
-              <PlayerUpNextOverlay
+              <NuvioNextEpisodeCard
                 nextEpisode={nextEpisode}
                 countdownSeconds={Math.max(0, Math.ceil(remainingSeconds))}
+                controlsVisible={overlayVisible}
                 accent={nuvioAccent}
                 onPlayNext={() =>
                   onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
@@ -4304,60 +5201,142 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               />
             )}
 
-            {/* Nuvio Control Bar */}
-            <StremioControlBar
-              visible={overlayVisible}
-              isPlaying={isPlaying}
-              onTogglePlay={handleTogglePlay}
-              skipStepSeconds={nuvioPrefs.skipStepSeconds}
-              onSkipBackward={handleSkipBackward}
-              onSkipForward={handleSkipForward}
-              hasNextEpisode={Boolean(nextEpisode && onSelectEpisode)}
-              onNextEpisode={
-                nextEpisode && onSelectEpisode
-                  ? () => onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
-                  : undefined
-              }
-              volume={volume}
-              isMuted={isMuted}
-              onToggleMute={handleToggleMute}
-              onVolumeChange={handleVolumeChange}
-              currentTime={currentTime}
-              duration={duration}
-              bufferedEnd={bufferedEnd}
-              playbackRate={playbackRate}
-              loopA={loopA}
-              loopB={loopB}
-              skipSegments={skipSegments}
-              accent={nuvioAccent}
-              onSeek={seekToSeconds}
-              onSeekStart={() => setIsSeekingTimeline(true)}
-              onSeekEnd={() => setIsSeekingTimeline(false)}
-              activeMenu={activeMenu}
-              onToggleMenu={menu => {
-                setIsDrawerOpen(false);
-                setActiveMenu(prev => (prev === menu ? null : menu));
-              }}
-              hasActiveSubtitles={activeSubtitleId !== 'off'}
-              subtitlesCount={allSubtitles.length}
-              videoScale={videoScale}
-              onCycleVideoScale={handleCycleVideoScale}
-              canPiP={canPiP}
-              onTogglePiP={() => void handleTogglePiP()}
-              isFullscreen={isFullscreen}
-              onToggleFullscreen={() => void handleToggleFullscreen()}
-              hasDrawerContent={hasDrawerContent}
-              isDrawerOpen={isDrawerOpen}
-              onToggleDrawer={() => {
-                setActiveMenu(null);
-                setIsDrawerOpen(prev => !prev);
-              }}
-              onLockScreen={() => {
-                setActiveMenu(null);
-                setIsDrawerOpen(false);
-                setIsScreenLocked(true);
-              }}
-            />
+            {/* Primary Controls: NuvioMobile Modern Layout (default) OR Legacy Layout */}
+            {nuvioPrefs.useLegacyLayout ? (
+              <StremioControlBar
+                visible={overlayVisible}
+                isPlaying={isPlaying}
+                onTogglePlay={handleTogglePlay}
+                skipStepSeconds={nuvioPrefs.skipStepSeconds}
+                onSkipBackward={handleSkipBackward}
+                onSkipForward={handleSkipForward}
+                hasNextEpisode={Boolean(nextEpisode && onSelectEpisode)}
+                onNextEpisode={
+                  nextEpisode && onSelectEpisode
+                    ? () => onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
+                    : undefined
+                }
+                volume={volume}
+                isMuted={isMuted}
+                onToggleMute={handleToggleMute}
+                onVolumeChange={handleVolumeChange}
+                currentTime={currentTime}
+                duration={duration}
+                bufferedEnd={bufferedEnd}
+                playbackRate={playbackRate}
+                loopA={loopA}
+                loopB={loopB}
+                skipSegments={skipSegments}
+                accent={nuvioAccent}
+                onSeek={seekToSeconds}
+                onSeekStart={() => setIsSeekingTimeline(true)}
+                onSeekEnd={() => setIsSeekingTimeline(false)}
+                activeMenu={activeMenu}
+                onToggleMenu={menu => {
+                  setIsDrawerOpen(false);
+                  setActiveMenu(prev => (prev === menu ? null : menu));
+                }}
+                hasActiveSubtitles={activeSubtitleId !== 'off'}
+                subtitlesCount={allSubtitles.length}
+                videoScale={videoScale}
+                onCycleVideoScale={handleCycleVideoScale}
+                canPiP={canPiP}
+                onTogglePiP={() => void handleTogglePiP()}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={() => void handleToggleFullscreen()}
+                hasDrawerContent={hasDrawerContent}
+                isDrawerOpen={isDrawerOpen}
+                onToggleDrawer={() => {
+                  setActiveMenu(null);
+                  setDrawerTab('sources');
+                  setIsDrawerOpen(prev => !prev);
+                }}
+                onLockScreen={() => {
+                  setActiveMenu(null);
+                  setIsDrawerOpen(false);
+                  setIsScreenLocked(true);
+                }}
+              />
+            ) : (
+              <NuvioModernControls
+                visible={overlayVisible}
+                isPlaying={isPlaying}
+                isBuffering={isBuffering}
+                mediaTitle={mediaTitle}
+                episodeCode={episodeCode}
+                episodeTitle={currentEpisodeTitle}
+                stream={stream}
+                currentTime={currentTime}
+                duration={duration}
+                bufferedEnd={bufferedEnd}
+                playbackRate={playbackRate}
+                skipStepSeconds={nuvioPrefs.skipStepSeconds}
+                skipSegments={skipSegments}
+                chapters={chapters}
+                showChapterTitle={nuvioPrefs.showChapterTitle}
+                hideDetailsForSkip={hideDetailsForSkip}
+                accent={nuvioAccent}
+                activeMenu={activeMenu}
+                hasActiveSubtitles={activeSubtitleId !== 'off'}
+                hasNextEpisode={Boolean(nextEpisode && onSelectEpisode)}
+                hasEpisodesTab={Boolean(
+                  onSelectEpisode && (episodes.length > 0 || seasons.length > 0 || isLoadingEpisodes)
+                )}
+                hasSourcesTab={availableStreams.length > 0}
+                videoScale={videoScale}
+                canPiP={canPiP}
+                showStreamInfo={showStreamInfo}
+                showOsdClock={nuvioPrefs.showOsdClock}
+                osdClockText={osdClockText}
+                resumedFromSec={resumedFromSec}
+                onResetResume={() => {
+                  setResumedFromSec(0);
+                  resumeAtRef.current = 0;
+                  seekToSeconds(0);
+                }}
+                onClose={onClose}
+                onTogglePlay={handleTogglePlay}
+                onSkipBackward={handleSkipBackward}
+                onSkipForward={handleSkipForward}
+                onNextEpisode={
+                  nextEpisode && onSelectEpisode
+                    ? () => onSelectEpisode(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
+                    : undefined
+                }
+                onSeek={seekToSeconds}
+                onSeekStart={() => setIsSeekingTimeline(true)}
+                onSeekEnd={() => setIsSeekingTimeline(false)}
+                onToggleMenu={menu => {
+                  setIsDrawerOpen(false);
+                  setActiveMenu(prev => (prev === menu ? null : menu));
+                }}
+                onLongPressSubtitles={handleToggleLastSubtitle}
+                onOpenSidePanel={tab => {
+                  setActiveMenu(null);
+                  setDrawerTab(tab);
+                  setIsDrawerOpen(true);
+                }}
+                onCycleVideoScale={handleCycleVideoScale}
+                onOpenExternalPlayers={() => {
+                  setActiveMenu(null);
+                  setShowExternalModal(true);
+                }}
+                onToggleStreamInfo={() => setShowStreamInfo(prev => !prev)}
+                onTogglePiP={() => void handleTogglePiP()}
+                onLockScreen={() => {
+                  setActiveMenu(null);
+                  setIsDrawerOpen(false);
+                  setShowStreamInfo(false);
+                  setIsScreenLocked(true);
+                  showLockHudTemporarily(true);
+                }}
+                onOpenEngineSwitcher={() => {
+                  setIsDrawerOpen(false);
+                  setActiveMenu(prev => (prev === 'engine' ? null : 'engine'));
+                }}
+                onInteract={resetHideControlsTimer}
+              />
+            )}
           </>
         ) : isEmbed ? (
           /* Scenario 2: Verified Safe HTML Embed Player (Never navigates parent window) */
@@ -4529,9 +5508,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         )}
       </div>
 
-      {/* Right-Edge Side Drawer (Sources & Episodes) */}
+      {/* Right-Edge Side Panel (Sources, Episodes, Chapters) */}
       <StremioSideDrawer
         isOpen={isDrawerOpen}
+        initialTab={drawerTab}
         onClose={() => setIsDrawerOpen(false)}
         onToggle={() => {
           setActiveMenu(null);
@@ -4557,6 +5537,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         currentSeason={currentSeason}
         currentEpisode={currentEpisode}
         onSelectEpisode={onSelectEpisode}
+        chapters={chapters}
+        currentTime={currentTime}
+        onJumpToChapter={sec => seekToSeconds(sec)}
         autoplayFilters={autoplayFilters}
       />
 
@@ -4571,128 +5554,72 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         onCopyLink={handleCopyLink}
       />
 
-      {/* Error Notice Overlay Banner (delayed 6s, never visible while video is playing) */}
+      {/* Error Modal Overlay (delayed 6s, strictly hidden whenever video is actively playing) */}
       {visiblePlayerError && !isPlaying && (
-        <div className="absolute bottom-24 inset-x-3 sm:inset-x-6 p-3.5 bg-[#19120b]/95 border border-amber-500/40 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200 z-40 backdrop-blur-xl shadow-2xl">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>{visiblePlayerError}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              aria-label="Dismiss error"
-              onClick={() => {
-                setPlayerError(null);
-                setVisiblePlayerError(null);
-              }}
-              className="min-w-[34px] min-h-[34px] rounded-lg bg-white/10 hover:bg-white/20 text-zinc-200 flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-            {onSelectStream && availableStreams.length > 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const currentKey = sourceFallbackKey(stream);
-                  if (currentKey) triedFallbackKeysRef.current.add(currentKey);
-                  const nextCandidate = nextNuvioSourceFallbackCandidate({
-                    streams: availableStreams,
-                    triedKeys: triedFallbackKeysRef.current,
-                    failedAddonName: stream.addonName,
-                    failedInfoHash: stream.infoHash
-                  });
-                  if (nextCandidate) {
-                    setPlayerError(null);
-                    triedFallbackKeysRef.current.add(sourceFallbackKey(nextCandidate));
-                    onSelectStream(nextCandidate);
-                  }
-                }}
-                className="px-3 min-h-[34px] rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-[11px] cursor-pointer"
-              >
-                Try Next Source
-              </button>
-            )}
-            {serverCanTransmux && isDirectVideo && !pixeldrainResolved?.isNotFound && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPlayerError(null);
-                  if (usingTransmux && !forceContinuousTransmux) {
-                    setForceContinuousTransmux(true);
-                  } else if (usingTransmux && forceContinuousTransmux && !isServerlessBackend) {
-                    setForceContinuousTransmux(false);
-                  } else {
-                    setForceContinuousTransmux(!isServerlessBackend);
-                    setUsingTransmux(true);
-                  }
-                  startBuffering(true);
-                }}
-                className="px-3 min-h-[34px] rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px] cursor-pointer"
-              >
-                {usingTransmux && !forceContinuousTransmux
-                  ? 'Try MP4 Transmux'
-                  : usingTransmux && forceContinuousTransmux && !isServerlessBackend
-                  ? 'Try HLS Transmux'
-                  : 'Transmux'}
-              </button>
-            )}
-            {!usingProxy && isDirectVideo && !pixeldrainResolved?.isNotFound && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPlayerError(null);
-                  setUsingProxy(true);
-                }}
-                className="px-3 min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-[11px] cursor-pointer"
-              >
-                Try Secure Proxy
-              </button>
-            )}
-            {pixeldrainResolved?.fileId && (
-              <a
-                href={`https://pixeldrain.com/u/${pixeldrainResolved.fileId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 min-h-[34px] rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-500/40 text-cyan-200 font-semibold text-[11px] flex items-center gap-1"
-              >
-                <ExternalLink className="w-3 h-3" />
-                <span>Open on Pixeldrain</span>
-              </a>
-            )}
-            {canUseExoPlayer && (externalStreamUrl || playableUrl) && (
-              <button
-                type="button"
-                onClick={() => void handleOpenInExoPlayer()}
-                className="px-3 min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer"
-              >
-                <Smartphone className="w-3 h-3" />
-                <span>ExoPlayer</span>
-              </button>
-            )}
-            {externalStreamUrl && (
-              <button
-                type="button"
-                onClick={handleOpenExternalPlayer}
-                className="px-3 min-h-[34px] rounded-lg bg-orange-500 hover:bg-orange-400 text-black font-extrabold text-[11px] flex items-center gap-1 cursor-pointer"
-              >
-                <ExternalLink className="w-3 h-3" />
-                <span>Open in VLC</span>
-              </button>
-            )}
-            {(externalStreamUrl || playableUrl) && !pixeldrainResolved?.fileId && (
-              <a
-                href={externalStreamUrl || playableUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 min-h-[34px] rounded-lg bg-white/10 hover:bg-white/20 text-white font-semibold text-[11px] flex items-center gap-1"
-              >
-                <ExternalLink className="w-3 h-3" />
-                <span>Open Direct Tab</span>
-              </a>
-            )}
-          </div>
-        </div>
+        <NuvioErrorModal
+          message={visiblePlayerError}
+          accent={nuvioAccent}
+          canGoBack={Boolean(onClose)}
+          onGoBack={onClose}
+          onDismiss={() => {
+            setPlayerError(null);
+            setVisiblePlayerError(null);
+          }}
+          hasNextSource={Boolean(onSelectStream && availableStreams.length > 1)}
+          onTryNextSource={() => {
+            if (!onSelectStream) return;
+            const currentKey = sourceFallbackKey(stream);
+            if (currentKey) triedFallbackKeysRef.current.add(currentKey);
+            const nextCandidate = nextNuvioSourceFallbackCandidate({
+              streams: availableStreams,
+              triedKeys: triedFallbackKeysRef.current,
+              failedAddonName: stream.addonName,
+              failedInfoHash: stream.infoHash
+            });
+            if (nextCandidate) {
+              setPlayerError(null);
+              triedFallbackKeysRef.current.add(sourceFallbackKey(nextCandidate));
+              onSelectStream(nextCandidate);
+            }
+          }}
+          canTransmux={serverCanTransmux && isDirectVideo && !pixeldrainResolved?.isNotFound}
+          transmuxLabel={
+            usingTransmux && !forceContinuousTransmux
+              ? 'Try MP4 Transmux'
+              : usingTransmux && forceContinuousTransmux && !isServerlessBackend
+                ? 'Try HLS Transmux'
+                : 'Transmux'
+          }
+          onTriggerTransmux={() => {
+            setPlayerError(null);
+            if (usingTransmux && !forceContinuousTransmux) {
+              setForceContinuousTransmux(true);
+            } else if (usingTransmux && forceContinuousTransmux && !isServerlessBackend) {
+              setForceContinuousTransmux(false);
+            } else {
+              setForceContinuousTransmux(!isServerlessBackend);
+              setUsingTransmux(true);
+            }
+            startBuffering(true);
+          }}
+          canUseProxy={!usingProxy && isDirectVideo && !pixeldrainResolved?.isNotFound}
+          onUseProxy={() => {
+            setPlayerError(null);
+            setUsingProxy(true);
+          }}
+          canUseExoPlayer={canUseExoPlayer && Boolean(externalStreamUrl || playableUrl)}
+          onOpenInExoPlayer={() => void handleOpenInExoPlayer()}
+          externalStreamUrl={externalStreamUrl}
+          onOpenInVlc={handleOpenExternalPlayer}
+          pixeldrainFileId={pixeldrainResolved?.fileId}
+          directTabUrl={externalStreamUrl || playableUrl}
+          diagnosticText={formatPlaybackDiagnostic({
+            kind: engine === 'hls' || stream.isHls ? 'hls' : isDash ? 'dash' : usingMpegts ? 'mpegts' : 'file',
+            isRelay: usingProxy || usingTransmux || effectiveMediaUrl.includes('/api/proxy'),
+            engine: describeNuvioEngineLabel(engineFailoverState.activeEngine),
+            video: videoRef.current
+          })}
+        />
       )}
 
       {/* Full VLC Open-Source Codec Hub (Audio EQ/200% Boost, Video FX, Client-Side WASM FFmpeg, Full GitHub Codec Suite) */}

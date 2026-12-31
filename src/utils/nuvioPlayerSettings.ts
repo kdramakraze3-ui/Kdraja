@@ -73,30 +73,156 @@ export const NUVIO_ACCENT_LIST: NuvioAccentTheme[] = Object.values(NUVIO_ACCENT_
 
 export type SubtitleTextColor = 'white' | 'yellow' | 'cyan';
 export type SubtitleBackgroundStyle = 'soft' | 'box' | 'none';
+export type SubtitleFontFamily = 'default' | 'sans' | 'serif' | 'mono';
+export type NightModeDrcLevel = 'off' | 'light' | 'medium' | 'strong';
+
+export interface NuvioLayoutMetrics {
+  tier: 'phone' | 'tablet' | 'laptop' | 'desktop';
+  horizontalPaddingPx: number;
+  verticalPaddingPx: number;
+  titleSizePx: number;
+  subtitleSizePx: number;
+  metaSizePx: number;
+  centerGapPx: number;
+  centerLiftPx: number;
+  sideButtonSizePx: number;
+  sideIconSizePx: number;
+  playButtonSizePx: number;
+  playIconSizePx: number;
+  headerButtonSizePx: number;
+  headerIconSizePx: number;
+  toolbarButtonSizePx: number;
+  toolbarIconSizePx: number;
+}
+
+export function getNuvioLayoutMetrics(viewportWidth: number): NuvioLayoutMetrics {
+  if (viewportWidth >= 1440) {
+    return {
+      tier: 'desktop',
+      horizontalPaddingPx: 32,
+      verticalPaddingPx: 24,
+      titleSizePx: 28,
+      subtitleSizePx: 16,
+      metaSizePx: 14,
+      centerGapPx: 112,
+      centerLiftPx: 16,
+      sideButtonSizePx: 54,
+      sideIconSizePx: 34,
+      playButtonSizePx: 72,
+      playIconSizePx: 44,
+      headerButtonSizePx: 44,
+      headerIconSizePx: 24,
+      toolbarButtonSizePx: 48,
+      toolbarIconSizePx: 24
+    };
+  }
+  if (viewportWidth >= 1024) {
+    return {
+      tier: 'laptop',
+      horizontalPaddingPx: 28,
+      verticalPaddingPx: 20,
+      titleSizePx: 24,
+      subtitleSizePx: 15,
+      metaSizePx: 13,
+      centerGapPx: 88,
+      centerLiftPx: 14,
+      sideButtonSizePx: 52,
+      sideIconSizePx: 32,
+      playButtonSizePx: 68,
+      playIconSizePx: 42,
+      headerButtonSizePx: 42,
+      headerIconSizePx: 22,
+      toolbarButtonSizePx: 48,
+      toolbarIconSizePx: 24
+    };
+  }
+  if (viewportWidth >= 768) {
+    return {
+      tier: 'tablet',
+      horizontalPaddingPx: 24,
+      verticalPaddingPx: 18,
+      titleSizePx: 22,
+      subtitleSizePx: 15,
+      metaSizePx: 13,
+      centerGapPx: 72,
+      centerLiftPx: 12,
+      sideButtonSizePx: 48,
+      sideIconSizePx: 28,
+      playButtonSizePx: 64,
+      playIconSizePx: 38,
+      headerButtonSizePx: 40,
+      headerIconSizePx: 22,
+      toolbarButtonSizePx: 48,
+      toolbarIconSizePx: 24
+    };
+  }
+  return {
+    tier: 'phone',
+    horizontalPaddingPx: 20,
+    verticalPaddingPx: 16,
+    titleSizePx: 18,
+    subtitleSizePx: 14,
+    metaSizePx: 12,
+    centerGapPx: 56,
+    centerLiftPx: 10,
+    sideButtonSizePx: 46,
+    sideIconSizePx: 26,
+    playButtonSizePx: 60,
+    playIconSizePx: 34,
+    headerButtonSizePx: 36,
+    headerIconSizePx: 20,
+    toolbarButtonSizePx: 48,
+    toolbarIconSizePx: 24
+  };
+}
 
 export interface NuvioPlayerPreferences {
   accentTheme: NuvioAccentThemeId;
+  useLegacyLayout: boolean;
   showOsdClock: boolean;
   showPauseOverlay: boolean;
+  showOpeningOverlay: boolean;
+  touchGesturesEnabled: boolean;
+  rememberBrightness: boolean;
+  brightnessLevel: number;
+  showChapterTitle: boolean;
   autoSkipIntro: boolean;
   autoSkipRecap: boolean;
   autoSkipCredits: boolean;
   subtitleColor: SubtitleTextColor;
   subtitleBg: SubtitleBackgroundStyle;
   subtitleBold: boolean;
+  subtitleFont: SubtitleFontFamily;
+  subtitleShadow: boolean;
+  stripSdh: boolean;
+  nightModeLevel: NightModeDrcLevel;
+  audioAmplificationDb: number;
+  keepAudioAmplification: boolean;
   skipStepSeconds: 5 | 10 | 15 | 30;
 }
 
 export const DEFAULT_NUVIO_PLAYER_PREFS: NuvioPlayerPreferences = {
   accentTheme: 'white',
+  useLegacyLayout: false,
   showOsdClock: true,
   showPauseOverlay: true,
+  showOpeningOverlay: true,
+  touchGesturesEnabled: true,
+  rememberBrightness: true,
+  brightnessLevel: 100,
+  showChapterTitle: true,
   autoSkipIntro: false,
   autoSkipRecap: false,
   autoSkipCredits: false,
   subtitleColor: 'white',
   subtitleBg: 'soft',
   subtitleBold: false,
+  subtitleFont: 'default',
+  subtitleShadow: true,
+  stripSdh: false,
+  nightModeLevel: 'off',
+  audioAmplificationDb: 0,
+  keepAudioAmplification: true,
   skipStepSeconds: 10
 };
 
@@ -120,24 +246,61 @@ export function loadNuvioPlayerPreferences(): NuvioPlayerPreferences {
       parsed.subtitleBg === 'box' || parsed.subtitleBg === 'none'
         ? parsed.subtitleBg
         : 'soft';
+    const subtitleFont: SubtitleFontFamily =
+      parsed.subtitleFont === 'sans' ||
+      parsed.subtitleFont === 'serif' ||
+      parsed.subtitleFont === 'mono'
+        ? parsed.subtitleFont
+        : 'default';
+    const nightModeLevel: NightModeDrcLevel =
+      parsed.nightModeLevel === 'light' ||
+      parsed.nightModeLevel === 'medium' ||
+      parsed.nightModeLevel === 'strong'
+        ? parsed.nightModeLevel
+        : 'off';
     const skipStepSeconds: 5 | 10 | 15 | 30 =
       parsed.skipStepSeconds === 5 ||
       parsed.skipStepSeconds === 15 ||
       parsed.skipStepSeconds === 30
         ? parsed.skipStepSeconds
         : 10;
+    const brightnessLevel =
+      typeof parsed.brightnessLevel === 'number' && Number.isFinite(parsed.brightnessLevel)
+        ? Math.max(10, Math.min(100, Math.round(parsed.brightnessLevel)))
+        : 100;
+    const audioAmplificationDb =
+      typeof parsed.audioAmplificationDb === 'number' && Number.isFinite(parsed.audioAmplificationDb)
+        ? Math.max(0, Math.min(6, Math.round(parsed.audioAmplificationDb)))
+        : 0;
 
     return {
       accentTheme,
+      useLegacyLayout: Boolean(parsed.useLegacyLayout),
       showOsdClock: typeof parsed.showOsdClock === 'boolean' ? parsed.showOsdClock : true,
       showPauseOverlay:
         typeof parsed.showPauseOverlay === 'boolean' ? parsed.showPauseOverlay : true,
+      showOpeningOverlay:
+        typeof parsed.showOpeningOverlay === 'boolean' ? parsed.showOpeningOverlay : true,
+      touchGesturesEnabled:
+        typeof parsed.touchGesturesEnabled === 'boolean' ? parsed.touchGesturesEnabled : true,
+      rememberBrightness:
+        typeof parsed.rememberBrightness === 'boolean' ? parsed.rememberBrightness : true,
+      brightnessLevel,
+      showChapterTitle:
+        typeof parsed.showChapterTitle === 'boolean' ? parsed.showChapterTitle : true,
       autoSkipIntro: Boolean(parsed.autoSkipIntro),
       autoSkipRecap: Boolean(parsed.autoSkipRecap),
       autoSkipCredits: Boolean(parsed.autoSkipCredits),
       subtitleColor,
       subtitleBg,
       subtitleBold: Boolean(parsed.subtitleBold),
+      subtitleFont,
+      subtitleShadow: typeof parsed.subtitleShadow === 'boolean' ? parsed.subtitleShadow : true,
+      stripSdh: Boolean(parsed.stripSdh),
+      nightModeLevel,
+      audioAmplificationDb,
+      keepAudioAmplification:
+        typeof parsed.keepAudioAmplification === 'boolean' ? parsed.keepAudioAmplification : true,
       skipStepSeconds
     };
   } catch {
@@ -162,6 +325,38 @@ export function getSubtitleColorHex(color: SubtitleTextColor): string {
     default:
       return '#ffffff';
   }
+}
+
+export function getSubtitleFontCss(font: SubtitleFontFamily): string {
+  switch (font) {
+    case 'sans':
+      return 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    case 'serif':
+      return 'Georgia, "Times New Roman", serif';
+    case 'mono':
+      return 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    case 'default':
+    default:
+      return 'var(--font-sans, system-ui, sans-serif)';
+  }
+}
+
+export function stripSdhText(raw: string): string {
+  if (!raw) return raw;
+  const cleanedLines = raw
+    .split('\n')
+    .map(line =>
+      line
+        .replace(/\[[^\]]*\]/g, '')
+        .replace(/\([^)]*\)/g, '')
+        .replace(/♪[^♪]*♪/g, '')
+        .replace(/♪/g, '')
+        .replace(/^[A-Z0-9\s]{2,20}:\s+/g, '')
+        .replace(/^-\s*$/g, '')
+        .trim()
+    )
+    .filter(line => line.length > 0);
+  return cleanedLines.join('\n').trim();
 }
 
 export type SkipSegmentKind = 'intro' | 'recap' | 'outro' | 'preview';

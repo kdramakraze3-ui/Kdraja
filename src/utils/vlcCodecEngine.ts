@@ -855,6 +855,7 @@ export class VlcAudioDspEngine {
   private audioDelaySec = 0; // 0 to 5.0 seconds
   private bandGains: number[] = Array(VLC_EQ_BANDS.length).fill(0);
   private compressorEnabled = false;
+  private compressorLevel: 'off' | 'light' | 'medium' | 'strong' = 'off';
 
   public isAttached(): boolean {
     return this.active;
@@ -937,12 +938,31 @@ export class VlcAudioDspEngine {
   private applyCompressorParams(): void {
     if (!this.compressor || !this.ctx) return;
     const now = this.ctx.currentTime;
-    if (this.compressorEnabled) {
+    const effectiveLevel =
+      this.compressorLevel !== 'off'
+        ? this.compressorLevel
+        : this.compressorEnabled
+          ? 'medium'
+          : 'off';
+
+    if (effectiveLevel === 'light') {
+      this.compressor.threshold.setTargetAtTime(-18, now, 0.05);
+      this.compressor.knee.setTargetAtTime(20, now, 0.05);
+      this.compressor.ratio.setTargetAtTime(4, now, 0.05);
+      this.compressor.attack.setTargetAtTime(0.01, now, 0.05);
+      this.compressor.release.setTargetAtTime(0.25, now, 0.05);
+    } else if (effectiveLevel === 'medium') {
       this.compressor.threshold.setTargetAtTime(-26, now, 0.05);
       this.compressor.knee.setTargetAtTime(24, now, 0.05);
       this.compressor.ratio.setTargetAtTime(8, now, 0.05);
       this.compressor.attack.setTargetAtTime(0.005, now, 0.05);
       this.compressor.release.setTargetAtTime(0.2, now, 0.05);
+    } else if (effectiveLevel === 'strong') {
+      this.compressor.threshold.setTargetAtTime(-34, now, 0.05);
+      this.compressor.knee.setTargetAtTime(30, now, 0.05);
+      this.compressor.ratio.setTargetAtTime(14, now, 0.05);
+      this.compressor.attack.setTargetAtTime(0.003, now, 0.05);
+      this.compressor.release.setTargetAtTime(0.15, now, 0.05);
     } else {
       // Transparent passthrough settings
       this.compressor.threshold.setTargetAtTime(0, now, 0.05);
@@ -991,6 +1011,7 @@ export class VlcAudioDspEngine {
     const gains = [...preset.gains];
     this.bandGains = gains;
     this.compressorEnabled = Boolean(preset.compressor);
+    this.compressorLevel = this.compressorEnabled ? 'medium' : 'off';
     if (videoEl && !this.active && (presetKey !== 'flat' || this.compressorEnabled)) {
       this.ensureAttached(videoEl);
     }
@@ -1004,9 +1025,18 @@ export class VlcAudioDspEngine {
     return gains;
   }
 
-  public setNightCompressor(enabled: boolean, videoEl?: HTMLVideoElement | null): void {
-    this.compressorEnabled = enabled;
-    if (videoEl && enabled && !this.active) {
+  public setNightCompressor(
+    enabledOrLevel: boolean | 'off' | 'light' | 'medium' | 'strong',
+    videoEl?: HTMLVideoElement | null
+  ): void {
+    if (typeof enabledOrLevel === 'boolean') {
+      this.compressorEnabled = enabledOrLevel;
+      this.compressorLevel = enabledOrLevel ? 'medium' : 'off';
+    } else {
+      this.compressorLevel = enabledOrLevel;
+      this.compressorEnabled = enabledOrLevel !== 'off';
+    }
+    if (videoEl && this.compressorEnabled && !this.active) {
       this.ensureAttached(videoEl);
     }
     this.applyCompressorParams();

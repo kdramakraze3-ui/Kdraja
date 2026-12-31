@@ -1,4 +1,4 @@
-import{a as e}from"./dist-D2r-QyNc.js";import{a as t}from"./StreamVideoPlayer-BWfobEcG.js";var n=[`file`,`extension`,`filetype`,`type`,`ext`],r={mp4:`video/mp4`,webm:`video/mp4`,cmaf:`video/mp4`,cmfv:`video/mp4`,m3u8:`application/x-mpegURL`},i=`capgo-video-player-exit`,a=`data-capgo-video-player-styles`,o=`cubic-bezier(0.23, 1, 0.32, 1)`,s=`
+import{a as e}from"./dist-D2r-QyNc.js";import{a as t}from"./StreamVideoPlayer-C--aDYkm.js";var n=[`file`,`extension`,`filetype`,`type`,`ext`],r={mp4:`video/mp4`,webm:`video/mp4`,cmaf:`video/mp4`,cmfv:`video/mp4`,m3u8:`application/x-mpegURL`},i=`capgo-video-player-exit`,a=`data-capgo-video-player-styles`,o=`cubic-bezier(0.23, 1, 0.32, 1)`,s=`
 .${i} {
   position: absolute;
   left: 1%;

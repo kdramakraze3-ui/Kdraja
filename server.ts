@@ -53,6 +53,7 @@ import {
   resolveHlsTransmuxTarget,
   prewarmTransmuxStream,
   extractEmbeddedSubtitleVtt,
+  buildEmbeddedSubtitlePlaylist,
   resolveSafeUpstream,
   resolveUpstreamTargets,
   extractRawUrlQueryParam,
@@ -4884,6 +4885,119 @@ app.post('/api/link/inspect', async (req: Request, res: Response) => {
   }
 });
 
+// Nuvio Stream X exact media resolver: probes direct CDN availability + CORS/headers
+// and returns both directUrl and relayUrl so the player can start direct and auto-failover to relay.
+app.post('/api/media/resolve', async (req: Request, res: Response) => {
+  try {
+    const rawUrl = String(req.body?.url || '').trim();
+    const mode = req.body?.mode === 'relay' ? 'relay' : 'auto';
+    const customHeaders =
+      req.body?.headers && typeof req.body.headers === 'object' && !Array.isArray(req.body.headers)
+        ? (req.body.headers as Record<string, string>)
+        : {};
+
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+      return res.status(400).json({ error: 'Choose an HTTPS or HTTP video source.' });
+    }
+
+    const resolvedUpstream = await resolveUpstreamTargets(rawUrl, customHeaders);
+    if (!resolvedUpstream || resolvedUpstream.candidates.length === 0) {
+      return res.status(400).json({ error: 'This source URL could not be validated.' });
+    }
+
+    const directUrl = resolvedUpstream.candidates[0];
+    const cleanHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries({ ...customHeaders, ...resolvedUpstream.headers })) {
+      if (k && typeof v === 'string' && v.trim()) {
+        cleanHeaders[k] = v.trim();
+      }
+    }
+
+    let finalUrl = directUrl;
+    let contentType = '';
+    let filename = '';
+    let corsOk = false;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8500);
+    try {
+      const probeRes = await fetch(directUrl, {
+        method: 'GET',
+        headers: {
+          ...cleanHeaders,
+          Range: 'bytes=0-0'
+        },
+        redirect: 'follow',
+        signal: controller.signal
+      });
+      finalUrl = probeRes.url || directUrl;
+      contentType = String(probeRes.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const disp = String(probeRes.headers.get('content-disposition') || '');
+      const fnMatch = disp.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+      if (fnMatch?.[1]) {
+        try {
+          filename = decodeURIComponent(fnMatch[1].trim());
+        } catch {
+          filename = fnMatch[1].trim();
+        }
+      }
+      const acao = String(probeRes.headers.get('access-control-allow-origin') || '').trim();
+      corsOk = acao === '*' || Boolean(req.headers.origin && acao === req.headers.origin);
+      try {
+        await probeRes.body?.cancel();
+      } catch {}
+    } catch {
+      // Upstream HEAD/range probe failed or blocked -> relay will proxy upstream headers/TLS
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!filename) {
+      try {
+        const parsed = new URL(finalUrl);
+        filename = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() || '');
+      } catch {}
+    }
+
+    const lower = `${finalUrl} ${filename} ${contentType}`.toLowerCase();
+    const isHls = lower.includes('.m3u8') || contentType.includes('mpegurl');
+    const isDash = lower.includes('.mpd') || contentType.includes('dash+xml');
+    const isMkv = /\.mkv(?:$|[?#])/i.test(lower) || contentType.includes('matroska');
+    const isWebm = /\.webm(?:$|[?#])/i.test(lower) || contentType === 'video/webm';
+    const isTs = /\.(?:ts|m2ts)(?:$|[?#])/i.test(lower) || contentType === 'video/mp2t';
+    const kind = isHls ? 'hls' : isDash ? 'dash' : isMkv ? 'mkv' : isWebm ? 'webm' : isTs ? 'ts' : 'mp4';
+
+    const headersQuery =
+      Object.keys(cleanHeaders).length > 0 ? `&headers=${encodeURIComponent(JSON.stringify(cleanHeaders))}` : '';
+    const relayUrl = isHls
+      ? `/api/proxy/hls?url=${encodeURIComponent(finalUrl)}${headersQuery}`
+      : isMkv && (await hasFfmpegBinary())
+        ? `/api/proxy/transmux?url=${encodeURIComponent(finalUrl)}${headersQuery}`
+        : `/api/proxy/stream?url=${encodeURIComponent(finalUrl)}${headersQuery}`;
+
+    const hasCustomHeaders = Object.keys(customHeaders).length > 0;
+    const requiresRelay =
+      mode === 'relay' ||
+      hasCustomHeaders ||
+      resolvedUpstream.isPixeldrain ||
+      isMkv ||
+      (!corsOk && (isHls || isDash));
+
+    res.json({
+      url: requiresRelay ? relayUrl : finalUrl,
+      directUrl: finalUrl,
+      relayUrl,
+      kind,
+      mime: contentType || (isHls ? 'application/vnd.apple.mpegurl' : isMkv ? 'video/x-matroska' : 'video/mp4'),
+      filename: filename || undefined,
+      requiresRelay,
+      note: ''
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'The source could not be prepared.' });
+  }
+});
+
 // --- Media Stream, FSL FastStream & Pixeldrain Streaming Proxy ---
 // Provides resilient in-app streaming for Pixeldrain, FSL (FastStream), and CORS-restricted video streams
 app.get('/api/proxy/fsl', async (req: Request, res: Response) => {
@@ -5503,25 +5617,59 @@ app.get('/api/proxy/codecs', async (_req: Request, res: Response) => {
   }
 });
 
-// Embedded Subtitle Extractor (MKV SRT/ASS -> WebVTT with optional windowed seek & offset)
+// Embedded Subtitle Extractor (MKV SRT/ASS -> WebVTT with exact -copyts mapping, windowed seek, offset & m3u8 manifest)
 app.get('/api/proxy/embedded-subtitle', async (req: Request, res: Response) => {
   const targetUrl = extractRawUrlQueryParam(req);
   const subIndex = req.query.sub ? parseInt(String(req.query.sub), 10) : 0;
   const startSeconds = req.query.start ? parseFloat(String(req.query.start)) : 0;
+  const durSeconds = req.query.dur ? parseFloat(String(req.query.dur)) : undefined;
   const offsetSeconds = req.query.offset ? parseFloat(String(req.query.offset)) : 0;
+  const wantsManifest = req.query.manifest === '1' || req.query.format === 'm3u8';
+  const isSegmentWindow = req.query.tsMap === '1' || (Number.isFinite(durSeconds) && (durSeconds as number) > 0);
   if (!targetUrl) {
     return res.status(400).json({ error: 'Valid media URL required' });
   }
   try {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (wantsManifest) {
+      const safeSub = Number.isFinite(subIndex) ? subIndex : 0;
+      const queryDur = req.query.duration ? parseFloat(String(req.query.duration)) : 0;
+      const { probe } = await probeMediaStreamDetailed(targetUrl);
+      const totalDur =
+        (probe?.duration && Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 0) ||
+        (Number.isFinite(queryDur) && queryDur > 0 ? queryDur : 0);
+      if (totalDur > 0) {
+        const playlist = buildEmbeddedSubtitlePlaylist(
+          targetUrl,
+          safeSub,
+          totalDur,
+          Number.isFinite(offsetSeconds) ? offsetSeconds : 0
+        );
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=1800');
+        return res.send(playlist);
+      }
+    }
+
     const vtt = await extractEmbeddedSubtitleVtt(
       targetUrl,
       Number.isFinite(subIndex) ? subIndex : 0,
-      Number.isFinite(startSeconds) ? startSeconds : 0
+      Number.isFinite(startSeconds) ? startSeconds : 0,
+      durSeconds,
+      isSegmentWindow
     );
-    const shifted = vtt ? normalizeAndShiftSubtitleToVtt(vtt, Number.isFinite(offsetSeconds) ? offsetSeconds : 0) : '';
+    if (!vtt) {
+      return res.status(422).json({ error: 'Embedded subtitle track unavailable or image-based' });
+    }
+    const shifted = normalizeAndShiftSubtitleToVtt(vtt, Number.isFinite(offsetSeconds) ? offsetSeconds : 0);
     const cueCount = (shifted.match(/-->/g) || []).length;
-    res.setHeader('Access-Control-Allow-Origin', '*');
     if (!shifted || cueCount === 0) {
+      if (isSegmentWindow) {
+        res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
+        res.setHeader('X-Subtitle-Cues', '0');
+        res.setHeader('Cache-Control', 'public, max-age=1800');
+        return res.send('WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n');
+      }
       return res.status(422).json({ error: 'Embedded subtitle track unavailable or image-based' });
     }
     res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
@@ -5539,9 +5687,9 @@ const introDbCache = new Map<string, { payload: unknown; expiresAt: number }>();
 const INTRODB_HIT_TTL_MS = 30 * 60 * 1000;
 const INTRODB_MISS_TTL_MS = 5 * 60 * 1000;
 
-app.get('/api/introdb/segments', async (req: Request, res: Response) => {
+const handleSkipSegmentsRequest = async (req: Request, res: Response) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  const imdbId = String(req.query.imdb_id || '').trim();
+  const imdbId = String(req.query.imdb_id || req.query.id || '').trim();
   if (!/^tt\d{5,}$/i.test(imdbId)) {
     return res.status(400).json({ error: 'Valid imdb_id query parameter required' });
   }
@@ -5591,7 +5739,10 @@ app.get('/api/introdb/segments', async (req: Request, res: Response) => {
   } finally {
     clearTimeout(timer);
   }
-});
+};
+
+app.get('/api/introdb/segments', handleSkipSegmentsRequest);
+app.get('/api/skip-segments', handleSkipSegmentsRequest);
 
 // ============================================================================
 // P2P Torrent Streaming Endpoints (Server-Side BitTorrent -> HTTP Range + FFmpeg Transmux)
@@ -6263,14 +6414,26 @@ function normalizeAndShiftSubtitleToVtt(rawText: string, offsetSeconds = 0): str
     .replace(/\r/g, '\n')
     .trim();
 
-  const shift = Number.isFinite(offsetSeconds) ? offsetSeconds : 0;
-
   const parseSec = (t: string): number => {
     const parts = t.replace(',', '.').split(':');
     if (parts.length === 3) return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
     if (parts.length === 2) return parseFloat(parts[0]) * 60 + parseFloat(parts[1]);
     return parseFloat(t) || 0;
   };
+
+  // Honor RFC 8216 X-TIMESTAMP-MAP=MPEGTS:<90kHz>,LOCAL:<VTT ts> so container/HLS cues map to true media time
+  let tsMapShift = 0;
+  const tsMapLineMatch = cleaned.match(/^X-TIMESTAMP-MAP=([^\r\n]+)/im);
+  if (tsMapLineMatch) {
+    const mpegtsMatch = tsMapLineMatch[1].match(/MPEGTS:(\d+)/i);
+    const localMatch = tsMapLineMatch[1].match(/LOCAL:((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/i);
+    const mpegtsSec = mpegtsMatch ? (parseInt(mpegtsMatch[1], 10) || 0) / 90000 : 0;
+    const localSec = localMatch ? parseSec(localMatch[1]) : 0;
+    if (Number.isFinite(mpegtsSec) && Number.isFinite(localSec)) {
+      tsMapShift = mpegtsSec - localSec;
+    }
+  }
+  const shift = (Number.isFinite(offsetSeconds) ? offsetSeconds : 0) + tsMapShift;
 
   const formatSec = (s: number): string => {
     const safe = Math.max(0, s);

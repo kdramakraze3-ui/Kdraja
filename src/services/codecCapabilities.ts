@@ -413,6 +413,27 @@ export async function updateBlacklistedMediaCodecs(codecs: string[]): Promise<st
   return cleaned;
 }
 
+export const CodecCache = {
+  init: initDeviceCodecCache,
+  hasHardwareDecoder: hasDeviceHardwareDecoder,
+  isFormatSupported: checkDeviceFormatSupported,
+  getCapabilities: getCachedDeviceCodecCapabilities
+};
+
+export const MyMediaCodecSelector = {
+  get blacklistedCodecs(): Set<string> {
+    return new Set(runtimeBlacklist);
+  },
+  setBlacklistedCodecs: updateBlacklistedMediaCodecs,
+  getBlacklistedCodecs(): string[] {
+    return Array.from(runtimeBlacklist);
+  },
+  isCodecBlacklisted(codecName: string): boolean {
+    const clean = String(codecName || '').trim().toLowerCase();
+    return Boolean(clean && runtimeBlacklist.has(clean));
+  }
+};
+
 /**
  * Normalizes stream metadata / container filename into a canonical Android/W3C video MIME type.
  */

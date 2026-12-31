@@ -127,3 +127,74 @@ export function createSubtitleBlobUrl(content: string, offsetSeconds: number = 0
   const blob = new Blob([vtt], { type: 'text/vtt;charset=utf-8' });
   return URL.createObjectURL(blob);
 }
+
+/**
+ * Parses RFC 8216 `X-TIMESTAMP-MAP=MPEGTS:<90kHz>,LOCAL:<VTT timestamp>` header offset
+ * into seconds relative to `videoPtsOriginSec` (defaults to 0).
+ */
+export function parseXTimestampMapOffset(rawText: string, videoPtsOriginSec = 0): number {
+  if (!rawText) return 0;
+  const lineMatch = rawText.match(/^X-TIMESTAMP-MAP=([^\r\n]+)/im);
+  if (!lineMatch) return 0;
+  const header = lineMatch[1];
+  const mpegtsMatch = header.match(/MPEGTS:(\d+)/i);
+  const localMatch = header.match(/LOCAL:((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/i);
+  if (!mpegtsMatch && !localMatch) return 0;
+
+  const mpegtsSec = mpegtsMatch ? (parseInt(mpegtsMatch[1], 10) || 0) / 90000 : 0;
+  const localSec = localMatch ? parseTimestampToSeconds(localMatch[1]) : 0;
+  const ptsOrigin = Number.isFinite(videoPtsOriginSec) && videoPtsOriginSec > 0 ? videoPtsOriginSec : 0;
+  const delta = mpegtsSec - localSec - ptsOrigin;
+  return Number.isFinite(delta) ? delta : 0;
+}
+
+const decodeVttEntities = (s: string) =>
+  s
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ');
+
+/**
+ * Parses WebVTT (or SRT) text into normalized cue objects, automatically applying any
+ * `X-TIMESTAMP-MAP` PTS shift and cleaning HTML/ASS inline styling tags.
+ */
+export function parseWebVttCues(
+  rawText: string,
+  options?: { videoPtsOriginSec?: number }
+): Array<{ start: number; end: number; text: string }> {
+  if (!rawText || typeof rawText !== 'string') return [];
+  const normalized = rawText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const mapOffset = parseXTimestampMapOffset(normalized, options?.videoPtsOriginSec ?? 0);
+  const lines = normalized.split('\n');
+  const cues: Array<{ start: number; end: number; text: string }> = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.includes('-->')) continue;
+    const m = line.match(
+      /((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})/
+    );
+    if (!m) continue;
+    const rawStart = parseTimestampToSeconds(m[1]) + mapOffset;
+    const rawEnd = parseTimestampToSeconds(m[2]) + mapOffset;
+    i++;
+    const buf: string[] = [];
+    while (i < lines.length && lines[i].trim() !== '') {
+      const cleaned = decodeVttEntities(lines[i].replace(/<[^>]+>/g, '').replace(/\{[^}]+\}/g, '')).trim();
+      if (cleaned) buf.push(cleaned);
+      i++;
+    }
+    if (buf.length > 0 && rawEnd >= rawStart && rawEnd >= 0) {
+      cues.push({
+        start: Math.max(0, rawStart),
+        end: Math.max(0, rawEnd),
+        text: buf.join('\n')
+      });
+    }
+  }
+  return cues;
+}
+

@@ -392,3 +392,137 @@ test('isCodecPlaybackError, normalizeStreamVideoMimeType, detectHdrContent, and 
   );
 });
 
+test('Exact CodecCache, MyMediaCodecSelector, resolveEngine, and PlaybackManager exports work seamlessly', async () => {
+  const { CodecCache, MyMediaCodecSelector } = await import('../../services/codecCapabilities.js');
+  const { resolveEngine, PlaybackManager } = await import('./index.js');
+
+  assert.equal(typeof CodecCache.init, 'function');
+  assert.equal(typeof CodecCache.hasHardwareDecoder, 'function');
+  assert.equal(typeof CodecCache.isFormatSupported, 'function');
+  assert.equal(resolveEngine('video/avc', true, false), 'EXOPLAYER');
+  assert.equal(resolveEngine('video/avc', false, true), 'LIBMPV');
+  assert.equal(resolveEngine('video/x-avi', false, false), 'LIBMPV');
+
+  const pm = new PlaybackManager();
+  const dec = pm.onNewSource({
+    sourceKey: 'exact-src',
+    mimeType: 'video/avc',
+    isHdr: false,
+    isAnime: false,
+    hasHardwareDecoder: () => true
+  });
+  assert.equal(dec.engine, 'EXOPLAYER');
+
+  await MyMediaCodecSelector.setBlacklistedCodecs(['OMX.qcom.video.decoder.hevc']);
+  assert.equal(MyMediaCodecSelector.isCodecBlacklisted('omx.qcom.video.decoder.hevc'), true);
+  await MyMediaCodecSelector.setBlacklistedCodecs([]);
+});
+
+test('createPlaybackWatchdog tracks advancing frames, stays quiet while paused after frames, and fires on startup stall', async () => {
+  const { createPlaybackWatchdog, formatPlaybackDiagnostic } = await import('./index.js');
+
+  const diag = formatPlaybackDiagnostic({
+    kind: 'hls',
+    isRelay: true,
+    engine: 'ExoPlayer (HW/Codec)',
+    video: {
+      readyState: 4,
+      networkState: 2,
+      error: null,
+      currentTime: 12.34,
+      videoWidth: 1920
+    }
+  });
+  assert.equal(
+    diag,
+    'Format: hls · Path: relay · Engine: ExoPlayer (HW/Codec) · Ready: 4 · Network: 2 · Media error: 0 · Position: 12.3s · Video width: 1920'
+  );
+
+  // Case 1: Frames advance then user pauses -> watchdog never fires timeout
+  const advancingVideo = {
+    currentTime: 0,
+    videoWidth: 1920,
+    paused: false,
+    ended: false
+  };
+  let fired = false;
+  const healthyWatchdog = createPlaybackWatchdog(
+    advancingVideo,
+    () => {
+      fired = true;
+    },
+    120,
+    15
+  );
+  advancingVideo.currentTime = 0.25;
+  await new Promise(r => setTimeout(r, 40));
+  advancingVideo.currentTime = 0.5;
+  await new Promise(r => setTimeout(r, 30));
+  advancingVideo.paused = true;
+  await new Promise(r => setTimeout(r, 160));
+  healthyWatchdog.stop();
+  assert.equal(fired, false);
+
+  // Case 2: Frozen startup (no frames advancing) fires timeout once
+  const frozenVideo = {
+    currentTime: 0,
+    videoWidth: 0,
+    paused: false,
+    ended: false
+  };
+  let reasonText = '';
+  let hadFramesResult = true;
+  const frozenWatchdog = createPlaybackWatchdog(
+    frozenVideo,
+    (reason, hadFrames) => {
+      reasonText = reason;
+      hadFramesResult = hadFrames;
+    },
+    50,
+    10
+  );
+  await new Promise(r => setTimeout(r, 100));
+  frozenWatchdog.stop();
+  assert.ok(reasonText.includes('startup timeout'));
+  assert.equal(hadFramesResult, false);
+});
+
+test('createAudioTrackController normalizes ISO codes, penalizes commentary, and respects manual override', async () => {
+  const {
+    normalizeAudioLangCode,
+    findBestAudioTrackIndex,
+    createAudioTrackController
+  } = await import('./index.js');
+
+  assert.equal(normalizeAudioLangCode('eng'), 'en');
+  assert.equal(normalizeAudioLangCode('jpn'), 'ja');
+  assert.equal(normalizeAudioLangCode('English'), 'en');
+
+  const tracks = [
+    { lang: 'eng', name: 'English Commentary', audioCodec: 'mp4a.40.2' },
+    { lang: 'jpn', name: 'Japanese Original', audioCodec: 'mp4a.40.2' },
+    { lang: 'en-US', name: 'English Main', audioCodec: 'mp4a.40.2' }
+  ];
+
+  // English main beats commentary track despite appearing later
+  assert.equal(findBestAudioTrackIndex(tracks, 'en'), 2);
+  // Japanese normalizes from 'jpn' -> 'ja'
+  assert.equal(findBestAudioTrackIndex(tracks, 'ja'), 1);
+
+  const controller = createAudioTrackController();
+  let selected = -1;
+  controller.update(tracks, 'en', 0, idx => {
+    selected = idx;
+  });
+  assert.equal(selected, 2);
+
+  // After manual pick, automatic updates must not override user selection
+  controller.setManual(true);
+  selected = 1;
+  controller.update(tracks, 'en', 1, idx => {
+    selected = idx;
+  });
+  assert.equal(selected, 1);
+});
+
+

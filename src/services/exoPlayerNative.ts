@@ -1,4 +1,4 @@
-import type { PluginListenerHandle } from '@capacitor/core';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { VideoPlayer } from '@capgo/capacitor-video-player';
 import type {
   VideoSubtitle,
@@ -10,6 +10,29 @@ import { isAndroidNativeApp } from './androidNative.js';
 import { resolveApiUrl } from './embeddedLocalServer.js';
 import { unwrapExternalStreamUrl } from '../utils/externalPlayers.js';
 import type { StremioSubtitleTrack } from '../utils/stremioPlayerLogic.js';
+
+interface NuvioExoPlayerPluginInterface {
+  launch(options: {
+    playerId: string;
+    url: string;
+    title?: string;
+    smallTitle?: string;
+    headers?: Record<string, string>;
+    subtitles?: VideoSubtitle[];
+    startAtSeconds?: number;
+    rate?: number;
+    exitOnEnd?: boolean;
+    pipEnabled?: boolean;
+    mimeType?: string;
+    isHdr?: boolean;
+    isAnime?: boolean;
+  }): Promise<{ result: boolean; engine?: string; message?: string }>;
+  stop(): Promise<{ result: boolean }>;
+  seekTo(options: { seektime: number }): Promise<{ result: boolean }>;
+  addListener(eventName: string, fn: (data: any) => void): Promise<PluginListenerHandle>;
+}
+
+const NuvioExoPlayerNative = registerPlugin<NuvioExoPlayerPluginInterface>('NuvioExoPlayer');
 
 export interface ExoPlayerLaunchInput {
   playerId?: string;
@@ -26,6 +49,9 @@ export interface ExoPlayerLaunchInput {
   pipEnabled?: boolean;
   bkmodeEnabled?: boolean;
   exitOnEnd?: boolean;
+  mimeType?: string;
+  isHdr?: boolean;
+  isAnime?: boolean;
 }
 
 export interface ExoPlayerCallbacks {
@@ -36,6 +62,7 @@ export interface ExoPlayerCallbacks {
   onEnded?: (currentTimeSeconds?: number) => void;
   onExit?: (currentTimeSeconds: number, dismissed: boolean) => void;
   onError?: (info: { message: string; isCodecError: boolean }) => void;
+  onFailover?: (info: { action: 'switch_engine' | 'try_next_source'; nextEngine?: 'EXOPLAYER' | 'LIBMPV'; resumeSeconds: number }) => void;
 }
 
 export interface ExoPlayerSessionHandle {
@@ -162,6 +189,127 @@ export async function launchNativeExoPlayer(
     await Promise.allSettled(handles.map(h => h.remove()));
     handles.length = 0;
   };
+
+  const addNuvioListener = async (eventName: string, fn: (info: any) => void): Promise<void> => {
+    try {
+      const handle = await NuvioExoPlayerNative.addListener(eventName, fn);
+      if (handle && typeof handle.remove === 'function') {
+        if (cleaned) {
+          await handle.remove();
+        } else {
+          handles.push(handle);
+        }
+      }
+    } catch {}
+  };
+
+  // Prefer native NuvioExoPlayer wired with MyMediaCodecSelector + DefaultExtractorsFactory + PlaybackManager
+  await Promise.all([
+    addNuvioListener('exoPlayerReady', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      hasBecomeReady = true;
+      callbacks.onReady?.(typeof data?.duration === 'number' ? data.duration : undefined);
+    }),
+    addNuvioListener('exoPlayerPlay', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      hasBecomeReady = true;
+      if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
+        lastObservedTime = data.currentTime;
+      }
+      callbacks.onPlay?.(lastObservedTime);
+    }),
+    addNuvioListener('exoPlayerPause', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
+        lastObservedTime = data.currentTime;
+      }
+      callbacks.onPause?.(lastObservedTime);
+    }),
+    addNuvioListener('exoPlayerCurrentTime', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      hasBecomeReady = true;
+      if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
+        lastObservedTime = data.currentTime;
+        callbacks.onProgress?.(data.currentTime);
+      }
+    }),
+    addNuvioListener('exoPlayerEnded', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
+        lastObservedTime = data.currentTime;
+      }
+      callbacks.onEnded?.(lastObservedTime);
+      void cleanupListeners();
+    }),
+    addNuvioListener('exoPlayerError', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      callbacks.onError?.({
+        message: String(data?.message || 'Native ExoPlayer playback error.'),
+        isCodecError: Boolean(data?.isCodecError ?? true)
+      });
+    }),
+    addNuvioListener('exoPlayerFailover', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      callbacks.onFailover?.({
+        action: data?.action === 'try_next_source' ? 'try_next_source' : 'switch_engine',
+        nextEngine: data?.nextEngine === 'LIBMPV' || data?.nextEngine === 'EXOPLAYER' ? data.nextEngine : undefined,
+        resumeSeconds: typeof data?.resumeSeconds === 'number' && Number.isFinite(data.resumeSeconds) ? data.resumeSeconds : lastObservedTime
+      });
+    }),
+    addNuvioListener('exoPlayerExit', data => {
+      if (data?.playerId && data.playerId !== playerId) return;
+      if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
+        lastObservedTime = data.currentTime;
+      }
+      if (!hasBecomeReady && !data?.dismiss) {
+        callbacks.onError?.({
+          message: 'ExoPlayer stopped before playback became ready (codec or format error).',
+          isCodecError: true
+        });
+      }
+      callbacks.onExit?.(lastObservedTime, Boolean(data?.dismiss));
+      void cleanupListeners();
+    })
+  ]);
+
+  try {
+    const launchRes = await NuvioExoPlayerNative.launch({
+      playerId,
+      url: options.url,
+      title: options.title,
+      smallTitle: options.smallTitle,
+      headers: options.headers,
+      subtitles: options.subtitles,
+      startAtSeconds: input.startAtSeconds || 0,
+      rate: options.rate,
+      exitOnEnd: options.exitOnEnd,
+      pipEnabled: options.pipEnabled,
+      mimeType: input.mimeType,
+      isHdr: input.isHdr,
+      isAnime: input.isAnime
+    });
+    if (launchRes?.result) {
+      return {
+        async stop() {
+          try {
+            await NuvioExoPlayerNative.stop();
+          } catch {}
+          await cleanupListeners();
+        },
+        async seekTo(seconds: number) {
+          try {
+            await NuvioExoPlayerNative.seekTo({
+              seektime: Math.max(0, Math.floor(seconds))
+            });
+          } catch {}
+        }
+      };
+    }
+  } catch {
+    // Fall back to @capgo/capacitor-video-player if custom native activity plugin is unavailable
+    await cleanupListeners();
+    cleaned = false;
+  }
 
   const addListener = async (
     eventName: string,

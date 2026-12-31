@@ -386,7 +386,9 @@ export function resolveEffectivePlaybackMetrics(opts: {
   rawBufferedEnd: number;
   transmuxStartOffset: number;
   probedDuration: number;
+  knownDuration?: number;
   isContinuousTransmux: boolean;
+  isHls?: boolean;
   readyState: number;
 }): {
   currentTime: number;
@@ -397,11 +399,31 @@ export function resolveEffectivePlaybackMetrics(opts: {
   const safeRawCur = Number.isFinite(opts.rawCurrentTime) && opts.rawCurrentTime >= 0 ? opts.rawCurrentTime : 0;
   const safeRawDur = Number.isFinite(opts.rawDuration) && opts.rawDuration > 0 ? opts.rawDuration : 0;
   const safeProbedDur = Number.isFinite(opts.probedDuration) && opts.probedDuration > 0 ? opts.probedDuration : 0;
+  const safeKnownDur =
+    typeof opts.knownDuration === 'number' && Number.isFinite(opts.knownDuration) && opts.knownDuration > 0
+      ? opts.knownDuration
+      : 0;
   const safeRawBuf = Number.isFinite(opts.rawBufferedEnd) && opts.rawBufferedEnd >= 0 ? opts.rawBufferedEnd : 0;
 
-  const duration = opts.isContinuousTransmux
-    ? (safeProbedDur > 0 ? safeProbedDur : safeRawDur)
-    : (safeRawDur > 0 ? safeRawDur : safeProbedDur);
+  let duration = 0;
+  if (opts.isContinuousTransmux) {
+    // Fragmented MP4 (/api/proxy/transmux?) often reports only the first buffered moof chunk (~8s)
+    // as video.duration before/without totalduration; always prefer probed/known full duration.
+    const authoritativeDur = safeProbedDur > 0 ? safeProbedDur : safeKnownDur;
+    if (authoritativeDur > 0) {
+      duration = authoritativeDur;
+    } else if (safeRawDur > 0 && offset > 0 && safeRawDur <= offset) {
+      // Never shrink known timeline below the active seek offset when a fragment reports partial duration
+      duration = Math.max(offset + safeRawDur, safeKnownDur);
+    } else {
+      duration = safeRawDur;
+    }
+  } else if (opts.isHls && safeKnownDur > 60 && safeRawDur > 0 && safeRawDur < safeKnownDur * 0.5) {
+    // Guard against transient 1-segment MediaSource duration (~8s) during HLS seek/recovery
+    duration = safeKnownDur;
+  } else {
+    duration = safeRawDur > 0 ? safeRawDur : (safeProbedDur || safeKnownDur);
+  }
 
   const currentTime =
     opts.isContinuousTransmux && opts.readyState < 1 && safeRawCur < 0.05 && offset > 0
@@ -411,11 +433,52 @@ export function resolveEffectivePlaybackMetrics(opts: {
   const bufferedEnd =
     offset + (safeRawBuf > 0 ? safeRawBuf : 0);
 
+  const canClampToDuration =
+    duration > 0 && (!opts.isContinuousTransmux || safeProbedDur > 0 || safeKnownDur > 0 || duration > offset + 1);
+
   return {
-    currentTime: duration > 0 ? Math.min(duration, currentTime) : currentTime,
+    currentTime: canClampToDuration ? Math.min(duration, currentTime) : currentTime,
     duration,
-    bufferedEnd: duration > 0 ? Math.min(duration, bufferedEnd) : bufferedEnd
+    bufferedEnd: canClampToDuration ? Math.min(duration, bufferedEnd) : bufferedEnd
   };
+}
+
+export function resolveResumePositionSeconds(opts: {
+  rawCurrentTime: number;
+  transmuxStartOffset: number;
+  isContinuousTransmux: boolean;
+  pendingSeekTargetSec?: number | null;
+  pendingSeekAgeMs?: number;
+  lastUiTimeSec?: number;
+}): number {
+  const safeRaw = Number.isFinite(opts.rawCurrentTime) && opts.rawCurrentTime >= 0 ? opts.rawCurrentTime : 0;
+  const offset = opts.isContinuousTransmux && opts.transmuxStartOffset > 0 ? opts.transmuxStartOffset : 0;
+  const livePos = offset + safeRaw;
+
+  const pendingTarget =
+    typeof opts.pendingSeekTargetSec === 'number' &&
+    Number.isFinite(opts.pendingSeekTargetSec) &&
+    opts.pendingSeekTargetSec > 2 &&
+    (opts.pendingSeekAgeMs === undefined || opts.pendingSeekAgeMs <= 30_000)
+      ? opts.pendingSeekTargetSec
+      : 0;
+
+  // If browser wiped video.currentTime back to 0 during a seek/error, preserve the user's seek target or last position
+  if (livePos <= 2) {
+    if (pendingTarget > 2) return pendingTarget;
+    const safeLast =
+      typeof opts.lastUiTimeSec === 'number' && Number.isFinite(opts.lastUiTimeSec) && opts.lastUiTimeSec > 2
+        ? opts.lastUiTimeSec
+        : 0;
+    if (safeLast > 2) return safeLast;
+  }
+
+  // If user just sought far ahead and the element hasn't caught up yet before an error/fallback fired
+  if (pendingTarget > 2 && Math.abs(livePos - pendingTarget) > 5) {
+    return pendingTarget;
+  }
+
+  return livePos;
 }
 
 export const PROGRESS_UPDATE_MIN_INTERVAL_MS = 10_000;
@@ -459,3 +522,117 @@ export function shouldUpdatePlayerUiTick(opts: {
   const bufDelta = Math.abs((Number.isFinite(opts.nextBuffered) ? opts.nextBuffered : 0) - (Number.isFinite(opts.prevBuffered) ? opts.prevBuffered : 0));
   return bufDelta >= 2;
 }
+
+export interface PlayerChapter {
+  title: string;
+  startSec: number;
+  endSec?: number;
+}
+
+export interface PlayerMetadataBadge {
+  label: string;
+  tone?: 'accent' | 'neutral' | 'gold' | 'sky';
+}
+
+export function buildChaptersFromSegments(
+  segments: Array<{ kind: string; label: string; startSec: number; endSec: number }>,
+  durationSec: number
+): PlayerChapter[] {
+  if (!segments || segments.length === 0) return [];
+  const sorted = [...segments]
+    .filter(s => Number.isFinite(s.startSec) && s.startSec >= 0)
+    .sort((a, b) => a.startSec - b.startSec);
+  const chapters: PlayerChapter[] = [];
+  let cursor = 0;
+
+  for (const seg of sorted) {
+    if (seg.startSec > cursor + 15) {
+      chapters.push({
+        title: cursor === 0 ? 'Cold Open' : 'Main Feature',
+        startSec: cursor,
+        endSec: seg.startSec
+      });
+    }
+    chapters.push({
+      title: seg.label || seg.kind,
+      startSec: seg.startSec,
+      endSec: seg.endSec
+    });
+    cursor = Math.max(cursor, seg.endSec);
+  }
+
+  if (durationSec > cursor + 15) {
+    chapters.push({
+      title: 'Feature',
+      startSec: cursor,
+      endSec: durationSec
+    });
+  }
+
+  return chapters;
+}
+
+export function getCurrentChapterIndex(chapters: PlayerChapter[], currentTimeSec: number): number {
+  if (!chapters || chapters.length === 0 || !Number.isFinite(currentTimeSec)) return -1;
+  for (let i = chapters.length - 1; i >= 0; i--) {
+    const ch = chapters[i];
+    if (currentTimeSec >= ch.startSec && (ch.endSec === undefined || currentTimeSec < ch.endSec)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+export function buildNuvioStreamBadges(stream: AddonStreamItem): PlayerMetadataBadge[] {
+  const badges: PlayerMetadataBadge[] = [];
+  const text = `${stream.name || ''} ${stream.title || ''} ${stream.quality || ''} ${stream.resolution || ''}`.toUpperCase();
+
+  const res = stream.resolution || stream.quality || (
+    /\b2160P\b|\b4K\b/.test(text) ? '4K' :
+    /\b1080P\b/.test(text) ? '1080p' :
+    /\b720P\b/.test(text) ? '720p' : ''
+  );
+  if (res) badges.push({ label: res, tone: 'accent' });
+
+  if (/\bDV\b|DOLBY\s*VISION|DOVI/.test(text)) {
+    badges.push({ label: 'DV', tone: 'gold' });
+  } else if (/HDR10\+/.test(text)) {
+    badges.push({ label: 'HDR10+', tone: 'gold' });
+  } else if (/\bHDR\b/.test(text)) {
+    badges.push({ label: 'HDR', tone: 'gold' });
+  }
+
+  if (stream.videoCodec) {
+    badges.push({ label: stream.videoCodec.toUpperCase(), tone: 'neutral' });
+  } else if (/\bHEVC\b|\bX265\b|\bH\.?265\b/.test(text)) {
+    badges.push({ label: 'HEVC', tone: 'neutral' });
+  } else if (/\bAV1\b/.test(text)) {
+    badges.push({ label: 'AV1', tone: 'neutral' });
+  } else if (/\bX264\b|\bH\.?264\b|\bAVC\b/.test(text)) {
+    badges.push({ label: 'H264', tone: 'neutral' });
+  }
+
+  if (/\bATMOS\b/.test(text)) {
+    badges.push({ label: 'Atmos', tone: 'sky' });
+  } else if (stream.audioCodec) {
+    badges.push({ label: stream.audioCodec.toUpperCase(), tone: 'neutral' });
+  } else if (/\bEAC3\b|\bE-AC-?3\b|\bDDP\b/.test(text)) {
+    badges.push({ label: 'DD+', tone: 'neutral' });
+  } else if (/\bTRUEHD\b/.test(text)) {
+    badges.push({ label: 'TrueHD', tone: 'neutral' });
+  }
+
+  const isCachedStream =
+    Boolean(stream.behaviorHints?.cached) ||
+    /\bCACHED\b|⚡|\b(?:RD|AD|PM|TB)\+/.test(text);
+  const isDirectStream = Boolean(stream.directUrl || (stream.url && stream.sourceType === 'http'));
+
+  if (isCachedStream) {
+    badges.push({ label: 'Cached', tone: 'sky' });
+  } else if (isDirectStream) {
+    badges.push({ label: 'Direct', tone: 'neutral' });
+  }
+
+  return badges.slice(0, 5);
+}
+

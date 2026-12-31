@@ -329,3 +329,86 @@ test('shouldUpdatePlayerUiTick gates React state updates to whole seconds, large
   );
 });
 
+test('parseWebVttCues honors RFC 8216 X-TIMESTAMP-MAP and normalizes against video PTS origin', async () => {
+  const { parseWebVttCues, parseXTimestampMapOffset } = await import('./subtitles.js');
+
+  const hlsSegmentVtt = [
+    'WEBVTT',
+    'X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000',
+    '',
+    '00:00:02.250 --> 00:00:05.750 align:middle',
+    '<i>Synced</i> line {\\an8}'
+  ].join('\n');
+
+  // 900000 / 90000 = 10s shift
+  assert.equal(parseXTimestampMapOffset(hlsSegmentVtt, 0), 10);
+  const cuesZeroOrigin = parseWebVttCues(hlsSegmentVtt, { videoPtsOriginSec: 0 });
+  assert.equal(cuesZeroOrigin.length, 1);
+  assert.equal(cuesZeroOrigin[0].start, 12.25);
+  assert.equal(cuesZeroOrigin[0].end, 15.75);
+  assert.equal(cuesZeroOrigin[0].text, 'Synced line');
+
+  // When broadcast stream starts at PTS = 10.0s (videoPtsOriginSec = 10), cue stays at 2.25s..5.75s
+  const cuesShiftedOrigin = parseWebVttCues(hlsSegmentVtt, { videoPtsOriginSec: 10 });
+  assert.equal(cuesShiftedOrigin[0].start, 2.25);
+  assert.equal(cuesShiftedOrigin[0].end, 5.75);
+});
+
+test('buildEmbeddedSubtitlePlaylist generates windowed segments across full media duration', async () => {
+  const { buildEmbeddedSubtitlePlaylist } = await import('../../server/stream-transmux.js');
+  const m3u8 = buildEmbeddedSubtitlePlaylist('https://cdn.example.com/movie.mkv', 1, 500, -0.5, 180);
+
+  assert.ok(m3u8.startsWith('#EXTM3U'));
+  assert.ok(m3u8.includes('#EXTINF:180.000,'));
+  assert.ok(m3u8.includes('#EXTINF:140.000,'));
+  assert.ok(m3u8.includes('sub=1&start=0&dur=180&tsMap=1&offset=-0.5'));
+  assert.ok(m3u8.includes('sub=1&start=180&dur=180&tsMap=1&offset=-0.5'));
+  assert.ok(m3u8.includes('sub=1&start=360&dur=180&tsMap=1&offset=-0.5'));
+  assert.ok(m3u8.endsWith('#EXT-X-ENDLIST'));
+});
+
+test('Nuvio Modern helpers build chapters, active chapter index, stream badges, SDH stripping, and responsive metrics', async () => {
+  const {
+    buildChaptersFromSegments,
+    getCurrentChapterIndex,
+    buildNuvioStreamBadges,
+    stripSdhText,
+    getNuvioLayoutMetrics
+  } = await import('./stremioPlayerLogic.js').then(async logic => {
+    const settings = await import('./nuvioPlayerSettings.js');
+    return { ...logic, ...settings };
+  });
+
+  const chapters = buildChaptersFromSegments(
+    [
+      { kind: 'intro', label: 'Skip Intro', startSec: 30, endSec: 95 },
+      { kind: 'credits', label: 'Skip Credits', startSec: 2500, endSec: 2600 }
+    ],
+    2600
+  );
+  assert.ok(chapters.length >= 4);
+  assert.equal(chapters[0].title, 'Cold Open');
+  assert.equal(chapters[1].title, 'Skip Intro');
+  assert.equal(getCurrentChapterIndex(chapters, 45), 1);
+  assert.equal(getCurrentChapterIndex(chapters, 300), 2);
+
+  const badges = buildNuvioStreamBadges({
+    name: 'Torrentio RD+',
+    title: 'Dune.2160p.DV.HEVC.Atmos.mkv',
+    directUrl: 'https://cdn.example.com/dune.mkv'
+  });
+  assert.equal(badges[0].label, '4K');
+  assert.equal(badges[1].label, 'DV');
+  assert.equal(badges[2].label, 'HEVC');
+  assert.equal(badges[3].label, 'Atmos');
+  assert.equal(badges[4].label, 'Cached');
+
+  assert.equal(stripSdhText('[DRAMATIC MUSIC]\nMAN: Hello there! (sighs)'), 'Hello there!');
+  assert.equal(stripSdhText('♪ singing loudly ♪'), '');
+
+  const phoneMetrics = getNuvioLayoutMetrics(360);
+  const tabletMetrics = getNuvioLayoutMetrics(840);
+  assert.equal(phoneMetrics.tier, 'phone');
+  assert.equal(tabletMetrics.tier, 'tablet');
+  assert.ok(tabletMetrics.playButtonSizePx > phoneMetrics.playButtonSizePx);
+});

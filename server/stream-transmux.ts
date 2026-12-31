@@ -194,6 +194,7 @@ export interface FfmpegDecoderProbe {
 
 export interface MediaProbeResult {
   duration: number;
+  startTime?: number;
   size: number;
   formatName: string;
   videoCodec: string;
@@ -1485,6 +1486,8 @@ function parseFfmpegProbeStderr(stderr: string, upstreamSize = 0): any | null {
   const formatName = inputMatch ? inputMatch[1].trim().toLowerCase() : '';
   const durMatch = stderr.match(/Duration:\s*([0-9]+:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?)/i);
   const duration = durMatch ? parseFfmpegDurationSeconds(durMatch[1]) : 0;
+  const startMatch = stderr.match(/Duration:[^\r\n]*?,\s*start:\s*(-?\d+(?:\.\d+)?)/i);
+  const startTime = startMatch ? parseFloat(startMatch[1]) || 0 : 0;
 
   const lines = stderr.split(/\r?\n/);
   const streams: any[] = [];
@@ -1568,6 +1571,7 @@ function parseFfmpegProbeStderr(stderr: string, upstreamSize = 0): any | null {
     format: {
       format_name: formatName,
       duration: duration > 0 ? String(duration) : '0',
+      start_time: String(Number.isFinite(startTime) ? startTime : 0),
       size: upstreamSize > 0 ? String(upstreamSize) : '0'
     },
     streams
@@ -1711,6 +1715,7 @@ function parseMkvBufferMetadata(buf: Buffer, totalSize = 0): any | null {
 
   let timecodeScale = 1_000_000;
   let rawDuration = 0;
+  let firstClusterTimecode: number | null = null;
   const streams: any[] = [];
 
   const scanContainer = (start: number, end: number, depth: number) => {
@@ -1726,6 +1731,23 @@ function parseMkvBufferMetadata(buf: Buffer, totalSize = 0): any | null {
       if (idInfo.id === 0x18538067 || idInfo.id === 0x1549a966 || idInfo.id === 0x1654ae6b) {
         // Segment / Info / Tracks
         scanContainer(dataStart, dataEnd, depth + 1);
+      } else if (idInfo.id === 0x1f43b675 && firstClusterTimecode === null) {
+        // First Cluster -> extract Cluster Timecode (0xe7) to map PTS origin
+        let cPos = dataStart;
+        while (cPos < dataEnd - 2) {
+          const cid = readEbmlVintId(buf, cPos);
+          if (!cid) break;
+          const csz = readEbmlVintSize(buf, cPos + cid.len);
+          if (!csz) break;
+          const cDataStart = cPos + cid.len + csz.len;
+          const cDataEnd = csz.unknown ? dataEnd : Math.min(dataEnd, cDataStart + csz.size);
+          if (cid.id === 0xe7) {
+            firstClusterTimecode = readEbmlUint(buf, cDataStart, cDataEnd - cDataStart);
+            break;
+          }
+          if (cDataEnd <= cPos) break;
+          cPos = cDataEnd;
+        }
       } else if (idInfo.id === 0x2ad7b1) {
         timecodeScale = readEbmlUint(buf, dataStart, dataEnd - dataStart) || 1_000_000;
       } else if (idInfo.id === 0x4489) {
@@ -1835,10 +1857,15 @@ function parseMkvBufferMetadata(buf: Buffer, totalSize = 0): any | null {
   scanContainer(0, buf.length, 0);
   if (streams.length === 0) return null;
   const durationSec = rawDuration > 0 ? (rawDuration * timecodeScale) / 1e9 : 0;
+  const startSec =
+    firstClusterTimecode !== null && firstClusterTimecode > 0
+      ? (firstClusterTimecode * timecodeScale) / 1e9
+      : 0;
   return {
     format: {
       format_name: 'matroska,webm',
       duration: durationSec > 0 ? String(durationSec) : '0',
+      start_time: String(startSec),
       size: totalSize > 0 ? String(totalSize) : '0'
     },
     streams
@@ -2248,8 +2275,12 @@ async function probeResolvedTarget(
         ffmpegDecoder = detectFfmpegVideoDecoder(videoCodec, decoderSet, 'auto-safe');
       }
 
+      const rawStartTime = parseFloat(String(videoStream?.start_time ?? format.start_time ?? '0'));
+      const startTime = Number.isFinite(rawStartTime) ? rawStartTime : 0;
+
       const result: MediaProbeResult = {
         duration,
+        startTime,
         size,
         formatName,
         videoCodec,
@@ -2490,6 +2521,50 @@ async function directProxyStreamFallback(
   }
 }
 
+/**
+ * Builds the FFmpeg `-af` filter string without forcing `first_pts=0`.
+ * Forcing `first_pts=0` pins audio's first sample to PTS 0 regardless of video start PTS
+ * or `-avoid_negative_ts make_zero` shifts, causing multi-second A/V desync on seek or offset tracks.
+ */
+export function buildTransmuxAudioFilter(audioDelaySec = 0): string {
+  const delay = Number.isFinite(audioDelaySec) ? audioDelaySec : 0;
+  if (delay > 0.02) {
+    const delayMs = Math.round(delay * 1000);
+    return `adelay=${delayMs}|${delayMs},aresample=async=1:min_hard_comp=0.100000`;
+  }
+  if (delay < -0.02) {
+    const trimSec = Math.abs(delay).toFixed(3);
+    return `atrim=start=${trimSec},asetpts=PTS-${trimSec}/TB,aresample=async=1:min_hard_comp=0.100000`;
+  }
+  return 'aresample=async=1:min_hard_comp=0.100000';
+}
+
+export function buildContinuousTransmuxInputSeekArgs(opts: {
+  startSec: number;
+  upstreamSupportsRange: boolean;
+  copyVideo: boolean;
+}): { preInputArgs: string[]; postInputArgs: string[]; canKeepCopyVideo: boolean } {
+  const safeStart = Number.isFinite(opts.startSec) && opts.startSec > 0 ? opts.startSec : 0;
+  if (safeStart <= 0.5) {
+    return { preInputArgs: [], postInputArgs: [], canKeepCopyVideo: opts.copyVideo };
+  }
+  if (opts.upstreamSupportsRange) {
+    return {
+      preInputArgs: opts.copyVideo
+        ? ['-ss', safeStart.toFixed(2), '-noaccurate_seek']
+        : ['-ss', safeStart.toFixed(2)],
+      postInputArgs: [],
+      canKeepCopyVideo: opts.copyVideo
+    };
+  }
+  // Post-input -ss cannot preserve A/V sync with -c:v copy (video skips to next keyframe while audio trims to exact startSec)
+  return {
+    preInputArgs: [],
+    postInputArgs: ['-ss', safeStart.toFixed(2)],
+    canKeepCopyVideo: false
+  };
+}
+
 export async function streamTransmuxedMp4(
   req: Request,
   res: Response,
@@ -2634,6 +2709,21 @@ export async function streamTransmuxedMp4(
     return;
   }
 
+  let startSec = Math.max(0, Number.isFinite(options.startSeconds) ? options.startSeconds! : 0);
+  if (probe.duration > 1 && startSec >= probe.duration) {
+    startSec = Math.max(0, probe.duration - 1);
+  }
+
+  const upstreamSupportsRange =
+    preflight.status === 206 ||
+    /bytes/i.test(preflight.acceptRanges || '') ||
+    Boolean(probe.supportsRange);
+
+  // When seeking (>0.5s) against an upstream that ignores HTTP Range, post-input -ss with -c:v copy snaps video
+  // to the next keyframe while audio trims to exact startSec (creating a multi-second A/V desync). Re-encode
+  // video cleanly in that case so video and audio cut at the exact same timestamp.
+  const canKeepCopyVideo = copyVideo && (startSec <= 0.5 || upstreamSupportsRange);
+
   // Respond immediately to HEAD probes without spawning FFmpeg
   if (req.method === 'HEAD') {
     res.status(200);
@@ -2641,17 +2731,14 @@ export async function streamTransmuxedMp4(
     res.setHeader('Accept-Ranges', 'none');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('X-Stream-Engine', copyVideo ? 'ffmpeg-remux-aac' : 'ffmpeg-transcode-h264-aac');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Type, X-Content-Duration, X-Transmux-Start, X-Stream-Engine, Accept-Ranges');
+    res.setHeader('X-Stream-Engine', canKeepCopyVideo ? 'ffmpeg-remux-aac' : 'ffmpeg-transcode-h264-aac');
+    res.setHeader('X-Transmux-Start', String(startSec));
     if (probe.duration > 0) {
       res.setHeader('X-Content-Duration', String(probe.duration));
     }
     res.end();
     return;
-  }
-
-  let startSec = Math.max(0, Number.isFinite(options.startSeconds) ? options.startSeconds! : 0);
-  if (probe.duration > 1 && startSec >= probe.duration) {
-    startSec = Math.max(0, probe.duration - 1);
   }
   const audioDelaySec = Number.isFinite(options.audioDelay) ? options.audioDelay! : 0;
 
@@ -2680,12 +2767,22 @@ export async function streamTransmuxedMp4(
     args.push('-headers', headerArg);
   }
 
-  // Input-level fast HTTP range seek when jumping to a timestamp
-  if (startSec > 0.5) {
+  // Input-level fast HTTP range seek when jumping to a timestamp.
+  // CRITICAL: When stream-copying video (-c:v copy), pair pre-input -ss with -noaccurate_seek so FFmpeg
+  // starts BOTH video and audio at the exact same keyframe instead of trimming audio to startSec while
+  // keeping copied video from the earlier keyframe (which shifts audio out of sync by several seconds).
+  if (startSec > 0.5 && upstreamSupportsRange) {
     args.push('-ss', startSec.toFixed(2));
+    if (canKeepCopyVideo) {
+      args.push('-noaccurate_seek');
+    }
   }
 
   args.push('-i', inputUrl);
+
+  if (startSec > 0.5 && !upstreamSupportsRange) {
+    args.push('-ss', startSec.toFixed(2));
+  }
 
   // Exclude MKV chapters, metadata, data, and subtitle tracks so FFmpeg never emits unsupported bin_data/text tracks in MP4 moov
   args.push('-dn', '-sn', '-map_chapters', '-1', '-map_metadata', '-1');
@@ -2698,7 +2795,7 @@ export async function streamTransmuxedMp4(
   }
 
   if (hasVideo) {
-    if (copyVideo) {
+    if (canKeepCopyVideo) {
       args.push('-c:v', 'copy');
     } else {
       const isServerless = Boolean(process.env.VERCEL);
@@ -2746,18 +2843,8 @@ export async function streamTransmuxedMp4(
   }
 
   if (selectedAudio) {
-    // Lock audio sample clock strictly to video presentation timestamps (PTS)
-    let audioFilter = 'aresample=async=1000:min_hard_comp=0.100000:first_pts=0';
-    if (audioDelaySec > 0.02) {
-      const delayMs = Math.round(audioDelaySec * 1000);
-      audioFilter = `adelay=${delayMs}|${delayMs},aresample=async=1000:first_pts=0`;
-    } else if (audioDelaySec < -0.02) {
-      const trimSec = Math.abs(audioDelaySec).toFixed(3);
-      audioFilter = `atrim=start=${trimSec},asetpts=PTS-STARTPTS,aresample=async=1000:first_pts=0`;
-    }
-
     args.push(
-      '-af', audioFilter,
+      '-af', buildTransmuxAudioFilter(audioDelaySec),
       '-c:a', 'aac',
       '-b:a', '192k',
       '-ac', '2',
@@ -2836,9 +2923,10 @@ export async function streamTransmuxedMp4(
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader(
       'Access-Control-Expose-Headers',
-      'Content-Type, X-Content-Duration, X-Stream-Engine, Accept-Ranges'
+      'Content-Type, X-Content-Duration, X-Transmux-Start, X-Stream-Engine, Accept-Ranges'
     );
-    res.setHeader('X-Stream-Engine', copyVideo ? 'ffmpeg-remux-aac' : 'ffmpeg-transcode-h264-aac');
+    res.setHeader('X-Stream-Engine', canKeepCopyVideo ? 'ffmpeg-remux-aac' : 'ffmpeg-transcode-h264-aac');
+    res.setHeader('X-Transmux-Start', String(startSec));
     if (probe.duration > 0) {
       res.setHeader('X-Content-Duration', String(probe.duration));
     }
@@ -2926,26 +3014,44 @@ function shiftWebVttTimestamps(vtt: string, offsetSec: number): string {
 export async function extractEmbeddedSubtitleVtt(
   rawUrl: string,
   subIndex = 0,
-  startSec = 0
+  startSec = 0,
+  windowDurationOverride?: number,
+  allowEmptyValidWindow = false
 ): Promise<string | null> {
   const resolved = await resolveUpstreamTargets(rawUrl);
   if (!resolved) return null;
 
   const safeSubIdx = Math.max(0, Math.floor(subIndex));
   const safeStart = Math.max(0, Math.floor(Number.isFinite(startSec) ? startSec : 0));
-  // Bucket start windows to 60s steps so nearby seeks hit cache immediately
-  const windowBucket = Math.floor(safeStart / 60) * 60;
-  const cacheKey = `${resolved.candidates[0]}::sub::${safeSubIdx}::w${windowBucket}`;
+  const defaultWindow = IS_SERVERLESS ? 150 : 180;
+  const windowDurationSec =
+    windowDurationOverride && Number.isFinite(windowDurationOverride) && windowDurationOverride > 0
+      ? Math.min(300, Math.max(30, Math.round(windowDurationOverride)))
+      : defaultWindow;
+  // Bucket start windows cleanly so adjacent seeks hit cache
+  const bucketStep = Math.min(60, windowDurationSec);
+  const windowBucket = Math.floor(safeStart / bucketStep) * bucketStep;
+  const cacheKey = `${resolved.candidates[0]}::sub::${safeSubIdx}::w${windowBucket}::d${windowDurationSec}`;
   const cached = subtitleCache.get(cacheKey);
   if (cached && Date.now() < cached.expiry) {
     return cached.vtt;
   }
 
-  // Reuse cached probe URL if present without blocking 8-10s on a fresh remote probe
-  const cachedProbe = probeCache.get(resolved.candidates[0]);
-  const upstreamUrl =
-    (cachedProbe && Date.now() < cachedProbe.expiry && cachedProbe.data.upstreamUrl) ||
-    resolved.candidates[0];
+  // Ensure we know container startTime and exact stream index so timestamps align to 0-based video playback
+  let probe = probeCache.get(resolved.candidates[0])?.data;
+  if (!probe || (probeCache.get(resolved.candidates[0])?.expiry || 0) <= Date.now()) {
+    const probed = await probeMediaStreamDetailed(rawUrl);
+    if (probed.probe) probe = probed.probe;
+  }
+
+  const upstreamUrl = probe?.upstreamUrl || resolved.candidates[0];
+  const containerStartSec = probe && typeof probe.startTime === 'number' && Number.isFinite(probe.startTime) ? probe.startTime : 0;
+  const subTrack = probe?.subtitleTracks.find(t => t.index === safeSubIdx);
+  const mapSpecifier =
+    subTrack && Number.isFinite(subTrack.streamIndex)
+      ? `0:${subTrack.streamIndex}`
+      : `0:s:${safeSubIdx}`;
+
   const caps = await getFfmpegCapabilities();
   const { inputUrl, skipHeaders } = toFfmpegReadableInput(
     upstreamUrl,
@@ -2953,9 +3059,10 @@ export async function extractEmbeddedSubtitleVtt(
     caps.supportsHttps
   );
 
-  // Extract a 3-minute window per request so remote MKVs finish fast and flush cues cleanly.
-  // Do NOT combine -copyts with -t (FFmpeg exits with 0 cues when -ss > -t); instead shift timestamps in JS.
-  const windowDurationSec = IS_SERVERLESS ? 150 : 210;
+  // Use -copyts + -ss + -to so FFmpeg keeps exact container PTS (immune to keyframe seek drift),
+  // then normalize by subtracting containerStartSec back to exact 0-based <video> playback time.
+  const containerWindowStart = Math.max(0, containerStartSec + windowBucket);
+  const containerWindowEnd = Math.max(containerWindowStart + 1, containerStartSec + windowBucket + windowDurationSec);
   const timeoutMs = IS_SERVERLESS ? 45000 : 60000;
 
   return new Promise(resolve => {
@@ -2965,21 +3072,22 @@ export async function extractEmbeddedSubtitleVtt(
       '-loglevel', 'error',
       '-rw_timeout', '45000000',
       '-probesize', '500000',
-      '-analyzeduration', '500000'
+      '-analyzeduration', '500000',
+      '-copyts'
     ];
     if (headerArg) {
       args.push('-headers', headerArg);
     }
     if (windowBucket > 0) {
-      args.push('-ss', String(windowBucket));
+      args.push('-ss', containerWindowStart.toFixed(3));
     }
     args.push(
       '-i', inputUrl,
-      '-t', String(windowDurationSec),
+      '-to', containerWindowEnd.toFixed(3),
       '-vn',
       '-an',
       '-dn',
-      '-map', `0:s:${safeSubIdx}`,
+      '-map', mapSpecifier,
       '-avioflags', 'direct',
       '-flush_packets', '1',
       '-f', 'webvtt',
@@ -2999,17 +3107,33 @@ export async function extractEmbeddedSubtitleVtt(
     let settled = false;
     let hardKillTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const finish = (rawOut: string) => {
+    const finish = (rawOut: string, exitedCleanly = false) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       if (hardKillTimer) clearTimeout(hardKillTimer);
       const trimmed = rawOut.trim();
       if (trimmed && trimmed.includes('-->')) {
-        const baseVtt = trimmed.startsWith('WEBVTT') ? trimmed : `WEBVTT\n\n${trimmed}`;
-        const vtt = windowBucket > 0 ? shiftWebVttTimestamps(baseVtt, windowBucket) : baseVtt;
-        subtitleCache.set(cacheKey, { vtt, expiry: Date.now() + SUBTITLE_CACHE_TTL_MS });
-        resolve(vtt);
+        const stripped = trimmed.startsWith('WEBVTT')
+          ? trimmed
+          : `WEBVTT\n\n${trimmed}`;
+        // Subtract containerStartSec so cues match 0-based <video> playback time regardless of MKV/TS PTS origin
+        const normalizedVtt =
+          Math.abs(containerStartSec) > 0.001
+            ? shiftWebVttTimestamps(stripped, -containerStartSec)
+            : stripped;
+        const withTsMap = normalizedVtt.includes('X-TIMESTAMP-MAP')
+          ? normalizedVtt
+          : normalizedVtt.replace(
+              /^WEBVTT[^\n]*/,
+              'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000'
+            );
+        subtitleCache.set(cacheKey, { vtt: withTsMap, expiry: Date.now() + SUBTITLE_CACHE_TTL_MS });
+        resolve(withTsMap);
+      } else if (allowEmptyValidWindow && (exitedCleanly || trimmed.startsWith('WEBVTT'))) {
+        const emptyVtt = 'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n';
+        subtitleCache.set(cacheKey, { vtt: emptyVtt, expiry: Date.now() + SUBTITLE_CACHE_TTL_MS });
+        resolve(emptyVtt);
       } else {
         resolve(null);
       }
@@ -3020,7 +3144,7 @@ export async function extractEmbeddedSubtitleVtt(
       try { proc.kill('SIGINT'); } catch {}
       hardKillTimer = setTimeout(() => {
         try { proc.kill('SIGKILL'); } catch {}
-        finish(stdout);
+        finish(stdout, false);
       }, 1500);
     }, timeoutMs);
 
@@ -3029,13 +3153,46 @@ export async function extractEmbeddedSubtitleVtt(
     });
 
     proc.on('error', () => {
-      finish('');
+      finish('', false);
     });
 
-    proc.on('close', () => {
-      finish(stdout);
+    proc.on('close', code => {
+      finish(stdout, code === 0);
     });
   });
+}
+
+export function buildEmbeddedSubtitlePlaylist(
+  mediaUrl: string,
+  subIndex: number,
+  durationSec: number,
+  offsetSec = 0,
+  windowSec = IS_SERVERLESS ? 150 : 180
+): string {
+  const safeDur = Math.max(1, Number.isFinite(durationSec) ? durationSec : 180);
+  const safeWin = Math.max(60, Math.min(300, Math.floor(windowSec)));
+  const safeSub = Math.max(0, Math.floor(subIndex));
+  const offsetPart = Math.abs(offsetSec) > 0.001 ? `&offset=${offsetSec}` : '';
+
+  const lines: string[] = [
+    '#EXTM3U',
+    '#EXT-X-VERSION:3',
+    `#EXT-X-TARGETDURATION:${safeWin}`,
+    '#EXT-X-MEDIA-SEQUENCE:0',
+    '#EXT-X-PLAYLIST-TYPE:VOD'
+  ];
+
+  let cursor = 0;
+  while (cursor < safeDur - 0.1) {
+    const segDur = Math.min(safeWin, Math.max(1, safeDur - cursor));
+    lines.push(`#EXTINF:${segDur.toFixed(3)},`);
+    lines.push(
+      `/api/proxy/embedded-subtitle?url=${encodeURIComponent(mediaUrl)}&sub=${safeSub}&start=${Math.floor(cursor)}&dur=${safeWin}&tsMap=1${offsetPart}`
+    );
+    cursor += safeWin;
+  }
+  lines.push('#EXT-X-ENDLIST');
+  return lines.join('\n');
 }
 
 const HLS_TRANSMUX_SEGMENT_SECONDS = IS_SERVERLESS ? 8 : 12;
@@ -3341,10 +3498,16 @@ async function runHlsSegmentEncode(
   if (headerArg) {
     args.push('-headers', headerArg);
   }
-  if (startSec > 0.01) {
+  const upstreamSupportsRange =
+    preflight.status === 206 ||
+    /bytes/i.test(preflight.acceptRanges || '');
+  if (startSec > 0.01 && upstreamSupportsRange) {
     args.push('-ss', startSec.toFixed(3));
   }
   args.push('-i', inputUrl);
+  if (startSec > 0.01 && !upstreamSupportsRange) {
+    args.push('-ss', startSec.toFixed(3));
+  }
   args.push('-avoid_negative_ts', 'make_zero');
   args.push('-t', segDur.toFixed(3));
   args.push('-dn', '-sn', '-map_chapters', '-1', '-map_metadata', '-1');
@@ -3395,15 +3558,7 @@ async function runHlsSegmentEncode(
   }
 
   if (hasAudio) {
-    let audioFilter = 'aresample=async=1000:min_hard_comp=0.100000:first_pts=0';
-    if (audioDelaySec > 0.02) {
-      const delayMs = Math.round(audioDelaySec * 1000);
-      audioFilter = `adelay=${delayMs}|${delayMs},aresample=async=1000:first_pts=0`;
-    } else if (audioDelaySec < -0.02) {
-      const trimSec = Math.abs(audioDelaySec).toFixed(3);
-      audioFilter = `atrim=start=${trimSec},asetpts=PTS-STARTPTS,aresample=async=1000:first_pts=0`;
-    }
-    args.push('-af', audioFilter, '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000');
+    args.push('-af', buildTransmuxAudioFilter(audioDelaySec), '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000');
   }
 
   args.push(
