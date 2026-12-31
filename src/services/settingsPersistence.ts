@@ -49,6 +49,12 @@ export interface PermanentCustomAddonEntry {
   name: string;
   manifestUrl: string;
   enabled: boolean;
+  isDynamicUrl?: boolean;
+  urlMode?: 'dynamic' | 'permanent';
+  urlUpdatedAt?: string;
+  expiresAt?: string;
+  portalUrl?: string;
+  dynamicUrlTtlDays?: number;
 }
 
 export type PermanentSettingsSnapshot = Partial<ProviderSettings>;
@@ -136,6 +142,16 @@ export function recordPermanentAddonInstall(addon: InstalledAddon) {
     name: addon.manifest?.name || addon.id,
     manifestUrl: addon.manifestUrl,
     enabled: addon.enabled !== false,
+    ...(addon.isDynamicUrl
+      ? {
+          isDynamicUrl: true,
+          urlMode: addon.urlMode || 'dynamic',
+          urlUpdatedAt: addon.urlUpdatedAt,
+          expiresAt: addon.expiresAt,
+          portalUrl: addon.portalUrl,
+          dynamicUrlTtlDays: addon.dynamicUrlTtlDays,
+        }
+      : {}),
   };
   const idx = list.findIndex(
     a => a.id === nextEntry.id || a.manifestUrl === nextEntry.manifestUrl
@@ -340,7 +356,7 @@ export function syncPermanentSettingsOnBoot(): Promise<void> {
         for (const entry of savedAddons) {
           if (!installedIds.has(entry.id) && !installedUrls.has(entry.manifestUrl)) {
             try {
-              const res = await api.installAddon(entry.manifestUrl);
+              const res = await api.installAddon(entry.manifestUrl, entry.urlMode ? { urlMode: entry.urlMode } : undefined);
               if (res?.success && entry.enabled === false && res.addon?.id) {
                 await api.toggleAddon(res.addon.id, false).catch(() => {});
               }
@@ -351,6 +367,14 @@ export function syncPermanentSettingsOnBoot(): Promise<void> {
             const match = serverAddons.find(
               a => a.id === entry.id || a.manifestUrl === entry.manifestUrl
             );
+            if (match && entry.isDynamicUrl && entry.manifestUrl?.startsWith('http')) {
+              const localTs = entry.urlUpdatedAt ? Date.parse(entry.urlUpdatedAt) : 0;
+              const serverTs = match.urlUpdatedAt ? Date.parse(match.urlUpdatedAt) : 0;
+              if ((!match.manifestUrl || !match.manifestUrl.startsWith('http') || localTs > serverTs) && match.manifestUrl !== entry.manifestUrl) {
+                await api.renewDynamicAddon(match.id, entry.manifestUrl, entry.urlMode || 'dynamic').catch(() => {});
+                continue;
+              }
+            }
             if (match && match.enabled !== entry.enabled) {
               await api.toggleAddon(match.id, entry.enabled).catch(() => {});
             }

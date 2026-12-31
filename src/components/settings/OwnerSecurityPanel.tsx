@@ -88,11 +88,11 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
   };
 
   return (
-    <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-amber-400/30 flex flex-col gap-6 shadow-2xl relative overflow-hidden">
+    <div className="p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-6 shadow-2xl relative overflow-hidden">
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold">
+          <div className="w-10 h-10 rounded-xl bg-sky-400/12 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
@@ -129,7 +129,7 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 flex flex-col gap-1">
           <span className="text-[11px] font-mono text-zinc-400">Current Owner ID</span>
-          <span className="text-sm font-bold text-amber-300 font-mono">
+          <span className="text-sm font-bold text-sky-300 font-mono">
             {authStatus?.ownerId || 'owner'}
           </span>
         </div>
@@ -163,7 +163,7 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
                 setFormError(null);
                 setFormSuccess(null);
               }}
-              className="text-xs text-amber-400 hover:text-amber-300 font-semibold cursor-pointer underline underline-offset-2 transition-colors"
+              className="text-xs text-sky-300 hover:text-white font-semibold cursor-pointer underline underline-offset-2 transition-colors"
             >
               {showChangeForm ? 'Cancel Edit' : 'Change Owner Credentials'}
             </button>
@@ -195,7 +195,7 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
                     placeholder="Enter current password"
                     required
                     disabled={isUpdating}
-                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
                   />
                 </div>
 
@@ -208,7 +208,7 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
                     placeholder="owner"
                     required
                     disabled={isUpdating}
-                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
                   />
                 </div>
 
@@ -221,7 +221,7 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
                     placeholder="Min 8 characters"
                     required
                     disabled={isUpdating}
-                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
                   />
                 </div>
 
@@ -234,7 +234,7 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
                     placeholder="Re-type new password"
                     required
                     disabled={isUpdating}
-                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
                   />
                 </div>
               </div>
@@ -252,7 +252,7 @@ export const OwnerSecurityPanel: React.FC<OwnerSecurityPanelProps> = ({ onLockAp
                 <button
                   type="submit"
                   disabled={isUpdating}
-                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs transition-all cursor-pointer shadow-lg shadow-amber-400/20 disabled:opacity-50"
+                  className="px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isUpdating ? 'Updating...' : 'Save New Credentials'}
                 </button>

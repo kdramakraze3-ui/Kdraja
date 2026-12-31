@@ -27,6 +27,17 @@ import {
   EMBED_SERVER_IDS,
   EMBED_SERVER_ID_SET
 } from '../src/utils/embedServers.js';
+import {
+  HDHUB_DYNAMIC_URL_TTL_DAYS,
+  HDHUB_PORTAL_URL,
+  computeDynamicUrlExpiry,
+  getDynamicAddonExpiryStatus,
+  getDynamicAddonPortalUrl,
+  isAddonStreamUrlExpiredError,
+  isDynamicUrlAddon,
+  isHdhubAddonInput,
+  normalizeDynamicAddonUrl
+} from '../src/utils/dynamicAddon.js';
 
 export const POSTER_REFRESH_INTERVAL_MS = 8 * 60 * 60 * 1000; // 8 hours
 export const POSTER_REFRESH_ANCHOR_MS = Date.parse('2026-12-10T09:37:00.000Z');
@@ -2347,20 +2358,26 @@ export const BINGECAT_ADDON: InstalledAddon = {
 };
 
 export const HDHUB_ADDON_ID = 'com.stremio.HdHub';
-export const HDHUB_MANIFEST_URL =
-  'https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyIsImNvbnRlbnQiOiJhc2lhbiIsImNhdGFsb2dzIjoiIn0/manifest.json';
+export const HDHUB_MANIFEST_URL = '';
 
 export const HDHUB_ADDON: InstalledAddon = {
   id: HDHUB_ADDON_ID,
   manifestUrl: HDHUB_MANIFEST_URL,
   isBuiltIn: true,
-  enabled: true,
+  enabled: false,
   installedAt: '2026-01-01T00:00:00Z',
+  isDynamicUrl: true,
+  urlMode: 'dynamic',
+  dynamicUrlTtlDays: HDHUB_DYNAMIC_URL_TTL_DAYS,
+  portalUrl: HDHUB_PORTAL_URL,
+  requiresCaptcha: true,
+  needsConfiguration: true,
   manifest: {
     id: HDHUB_ADDON_ID,
     name: 'HdHub',
     version: '1.0.7',
-    description: 'Watch movies and series from HdHub.',
+    description:
+      'Watch movies and series from HdHub. Free users solve a captcha for a 7-day link, or sign in with Discord on HdHub for a permanent link.',
     logo: 'https://hdhub.thevolecitor.qzz.io/logo.png',
     background: 'https://hdhub.thevolecitor.qzz.io/logo.png',
     types: ['movie', 'series', 'HdHub'],
@@ -2368,7 +2385,8 @@ export const HDHUB_ADDON: InstalledAddon = {
     idPrefixes: ['tt', 'tmdb:', 'kitsu:'],
     catalogs: [],
     behaviorHints: {
-      configurable: true
+      configurable: true,
+      configurationRequired: true
     }
   }
 };
@@ -2958,17 +2976,49 @@ class AddonService {
           .map(a => this.normalizeAddon(a));
 
         const ensureBuiltIn = (target: InstalledAddon, prepend = false) => {
+          const isDynamicTarget = isDynamicUrlAddon(target);
           const idx = cleanList.findIndex(
-            a => a.id === target.id || a.manifestUrl === target.manifestUrl
+            a => a.id === target.id || (target.manifestUrl && a.manifestUrl === target.manifestUrl)
           );
           const persistedOld = persisted.find(
-            a => a.id === target.id || a.manifestUrl === target.manifestUrl
+            a => a.id === target.id || (target.manifestUrl && a.manifestUrl === target.manifestUrl)
           );
-          const enabled = idx >= 0
+          const existing = idx >= 0 ? cleanList[idx] : persistedOld;
+
+          // Never overwrite a user-supplied dynamic URL (e.g. HdHub 7-day captcha link) on restart
+          if (isDynamicTarget && existing && typeof existing.manifestUrl === 'string' && existing.manifestUrl.startsWith('http')) {
+            const normalized = this.normalizeAddon({
+              ...target,
+              ...existing,
+              manifest: {
+                ...target.manifest,
+                ...(existing.manifest || {})
+              },
+              isBuiltIn: true,
+              isDynamicUrl: true,
+              dynamicUrlTtlDays: existing.dynamicUrlTtlDays || target.dynamicUrlTtlDays || HDHUB_DYNAMIC_URL_TTL_DAYS,
+              portalUrl: existing.portalUrl || target.portalUrl || getDynamicAddonPortalUrl(existing),
+              requiresCaptcha: existing.requiresCaptcha ?? target.requiresCaptcha ?? true,
+              needsConfiguration: false,
+              enabled: existing.enabled !== false
+            });
+            if (idx >= 0) {
+              cleanList[idx] = normalized;
+            } else if (prepend) {
+              cleanList.unshift(normalized);
+            } else {
+              cleanList.push(normalized);
+            }
+            return;
+          }
+
+          const enabled = isDynamicTarget
+            ? false
+            : idx >= 0
             ? cleanList[idx].enabled
             : persistedOld
             ? persistedOld.enabled
-            : true;
+            : target.enabled !== false;
           const normalized = this.normalizeAddon({ ...target, enabled });
           if (idx >= 0) {
             cleanList[idx] = normalized;
@@ -3007,6 +3057,8 @@ class AddonService {
   private async refreshLiveManifests() {
     for (const addon of this.installedAddons) {
       if (addon.manifestUrl && addon.manifestUrl.startsWith('http')) {
+        const dynamicStatus = getDynamicAddonExpiryStatus(addon);
+        if (dynamicStatus.isDynamic && dynamicStatus.needsRenewal) continue;
         try {
           const res = await fetch(addon.manifestUrl, {
             headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' }
@@ -3017,6 +3069,9 @@ class AddonService {
             if (liveManifest && liveManifest.id && liveManifest.catalogs) {
               addon.manifest = { ...addon.manifest, ...liveManifest };
             }
+          } else if (dynamicStatus.isDynamic && isAddonStreamUrlExpiredError(res.status)) {
+            addon.lastStatus = 'expired';
+            addon.lastStatusMessage = 'Dynamic URL expired or captcha required. Please renew it from Addons.';
           }
         } catch {}
       }
@@ -3048,15 +3103,59 @@ class AddonService {
     }
 
     const safeTypes = Array.isArray(rawManifest.types) ? rawManifest.types : ['movie', 'series'];
+    const id = addon.id || rawManifest.id || `community.${Date.now()}`;
+    const manifestUrl =
+      typeof addon.manifestUrl === 'string'
+        ? addon.manifestUrl
+        : isDynamicUrlAddon({ id, manifest: rawManifest })
+        ? ''
+        : `custom://${id}/manifest.json`;
+    const isDynamic = isDynamicUrlAddon({
+      id,
+      manifestUrl,
+      isDynamicUrl: addon.isDynamicUrl,
+      manifest: rawManifest
+    });
+    const urlMode: 'dynamic' | 'permanent' | undefined = isDynamic
+      ? addon.urlMode === 'permanent'
+        ? 'permanent'
+        : 'dynamic'
+      : undefined;
+    const dynamicUrlTtlDays = isDynamic
+      ? Number(addon.dynamicUrlTtlDays) > 0
+        ? Number(addon.dynamicUrlTtlDays)
+        : HDHUB_DYNAMIC_URL_TTL_DAYS
+      : undefined;
+    const hasHttpUrl = /^https?:\/\//i.test(manifestUrl.trim());
+    const needsConfiguration = isDynamic ? Boolean(addon.needsConfiguration || !hasHttpUrl) : Boolean(addon.needsConfiguration);
+    const urlUpdatedAt = isDynamic && hasHttpUrl ? addon.urlUpdatedAt || addon.installedAt || new Date().toISOString() : addon.urlUpdatedAt;
+    const expiresAt =
+      isDynamic && hasHttpUrl && urlMode !== 'permanent'
+        ? addon.expiresAt || computeDynamicUrlExpiry(urlUpdatedAt!, dynamicUrlTtlDays)
+        : undefined;
 
     return {
-      id: addon.id || rawManifest.id || `community.${Date.now()}`,
-      manifestUrl: addon.manifestUrl || `custom://${addon.id}/manifest.json`,
+      id,
+      manifestUrl,
       isBuiltIn: Boolean(addon.isBuiltIn),
-      enabled: addon.enabled !== false,
+      enabled: needsConfiguration ? false : addon.enabled !== false,
       installedAt: addon.installedAt || new Date().toISOString(),
+      ...(isDynamic
+        ? {
+            isDynamicUrl: true,
+            urlMode,
+            dynamicUrlTtlDays,
+            urlUpdatedAt,
+            ...(expiresAt ? { expiresAt } : {}),
+            portalUrl: addon.portalUrl || getDynamicAddonPortalUrl({ id, manifestUrl }),
+            requiresCaptcha: urlMode === 'permanent' ? false : addon.requiresCaptcha ?? true,
+            needsConfiguration,
+            lastStatus: addon.lastStatus,
+            lastStatusMessage: addon.lastStatusMessage
+          }
+        : {}),
       manifest: {
-        id: rawManifest.id || addon.id,
+        id: rawManifest.id || id,
         name: rawManifest.name || 'Community Addon',
         version: rawManifest.version || '1.0.0',
         description: rawManifest.description || '',
@@ -3066,7 +3165,10 @@ class AddonService {
         idPrefixes: rawManifest.idPrefixes || [],
         background: rawManifest.background,
         logo: rawManifest.logo,
-        behaviorHints: rawManifest.behaviorHints,
+        behaviorHints: {
+          ...(rawManifest.behaviorHints || {}),
+          ...(isDynamic ? { configurable: true, configurationRequired: needsConfiguration } : {})
+        },
         config: rawManifest.config,
         resourceDetails: resourceDetails.length > 0 ? resourceDetails : undefined
       }
@@ -3134,7 +3236,8 @@ class AddonService {
   // Install custom GitHub addon manifest URL or raw manifest object
   async installAddon(
     manifestInput: string | AddonManifest,
-    directManifest?: AddonManifest
+    directManifest?: AddonManifest,
+    options?: { urlMode?: 'dynamic' | 'permanent' }
   ): Promise<{ success: boolean; addon?: InstalledAddon; error?: string; notice?: string }> {
     this.ensureInitialized();
     try {
@@ -3166,9 +3269,18 @@ class AddonService {
         }
 
         if (!manifest) {
+          // HdHub uses a dynamic 7-day captcha-generated URL — never install a static placeholder
+          if (trimmed.toLowerCase() === 'hdhub' || trimmed.toLowerCase() === HDHUB_ADDON_ID.toLowerCase()) {
+            return {
+              success: false,
+              error: `HdHub uses a dynamic URL valid for ${HDHUB_DYNAMIC_URL_TTL_DAYS} days. Solve the captcha at ${HDHUB_PORTAL_URL} and paste your generated manifest.json URL.`
+            };
+          }
+
           // Check if user entered a shortcut keyword (e.g. "torrentio", "cyberflix", "penguplay")
           const lowerInput = trimmed.toLowerCase();
           for (const [key, verified] of Object.entries(VERIFIED_ADDONS_REGISTRY)) {
+            if (!verified.defaultUrl) continue;
             if (lowerInput === key || lowerInput === verified.id.toLowerCase()) {
               manifest = { ...verified };
               cleanUrl = verified.defaultUrl;
@@ -3178,7 +3290,15 @@ class AddonService {
           }
 
           if (!manifest) {
-            cleanUrl = sanitizeAddonUrl(trimmed);
+            if (isHdhubAddonInput(trimmed)) {
+              const normalizedDyn = normalizeDynamicAddonUrl(trimmed);
+              if (!normalizedDyn.ok) {
+                return { success: false, error: normalizedDyn.error };
+              }
+              cleanUrl = normalizedDyn.url;
+            } else {
+              cleanUrl = sanitizeAddonUrl(trimmed);
+            }
 
             // Attempt live fetch first to get actual manifest (preserving custom parameters / tokens)
             try {
@@ -3254,18 +3374,49 @@ class AddonService {
         return { success: false, error: 'Could not construct valid addon manifest from provided input.' };
       }
 
-      const normalized = this.normalizeAddon({
+      const isDynamic = isDynamicUrlAddon({
         id: manifest.id,
-        manifestUrl: cleanUrl || `custom://${manifest.id}/manifest.json`,
-        manifest,
-        enabled: true,
-        installedAt: new Date().toISOString(),
-        isBuiltIn: false
+        manifestUrl: cleanUrl,
+        manifest
       });
-
       const existingIdx = this.installedAddons.findIndex(
-        a => a.id === normalized.id || (normalized.manifestUrl && a.manifestUrl === normalized.manifestUrl)
+        a =>
+          a.id === manifest!.id ||
+          (isDynamic && a.id === HDHUB_ADDON_ID && isHdhubAddonInput(cleanUrl)) ||
+          (cleanUrl && a.manifestUrl === cleanUrl)
       );
+      const existing = existingIdx >= 0 ? this.installedAddons[existingIdx] : undefined;
+      const nowIso = new Date().toISOString();
+
+      const requestedUrlMode: 'dynamic' | 'permanent' =
+        options?.urlMode === 'permanent' ? 'permanent' : 'dynamic';
+      const normalized = this.normalizeAddon({
+        id: isDynamic && isHdhubAddonInput(cleanUrl) ? HDHUB_ADDON_ID : manifest.id,
+        manifestUrl: cleanUrl || `custom://${manifest.id}/manifest.json`,
+        manifest:
+          isDynamic && isHdhubAddonInput(cleanUrl)
+            ? { ...HDHUB_ADDON.manifest, ...manifest, id: HDHUB_ADDON_ID, name: 'HdHub' }
+            : manifest,
+        enabled: true,
+        installedAt: existing?.installedAt || nowIso,
+        isBuiltIn: existing?.isBuiltIn || (isDynamic && isHdhubAddonInput(cleanUrl)),
+        ...(isDynamic
+          ? {
+              isDynamicUrl: true,
+              urlMode: requestedUrlMode,
+              dynamicUrlTtlDays: HDHUB_DYNAMIC_URL_TTL_DAYS,
+              urlUpdatedAt: nowIso,
+              ...(requestedUrlMode === 'permanent'
+                ? {}
+                : { expiresAt: computeDynamicUrlExpiry(nowIso, HDHUB_DYNAMIC_URL_TTL_DAYS) }),
+              portalUrl: getDynamicAddonPortalUrl(cleanUrl),
+              requiresCaptcha: requestedUrlMode !== 'permanent',
+              needsConfiguration: false,
+              lastStatus: 'ok' as const,
+              lastStatusMessage: undefined
+            }
+          : {})
+      });
 
       if (existingIdx >= 0) {
         this.installedAddons[existingIdx] = normalized;
@@ -3273,13 +3424,147 @@ class AddonService {
         this.installedAddons.push(normalized);
       }
 
+      if (isDynamic) {
+        this.streamResolveCache.clear();
+      }
+
       // Persist to database
       db.saveInstalledAddons(this.installedAddons);
 
-      return { success: true, addon: normalized, notice: bypassNotice };
+      return {
+        success: true,
+        addon: normalized,
+        notice: isDynamic
+          ? requestedUrlMode === 'permanent'
+            ? 'Permanent Discord link saved for HdHub.'
+            : `Dynamic URL saved. Valid for ${HDHUB_DYNAMIC_URL_TTL_DAYS} days (until ${new Date(
+                normalized.expiresAt!
+              ).toLocaleDateString()}).`
+          : bypassNotice
+      };
     } catch (err: any) {
       return { success: false, error: err.message || 'Error processing addon manifest' };
     }
+  }
+
+  async renewDynamicAddon(
+    id: string,
+    rawUrl: string,
+    urlMode: 'dynamic' | 'permanent' = 'dynamic'
+  ): Promise<{ success: boolean; addon?: InstalledAddon; error?: string; notice?: string }> {
+    this.ensureInitialized();
+    const checked = normalizeDynamicAddonUrl(rawUrl);
+    if (!checked.ok) {
+      return { success: false, error: checked.error };
+    }
+
+    const existingIdx = this.installedAddons.findIndex(
+      a => a.id.toLowerCase() === String(id || '').toLowerCase()
+    );
+    const existing = existingIdx >= 0 ? this.installedAddons[existingIdx] : undefined;
+    const targetId = existing?.id || id || HDHUB_ADDON_ID;
+    const isHdhub = targetId === HDHUB_ADDON_ID || isHdhubAddonInput(targetId) || isHdhubAddonInput(checked.url);
+
+    let liveManifest: AddonManifest | null = null;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(checked.url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          Accept: 'application/json, text/plain, */*'
+        }
+      });
+      clearTimeout(timer);
+
+      if (isAddonStreamUrlExpiredError(res.status)) {
+        return {
+          success: false,
+          error: 'That URL appears expired or blocked. Please solve a fresh captcha and copy the new 7-day manifest.json URL.'
+        };
+      }
+      if (res.ok) {
+        const text = await res.text();
+        if (isAddonStreamUrlExpiredError(res.status, text) && !text.trim().startsWith('{')) {
+          return {
+            success: false,
+            error: 'That URL returned a captcha or expiration notice instead of a manifest. Please generate a fresh link.'
+          };
+        }
+        try {
+          const parsed = JSON.parse(text);
+          const candidate = parsed.manifest || parsed;
+          if (candidate && candidate.id && candidate.name) {
+            liveManifest = candidate;
+          }
+        } catch {
+          // keep fallback manifest below
+        }
+      }
+    } catch {
+      // Allow saving even if host is Cloudflare-protected or temporarily unreachable from server
+    }
+
+    const nowIso = new Date().toISOString();
+    const baseManifest = existing?.manifest || (isHdhub ? HDHUB_ADDON.manifest : {
+      id: targetId,
+      name: isHdhub ? 'HdHub' : 'Dynamic Addon',
+      version: '1.0.0',
+      description: 'Dynamic URL Stremio addon.',
+      resources: ['stream'],
+      types: ['movie', 'series']
+    });
+    const mergedManifest: AddonManifest = {
+      ...baseManifest,
+      ...(liveManifest || {}),
+      id: targetId,
+      name: isHdhub ? 'HdHub' : liveManifest?.name || baseManifest.name
+    };
+
+    const resolvedUrlMode: 'dynamic' | 'permanent' =
+      urlMode === 'permanent' ? 'permanent' : 'dynamic';
+    const updated = this.normalizeAddon({
+      ...(existing || {}),
+      id: targetId,
+      manifestUrl: checked.url,
+      manifest: mergedManifest,
+      enabled: true,
+      installedAt: existing?.installedAt || nowIso,
+      isBuiltIn: existing?.isBuiltIn ?? isHdhub,
+      isDynamicUrl: true,
+      urlMode: resolvedUrlMode,
+      dynamicUrlTtlDays: existing?.dynamicUrlTtlDays || HDHUB_DYNAMIC_URL_TTL_DAYS,
+      urlUpdatedAt: nowIso,
+      expiresAt:
+        resolvedUrlMode === 'permanent'
+          ? undefined
+          : computeDynamicUrlExpiry(nowIso, existing?.dynamicUrlTtlDays || HDHUB_DYNAMIC_URL_TTL_DAYS),
+      portalUrl: getDynamicAddonPortalUrl(checked.url),
+      requiresCaptcha: resolvedUrlMode !== 'permanent',
+      needsConfiguration: false,
+      lastStatus: 'ok',
+      lastStatusMessage: undefined
+    });
+
+    if (existingIdx >= 0) {
+      this.installedAddons[existingIdx] = updated;
+    } else {
+      this.installedAddons.push(updated);
+    }
+
+    this.streamResolveCache.clear();
+    db.saveInstalledAddons(this.installedAddons);
+
+    return {
+      success: true,
+      addon: updated,
+      notice:
+        resolvedUrlMode === 'permanent'
+          ? `${updated.manifest.name} permanent Discord link saved.`
+          : `${updated.manifest.name} URL updated — valid for ${updated.dynamicUrlTtlDays || HDHUB_DYNAMIC_URL_TTL_DAYS} days.`
+    };
   }
 
   toggleAddon(id: string, enabled: boolean): { success: boolean } {
@@ -3302,6 +3587,34 @@ class AddonService {
       return { success: true };
     }
     return { success: false };
+  }
+
+  reorderAddons(orderedIds: string[]): { success: boolean; addons: InstalledAddon[] } {
+    this.ensureInitialized();
+    const byId = new Map<string, InstalledAddon>();
+    for (const addon of this.installedAddons) {
+      byId.set(addon.id, addon);
+    }
+    const next: InstalledAddon[] = [];
+    const seen = new Set<string>();
+    for (const rawId of orderedIds) {
+      const id = String(rawId || '');
+      if (!id || seen.has(id)) continue;
+      const found = byId.get(id);
+      if (found) {
+        next.push(found);
+        seen.add(id);
+      }
+    }
+    for (const addon of this.installedAddons) {
+      if (!seen.has(addon.id)) {
+        next.push(addon);
+        seen.add(addon.id);
+      }
+    }
+    this.installedAddons = next;
+    db.saveInstalledAddons(this.installedAddons);
+    return { success: true, addons: this.installedAddons };
   }
 
   // Fetch catalog items from an installed addon (defaults to Xperience final meta addon)
@@ -4063,9 +4376,43 @@ class AddonService {
             'Accept': 'application/json, text/plain, */*'
           }
         });
-        if (!res.ok) return [];
-        const data = await res.json();
+        if (!res.ok) {
+          if (isDynamicUrlAddon(addon) && isAddonStreamUrlExpiredError(res.status)) {
+            const errText = await res.text().catch(() => '');
+            if (isAddonStreamUrlExpiredError(res.status, errText)) {
+              addon.lastStatus = 'expired';
+              addon.lastStatusMessage =
+                'Dynamic URL expired or captcha verification required. Solve captcha on HdHub and renew your 7-day URL.';
+              db.saveInstalledAddons(this.installedAddons);
+            }
+          }
+          return [];
+        }
+        const rawText = await res.text();
+        let data: any;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          if (isDynamicUrlAddon(addon) && isAddonStreamUrlExpiredError(res.status, rawText)) {
+            addon.lastStatus = 'expired';
+            addon.lastStatusMessage =
+              'HdHub returned a captcha or expiration page. Renew your 7-day URL in Addons.';
+            db.saveInstalledAddons(this.installedAddons);
+          }
+          return [];
+        }
+        if (isDynamicUrlAddon(addon) && data?.error && isAddonStreamUrlExpiredError(res.status, String(data.error))) {
+          addon.lastStatus = 'expired';
+          addon.lastStatusMessage = String(data.error);
+          db.saveInstalledAddons(this.installedAddons);
+          return [];
+        }
         if (!Array.isArray(data?.streams) || data.streams.length === 0) return [];
+        if (isDynamicUrlAddon(addon) && addon.lastStatus !== 'ok') {
+          addon.lastStatus = 'ok';
+          addon.lastStatusMessage = undefined;
+          db.saveInstalledAddons(this.installedAddons);
+        }
         return filterValidStreams(data.streams);
       } finally {
         clearTimeout(timeoutId);
@@ -4335,14 +4682,28 @@ class AddonService {
     // =========================================================================
     // 2. QUERY LIVE STREAMS FROM INSTALLED EXTERNAL & COMMUNITY ADDONS (PARALLEL FAST)
     // =========================================================================
-    const externalStreamAddons = this.installedAddons.filter(
-      a =>
-        a.enabled &&
-        a.manifestUrl &&
-        a.manifestUrl.startsWith('http') &&
-        this.hasStreamResource(a.manifest) &&
-        !['community.vidlink', 'community.vidsrc', 'community.autoembed'].includes(a.id)
-    );
+    const externalStreamAddons = this.installedAddons.filter(a => {
+      if (
+        !a.enabled ||
+        !a.manifestUrl ||
+        !a.manifestUrl.startsWith('http') ||
+        !this.hasStreamResource(a.manifest) ||
+        ['community.vidlink', 'community.vidsrc', 'community.autoembed'].includes(a.id)
+      ) {
+        return false;
+      }
+      const dynamicStatus = getDynamicAddonExpiryStatus(a);
+      if (dynamicStatus.isDynamic && dynamicStatus.needsRenewal) {
+        if (dynamicStatus.state === 'expired' && a.lastStatus !== 'expired') {
+          a.lastStatus = 'expired';
+          a.lastStatusMessage =
+            'Your 7-day dynamic URL has expired. Solve the captcha on HdHub and paste a fresh link in Addons.';
+          db.saveInstalledAddons(this.installedAddons);
+        }
+        return false;
+      }
+      return true;
+    });
 
     if (externalStreamAddons.length > 0) {
       try {

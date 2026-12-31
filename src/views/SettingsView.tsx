@@ -40,6 +40,7 @@ import { BrandListsPanel } from '../components/settings/BrandListsPanel.js';
 import { ContentRegionsPanel } from '../components/settings/ContentRegionsPanel.js';
 import { AccountsSettingsPanel } from '../components/settings/AccountsSettingsPanel.js';
 import { OwnerSecurityPanel } from '../components/settings/OwnerSecurityPanel.js';
+import { NuvioPreferencesCard } from '../components/settings/NuvioPreferencesCard.js';
 import {
   BackendConnectivityState,
   getBackendConnectivity,
@@ -68,6 +69,8 @@ interface SettingsViewProps {
   listsCount: number;
   onRefreshData: () => void;
   onLockApp?: () => void;
+  onOpenProfileManager?: () => void;
+  onShowToast?: (message: string) => void;
 }
 
 const AdvancedSettingsPanel: React.FC = () => {
@@ -106,7 +109,7 @@ const AdvancedSettingsPanel: React.FC = () => {
       <div className="p-6 rounded-2xl bg-[#08140e] border border-emerald-500/20 flex flex-col gap-6 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-xl bg-sky-400/12 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
@@ -123,14 +126,14 @@ const AdvancedSettingsPanel: React.FC = () => {
             type="button"
             onClick={handleRestore}
             disabled={isRestoring}
-            className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs transition-all cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer disabled:opacity-50"
           >
             {isRestoring ? 'Restoring...' : 'Restore default collections'}
           </button>
         </div>
 
         {restoreMessage && (
-          <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/30 text-xs font-mono text-amber-300">
+          <div className="p-3 rounded-xl bg-sky-950/35 border border-sky-300/25 text-xs font-mono text-sky-300">
             {restoreMessage}
           </div>
         )}
@@ -170,7 +173,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   historyCount,
   listsCount,
   onRefreshData,
-  onLockApp
+  onLockApp,
+  onOpenProfileManager,
+  onShowToast
 }) => {
   const { query, navigate } = useRouter();
   const [activeSection, setActiveSection] = useState<'general' | 'accounts' | 'brand-lists' | 'content-regions' | 'home-layout' | 'advanced' | 'debug'>(() => {
@@ -640,9 +645,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-6">
         <div>
-          <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider mb-1 font-mono">
+          <div className="flex items-center gap-2 text-sky-300 text-xs font-semibold tracking-wide mb-1">
             <SettingsIcon className="w-4 h-4" />
-            <span>Preferences & System</span>
+            <span>Preferences &amp; System</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-white tracking-tight">
             Companion Settings
@@ -653,13 +658,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-3 flex-wrap w-full sm:w-auto">
-          <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-xl bg-black/40 border border-white/10 max-w-full">
+          <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-2xl sm:rounded-full nuvio-glass-surface max-w-full">
             <button
               type="button"
               onClick={() => setActiveSection('general')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 activeSection === 'general'
-                  ? 'bg-amber-400 text-black'
+                  ? 'bg-white text-zinc-950'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -668,9 +673,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveSection('accounts')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeSection === 'accounts'
-                  ? 'bg-amber-400 text-black'
+                  ? 'bg-white text-zinc-950'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -680,9 +685,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveSection('brand-lists')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeSection === 'brand-lists'
-                  ? 'bg-amber-400 text-black'
+                  ? 'bg-white text-zinc-950'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -692,9 +697,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveSection('content-regions')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeSection === 'content-regions'
-                  ? 'bg-amber-400 text-black'
+                  ? 'bg-white text-zinc-950'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -704,9 +709,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveSection('home-layout')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeSection === 'home-layout'
-                  ? 'bg-amber-400 text-black'
+                  ? 'bg-white text-zinc-950'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -716,9 +721,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveSection('advanced')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeSection === 'advanced'
-                  ? 'bg-amber-400 text-black'
+                  ? 'bg-white text-zinc-950'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -728,9 +733,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setActiveSection('debug')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeSection === 'debug'
-                  ? 'bg-amber-400 text-black'
+                  ? 'bg-white text-zinc-950'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -740,7 +745,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {saveNotice && (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-semibold">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-400/12 border border-sky-300/25 text-sky-300 text-xs font-semibold">
               <CheckCircle className="w-3.5 h-3.5" />
               <span>{saveNotice}</span>
             </div>
@@ -757,20 +762,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ) : activeSection === 'content-regions' ? (
         <ContentRegionsPanel />
       ) : activeSection === 'home-layout' ? (
-        <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-amber-400/30 flex flex-col gap-6 shadow-2xl">
-          <div className="p-4 rounded-xl bg-amber-400/10 border border-amber-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-6 shadow-2xl">
+          <div className="p-4 rounded-xl bg-sky-400/10 border border-sky-300/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <div className="text-sm font-bold text-amber-300">
+              <div className="text-sm font-bold text-white">
                 Visual Home Hero &amp; Row Customizer
               </div>
-              <p className="text-xs text-stone-300">
+              <p className="text-xs text-zinc-300">
                 Configure rotating or fixed Hero slides, pick titles or catalogs, customize card styles (6 layouts), and pin or reorder Home rows live.
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/?customize=1')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <span>Customize Home Now</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -779,7 +784,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold">
+              <div className="w-10 h-10 rounded-xl bg-sky-400/12 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold">
                 <Layers className="w-5 h-5" />
               </div>
               <div>
@@ -794,7 +799,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={handleSaveHomeLayout}
-              className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs transition-all cursor-pointer shadow-lg shadow-amber-950/40"
+              className="px-5 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer"
             >
               Save Home Layout
             </button>
@@ -867,10 +872,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* =========================================================================
               SECTION: DEDICATED SELF-HOSTED BACKEND & CONNECTIVITY
              ========================================================================= */}
-          <div className="p-4 sm:p-6 rounded-2xl bg-[var(--bg-surface)] border border-white/10 flex flex-col gap-5 shadow-2xl">
+          <div className="p-4 sm:p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div className="flex items-start sm:items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-sky-300/15 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold shrink-0">
                   <Server className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -883,7 +888,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         backendBadge.badgeTone === 'offline'
                           ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                           : backendBadge.badgeTone === 'connecting'
-                          ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
+                          ? 'bg-sky-400/15 text-sky-200 border-sky-400/30'
                           : backendBadge.badgeTone === 'online'
                           ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                           : 'bg-white/10 text-zinc-300 border-white/15'
@@ -894,8 +899,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <p className="text-xs text-zinc-400 mt-0.5">
                     {backendConn.isNativeApp
-                      ? 'Runs with an embedded on-device Express + FFmpeg server, or connect to a remote PINEAPPLE+ host.'
-                      : 'Run locally using the built-in embedded server, or connect to a self-hosted PINEAPPLE+ backend.'}
+                      ? 'Runs with an embedded on-device Express + FFmpeg server, or connect to a remote Pineapple+ host.'
+                      : 'Run locally using the built-in embedded server, or connect to a self-hosted Pineapple+ backend.'}
                   </p>
                 </div>
               </div>
@@ -905,7 +910,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   type="button"
                   onClick={handleTestBackendUrl}
                   disabled={isTestingBackend}
-                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-semibold text-zinc-200 cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-medium text-zinc-200 cursor-pointer disabled:opacity-50"
                 >
                   {isTestingBackend ? 'Testing...' : 'Test Connection'}
                 </button>
@@ -913,7 +918,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   type="button"
                   onClick={handleSaveBackendUrl}
                   disabled={isTestingBackend}
-                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs transition-all cursor-pointer shadow-lg shadow-amber-400/20 disabled:opacity-50"
+                  className="px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer shadow-lg disabled:opacity-50"
                 >
                   Save Server URL
                 </button>
@@ -936,7 +941,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="w-full px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white font-mono placeholder:text-zinc-600 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all"
+                className="w-full px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white font-mono placeholder:text-zinc-600 focus:outline-none focus:border-sky-300 focus:ring-1 focus:ring-sky-300 transition-all"
               />
             </div>
 
@@ -972,7 +977,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     onClick={handleRetryMobileNode}
                     disabled={isTestingBackend}
-                    className="px-3 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/35 cursor-pointer font-semibold disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-full bg-sky-300/15 hover:bg-sky-300/25 text-sky-200 border border-sky-300/35 cursor-pointer font-medium disabled:opacity-50"
                   >
                     Retry Node Server
                   </button>
@@ -1004,10 +1009,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* =========================================================================
           SECTION: POSTER URL PATTERN (CUSTOM POSTER API OVERRIDE)
          ========================================================================= */}
-      <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-amber-400/30 flex flex-col gap-6 shadow-2xl relative overflow-hidden">
+      <div className="p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-6 shadow-2xl relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-xl bg-sky-400/12 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold">
               <Image className="w-5 h-5" />
             </div>
             <div>
@@ -1016,9 +1021,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Poster API / URL pattern
                 </h2>
                 <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
                     getPosterUrlPattern()
-                      ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
+                      ? 'bg-sky-400/12 text-sky-300 border-sky-300/25'
                       : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                   }`}
                 >
@@ -1039,14 +1044,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               title="Refresh stagnant or failed posters"
               className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 font-semibold text-xs transition-colors cursor-pointer border border-white/15 inline-flex items-center gap-1.5 disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${isRefreshingStagnantPosters ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-sky-300 ${isRefreshingStagnantPosters ? 'animate-spin' : ''}`} />
               <span>Refresh Posters</span>
             </button>
             {(posterUrlPatternInput || getPosterUrlPattern()) && (
               <button
                 type="button"
                 onClick={handleClearPosterPattern}
-                className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 font-medium text-xs transition-colors cursor-pointer border border-white/10"
+                className="px-3 py-2 rounded-full bg-white/5 hover:bg-white/10 text-zinc-300 font-medium text-xs transition-colors cursor-pointer border border-white/10"
               >
                 Use Native TMDB
               </button>
@@ -1054,7 +1059,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={handleSavePosterPattern}
-              className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs transition-all cursor-pointer shadow-lg shadow-amber-400/20"
+              className="px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer"
             >
               Save Poster Pattern
             </button>
@@ -1076,7 +1081,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               aria-pressed={posterOrientation === 'portrait'}
               className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3.5 ${
                 posterOrientation === 'portrait'
-                  ? 'bg-amber-400/12 border-amber-400/60 shadow-lg shadow-amber-400/10'
+                  ? 'bg-sky-400/12 border-sky-300/45 shadow-lg shadow-sky-400/10'
                   : 'bg-black/35 border-white/10 hover:border-white/25 hover:bg-black/50'
               }`}
             >
@@ -1084,7 +1089,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 aria-hidden="true"
                 className={`w-6 h-9 rounded-md border shrink-0 transition-colors ${
                   posterOrientation === 'portrait'
-                    ? 'bg-amber-400/25 border-amber-300'
+                    ? 'bg-sky-400/20 border-sky-300'
                     : 'bg-white/5 border-white/20'
                 }`}
               />
@@ -1092,7 +1097,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white">Portrait (2:3)</span>
                   {posterOrientation === 'portrait' && (
-                    <span className="text-[10px] font-mono font-bold text-amber-300">ACTIVE</span>
+                    <span className="text-[10px] font-mono font-bold text-sky-300">ACTIVE</span>
                   )}
                 </div>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
@@ -1107,7 +1112,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               aria-pressed={posterOrientation === 'landscape'}
               className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3.5 ${
                 posterOrientation === 'landscape'
-                  ? 'bg-amber-400/12 border-amber-400/60 shadow-lg shadow-amber-400/10'
+                  ? 'bg-sky-400/12 border-sky-300/45 shadow-lg shadow-sky-400/10'
                   : 'bg-black/35 border-white/10 hover:border-white/25 hover:bg-black/50'
               }`}
             >
@@ -1115,7 +1120,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 aria-hidden="true"
                 className={`w-10 h-6 rounded-md border shrink-0 transition-colors ${
                   posterOrientation === 'landscape'
-                    ? 'bg-amber-400/25 border-amber-300'
+                    ? 'bg-sky-400/20 border-sky-300'
                     : 'bg-white/5 border-white/20'
                 }`}
               />
@@ -1123,7 +1128,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white">Landscape (16:9)</span>
                   {posterOrientation === 'landscape' && (
-                    <span className="text-[10px] font-mono font-bold text-amber-300">ACTIVE</span>
+                    <span className="text-[10px] font-mono font-bold text-sky-300">ACTIVE</span>
                   )}
                 </div>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
@@ -1144,19 +1149,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             placeholder="https://pictorium.elfhosted.com/api/poster/{type}/{tmdb_id|imdb_id|id}?u=YOUR_KEY&..."
             value={posterUrlPatternInput}
             onChange={e => setPosterUrlPatternInput(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white font-mono placeholder:text-zinc-600 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-all"
+            className="w-full px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white font-mono placeholder:text-zinc-600 focus:outline-none focus:border-sky-300/60 focus:ring-1 focus:ring-sky-300/60 transition-all"
           />
           <div className="p-3.5 rounded-xl bg-black/30 border border-white/5 text-[11px] text-zinc-400 flex flex-col gap-1.5 leading-relaxed">
             <div className="flex items-center gap-1.5 text-zinc-300 font-semibold">
               <span>Supported Inputs &amp; Placeholders:</span>
             </div>
             <ul className="list-disc list-inside space-y-0.5 text-zinc-400 pl-1">
-              <li>Paste a full template, or paste any Pictorium URL with your <code className="text-amber-300 font-mono">?u=...</code> params (it will auto-format into a poster template on save)</li>
-              <li><code className="text-amber-300 font-mono">{"{type}"}</code> — Replaced with <span className="text-zinc-200">movie</span> or <span className="text-zinc-200">series</span></li>
-              <li><code className="text-amber-300 font-mono">{"{tmdb_id|imdb_id|id}"}</code> — Prefers TMDB ID, then IMDb ID, then clean item ID</li>
-              <li><code className="text-amber-300 font-mono">{"{typed_id}"}</code> — RPDB-style <span className="text-zinc-200">tt...</span> or <span className="text-zinc-200">movie-123</span></li>
-              <li><code className="text-amber-300 font-mono">{"{tmdb_id}"}</code> / <code className="text-amber-300 font-mono">{"{imdb_id}"}</code> / <code className="text-amber-300 font-mono">{"{tvdb_id}"}</code></li>
-              <li><code className="text-amber-300 font-mono">{"{shape}"}</code> / <code className="text-amber-300 font-mono">{"{portrait}"}</code> — Resolves to <span className="text-zinc-200">portrait</span> or <span className="text-zinc-200">landscape</span> based on your orientation setting</li>
+              <li>Paste a full template, or paste any Pictorium URL with your <code className="text-sky-300 font-mono">?u=...</code> params (it will auto-format into a poster template on save)</li>
+              <li><code className="text-sky-300 font-mono">{"{type}"}</code> — Replaced with <span className="text-zinc-200">movie</span> or <span className="text-zinc-200">series</span></li>
+              <li><code className="text-sky-300 font-mono">{"{tmdb_id|imdb_id|id}"}</code> — Prefers TMDB ID, then IMDb ID, then clean item ID</li>
+              <li><code className="text-sky-300 font-mono">{"{typed_id}"}</code> — RPDB-style <span className="text-zinc-200">tt...</span> or <span className="text-zinc-200">movie-123</span></li>
+              <li><code className="text-sky-300 font-mono">{"{tmdb_id}"}</code> / <code className="text-sky-300 font-mono">{"{imdb_id}"}</code> / <code className="text-sky-300 font-mono">{"{tvdb_id}"}</code></li>
+              <li><code className="text-sky-300 font-mono">{"{shape}"}</code> / <code className="text-sky-300 font-mono">{"{portrait}"}</code> — Resolves to <span className="text-zinc-200">portrait</span> or <span className="text-zinc-200">landscape</span> based on your orientation setting</li>
             </ul>
             <p className="text-[10px] text-zinc-500 mt-1">
               Native TMDB artwork is active whenever this field is empty. Saving a Pictorium or custom poster URL replaces TMDB artwork across all cards, hero banners, events, search, and details pages immediately, falling back cleanly to TMDB if an image fails to load.
@@ -1168,10 +1173,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* =========================================================================
           SECTION: CUSTOM API KEYS & CREDENTIALS
          ========================================================================= */}
-      <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-amber-400/30 flex flex-col gap-6 shadow-2xl relative overflow-hidden">
+      <div className="p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-6 shadow-2xl relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-xl bg-sky-400/12 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold">
               <Key className="w-5 h-5" />
             </div>
             <div>
@@ -1188,7 +1193,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setShowApiKeys(prev => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-zinc-300 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-zinc-300 cursor-pointer"
             >
               {showApiKeys ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               <span>{showApiKeys ? 'Hide Keys' : 'Show Keys'}</span>
@@ -1196,7 +1201,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={handleSaveApiKeys}
-              className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs transition-all cursor-pointer shadow-lg shadow-amber-400/20"
+              className="px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer"
             >
               Save API Keys
             </button>
@@ -1211,7 +1216,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               placeholder="e.g. fadaea59bd39..."
               value={tmdbApiKeyInput}
               onChange={e => setTmdbApiKeyInput(e.target.value)}
-              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
             />
             <span className="text-[10px] text-zinc-500">The Movie Database v3 API key</span>
           </div>
@@ -1223,7 +1228,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               placeholder="eyJhbGciOiJIUzI1NiIs..."
               value={tmdbAccessTokenInput}
               onChange={e => setTmdbAccessTokenInput(e.target.value)}
-              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
             />
             <span className="text-[10px] text-zinc-500">TMDB v4 Bearer Token</span>
           </div>
@@ -1235,7 +1240,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               placeholder="MDBList API key"
               value={mdblistApiKeyInput}
               onChange={e => setMdblistApiKeyInput(e.target.value)}
-              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
             />
             <span className="text-[10px] text-zinc-500">For curated brand discovery catalogs</span>
           </div>
@@ -1247,7 +1252,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               placeholder="TheTVDB v4 API Key"
               value={tvdbApiKeyInput}
               onChange={e => setTvdbApiKeyInput(e.target.value)}
-              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+              className="px-3.5 py-2 rounded-xl bg-black/40 border border-white/10 text-xs text-white font-mono focus:outline-none focus:border-sky-300/60"
             />
             <span className="text-[10px] text-zinc-500">For anime episode mapping and multi-season ordering</span>
           </div>
@@ -1257,12 +1262,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* =========================================================================
           SECTION: RECOMMENDED METADATA SETTINGS FOR NUVIO (Multi-Season Anime & Aggregators)
          ========================================================================= */}
-      <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-amber-400/30 flex flex-col gap-6 shadow-2xl relative overflow-hidden">
+      <div className="p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-6 shadow-2xl relative overflow-hidden">
 
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-start sm:items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-sky-400/12 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold shrink-0">
               <Tv className="w-5 h-5" />
             </div>
             <div>
@@ -1270,7 +1275,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <h2 className="text-lg font-bold font-display text-white">
                   Recommended Metadata Settings for Nuvio
                 </h2>
-                <span className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider">
+                <span className="text-[11px] font-mono font-bold text-sky-300 uppercase tracking-wider">
                   Anime &amp; Multi-Season Optimized
                 </span>
               </div>
@@ -1283,7 +1288,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={() => handleSaveAnimeSettings()}
-            className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-xs transition-all cursor-pointer shadow-lg shadow-amber-400/20 shrink-0 self-start sm:self-auto"
+            className="px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer shrink-0 self-start sm:self-auto"
           >
             Save Anime Settings
           </button>
@@ -1296,10 +1301,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-1.5">
-                  <Database className="w-3.5 h-3.5 text-amber-400" />
+                  <Database className="w-3.5 h-3.5 text-sky-300" />
                   Primary Metadata Provider
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[10px] font-mono font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-sky-400/15 text-sky-300 text-[10px] font-mono font-bold">
                   Recommended: TVDB
                 </span>
               </div>
@@ -1316,13 +1321,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className={`p-3 rounded-xl border flex flex-col gap-1 cursor-pointer transition-all ${
                   animePrimaryProvider === 'tvdb'
-                    ? 'bg-amber-400/15 border-amber-400/50 text-white shadow-sm'
+                    ? 'bg-sky-400/12 border-sky-300/45 text-white shadow-sm'
                     : 'bg-black/30 border-white/5 text-zinc-400 hover:border-white/10'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-100">TheTVDB (TVDB)</span>
-                  {animePrimaryProvider === 'tvdb' && <Check className="w-3.5 h-3.5 text-amber-400" />}
+                  {animePrimaryProvider === 'tvdb' && <Check className="w-3.5 h-3.5 text-sky-300" />}
                 </div>
                 <span className="text-[10px] text-zinc-400">Cour splits, arcs & season stability</span>
               </label>
@@ -1334,13 +1339,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className={`p-3 rounded-xl border flex flex-col gap-1 cursor-pointer transition-all ${
                   animePrimaryProvider === 'tmdb'
-                    ? 'bg-amber-400/15 border-amber-400/50 text-white'
+                    ? 'bg-sky-400/12 border-sky-300/45 text-white'
                     : 'bg-black/30 border-white/5 text-zinc-400 hover:border-white/10'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-100">TMDB / Kitsu</span>
-                  {animePrimaryProvider === 'tmdb' && <Check className="w-3.5 h-3.5 text-amber-400" />}
+                  {animePrimaryProvider === 'tmdb' && <Check className="w-3.5 h-3.5 text-sky-300" />}
                 </div>
                 <span className="text-[10px] text-zinc-400">Single season collapsed structure</span>
               </label>
@@ -1367,7 +1372,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="p-3 rounded-xl bg-black/30 border border-white/5 flex items-center justify-between">
               <div className="flex flex-col">
                 <span className="text-xs font-bold text-zinc-200">Inject IMDb ID into Queries</span>
-                <span className="text-[11px] text-zinc-400">Maps TMDB/TVDB to canonical <code className="text-amber-300 font-mono">tt...</code> IDs</span>
+                <span className="text-[11px] text-zinc-400">Maps TMDB/TVDB to canonical <code className="text-sky-300 font-mono">tt...</code> IDs</span>
               </div>
               <input
                 type="checkbox"
@@ -1377,7 +1382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   setAnimeIdMappingImdb(val);
                   handleSaveAnimeSettings({ animeIdMappingImdb: val });
                 }}
-                className="w-4 h-4 accent-amber-400 cursor-pointer"
+                className="w-4 h-4 accent-sky-300 cursor-pointer"
               />
             </div>
           </div>
@@ -1387,7 +1392,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5 text-amber-400" />
+                  <Compass className="w-3.5 h-3.5 text-sky-300" />
                   Season Ordering
                 </span>
                 <span className="px-1.5 py-0.5 rounded bg-white/10 text-zinc-300 text-[10px] font-mono">
@@ -1407,13 +1412,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className={`p-3 rounded-xl border flex flex-col gap-1 cursor-pointer transition-all ${
                   animeSeasonOrdering === 'aired'
-                    ? 'bg-amber-400/15 border-amber-400/50 text-white'
+                    ? 'bg-sky-400/12 border-sky-300/45 text-white'
                     : 'bg-black/30 border-white/5 text-zinc-400 hover:border-white/10'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-100">Aired Order</span>
-                  {animeSeasonOrdering === 'aired' && <Check className="w-3.5 h-3.5 text-amber-400" />}
+                  {animeSeasonOrdering === 'aired' && <Check className="w-3.5 h-3.5 text-sky-300" />}
                 </div>
                 <span className="text-[10px] text-zinc-400">Standard S1, S2, S3 seasons</span>
               </label>
@@ -1425,13 +1430,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className={`p-3 rounded-xl border flex flex-col gap-1 cursor-pointer transition-all ${
                   animeSeasonOrdering === 'absolute'
-                    ? 'bg-amber-400/15 border-amber-400/50 text-white'
+                    ? 'bg-sky-400/12 border-sky-300/45 text-white'
                     : 'bg-black/30 border-white/5 text-zinc-400 hover:border-white/10'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-100">Absolute Order</span>
-                  {animeSeasonOrdering === 'absolute' && <Check className="w-3.5 h-3.5 text-amber-400" />}
+                  {animeSeasonOrdering === 'absolute' && <Check className="w-3.5 h-3.5 text-sky-300" />}
                 </div>
                 <span className="text-[10px] text-zinc-400">Continuous Ep 1-1000+ for Shonen</span>
               </label>
@@ -1469,7 +1474,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setAnimeAniSyncConnected(val);
                     handleSaveAnimeSettings({ animeAniSyncConnected: val });
                   }}
-                  className="w-4 h-4 accent-amber-400 cursor-pointer"
+                  className="w-4 h-4 accent-sky-300 cursor-pointer"
                 />
               </div>
 
@@ -1486,7 +1491,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setAnimeFillerWarnings(val);
                     handleSaveAnimeSettings({ animeFillerWarnings: val });
                   }}
-                  className="w-4 h-4 accent-amber-400 cursor-pointer"
+                  className="w-4 h-4 accent-sky-300 cursor-pointer"
                 />
               </div>
             </div>
@@ -1501,7 +1506,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="p-5 rounded-xl bg-[var(--bg-surface-elevated)] border border-white/10 flex flex-col gap-4 mt-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center font-bold">
+              <div className="w-8 h-8 rounded-lg bg-sky-400/12 text-sky-300 border border-sky-300/25 flex items-center justify-center font-bold">
                 <AlertCircle className="w-4 h-4" />
               </div>
               <div>
@@ -1518,9 +1523,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="button"
               onClick={handleRunDiagnostic}
               disabled={isRunningDiagnostic}
-              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-zinc-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+              className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-zinc-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRunningDiagnostic ? 'animate-spin text-amber-400' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isRunningDiagnostic ? 'animate-spin text-sky-300' : ''}`} />
               <span>{isRunningDiagnostic ? 'Checking Providers...' : 'Run Diagnostics'}</span>
             </button>
           </div>
@@ -1616,18 +1621,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {expandedIssue === item.id && (
                   <div className="p-3.5 pt-0 border-t border-white/5 text-xs text-zinc-400 space-y-2.5 animate-in fade-in duration-150">
                     <div>
-                      <strong className="text-amber-300 font-mono text-[11px] uppercase">Problem: </strong>
+                      <strong className="text-sky-300 font-mono text-[11px] uppercase">Problem: </strong>
                       <span>{item.symptom}</span>
                     </div>
                     <div>
-                      <strong className="text-amber-300 font-mono text-[11px] uppercase">Avoidance & Resolution: </strong>
+                      <strong className="text-sky-300 font-mono text-[11px] uppercase">Avoidance & Resolution: </strong>
                       <span>{item.solution}</span>
                     </div>
                     <div className="pt-1">
                       <button
                         type="button"
                         onClick={item.action}
-                        className="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/40 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 rounded-full bg-sky-400/12 hover:bg-sky-400/20 text-sky-300 border border-sky-300/30 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>{item.actionLabel}</span>
@@ -1643,9 +1648,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Section 1: Artwork Engine Priority */}
-        <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-white/10 flex flex-col gap-4">
+        <div className="p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-4">
           <div className="flex items-center gap-2">
-            <Image className="w-4 h-4 text-amber-400" />
+            <Image className="w-4 h-4 text-sky-300" />
             <h2 className="text-base font-bold font-display text-white">Central Artwork Priority</h2>
           </div>
           <p className="text-xs text-zinc-400 leading-relaxed">
@@ -1678,7 +1683,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
                 className={`p-3.5 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${
                   artworkPref === opt.id
-                    ? 'bg-amber-400/10 border-amber-400/40 text-white'
+                    ? 'bg-sky-400/12 border-sky-300/45 text-white'
                     : 'bg-black/30 border-white/5 text-zinc-400 hover:border-white/10'
                 }`}
               >
@@ -1687,7 +1692,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   name="artworkPref"
                   checked={artworkPref === opt.id}
                   onChange={() => {}}
-                  className="mt-0.5 accent-amber-400"
+                  className="mt-0.5 accent-sky-300"
                 />
                 <div className="flex flex-col">
                   <span className="text-xs font-bold text-zinc-200">{opt.title}</span>
@@ -1699,13 +1704,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Section 2: Storage & Profile Statistics */}
-        <div className="p-6 rounded-2xl bg-[var(--bg-surface)] border border-white/10 flex flex-col gap-4">
+        <div className="p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-4">
           <div className="flex items-center gap-2">
-            <Database className="w-4 h-4 text-amber-400" />
+            <Database className="w-4 h-4 text-sky-300" />
             <h2 className="text-base font-bold font-display text-white">Database & Diagnostics</h2>
           </div>
           <p className="text-xs text-zinc-400">
-            Persistent storage metrics for active profile: <strong className="text-amber-300">{currentProfile.name}</strong>.
+            Persistent storage metrics for active profile: <strong className="text-sky-300">{currentProfile.name}</strong>.
           </p>
 
           {/* Metric Cards Grid */}
@@ -1738,7 +1743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setAutoSync(val);
                 handleSavePreferences(undefined, val);
               }}
-              className="w-4 h-4 accent-amber-400 cursor-pointer"
+              className="w-4 h-4 accent-sky-300 cursor-pointer"
             />
           </div>
 
@@ -1747,6 +1752,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </div>
+
+      <NuvioPreferencesCard
+        onOpenProfileManager={onOpenProfileManager}
+        onShowToast={onShowToast}
+      />
 
         </>
       )}

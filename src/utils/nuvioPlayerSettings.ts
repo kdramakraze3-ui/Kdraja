@@ -199,6 +199,10 @@ export interface NuvioPlayerPreferences {
   audioAmplificationDb: number;
   keepAudioAmplification: boolean;
   skipStepSeconds: 5 | 10 | 15 | 30;
+  stillWatchingLimit: 0 | 2 | 3 | 4 | 5 | 6;
+  preferBingeGroup: boolean;
+  watchedThresholdPercent: number;
+  showInLibraryBadge: boolean;
 }
 
 export const DEFAULT_NUVIO_PLAYER_PREFS: NuvioPlayerPreferences = {
@@ -223,7 +227,11 @@ export const DEFAULT_NUVIO_PLAYER_PREFS: NuvioPlayerPreferences = {
   nightModeLevel: 'off',
   audioAmplificationDb: 0,
   keepAudioAmplification: true,
-  skipStepSeconds: 10
+  skipStepSeconds: 10,
+  stillWatchingLimit: 0,
+  preferBingeGroup: true,
+  watchedThresholdPercent: 85,
+  showInLibraryBadge: true
 };
 
 const PREFS_STORAGE_KEY = 'nuvio_streamx_player_prefs_v1';
@@ -264,6 +272,18 @@ export function loadNuvioPlayerPreferences(): NuvioPlayerPreferences {
       parsed.skipStepSeconds === 30
         ? parsed.skipStepSeconds
         : 10;
+    const stillWatchingLimit: 0 | 2 | 3 | 4 | 5 | 6 =
+      parsed.stillWatchingLimit === 2 ||
+      parsed.stillWatchingLimit === 3 ||
+      parsed.stillWatchingLimit === 4 ||
+      parsed.stillWatchingLimit === 5 ||
+      parsed.stillWatchingLimit === 6
+        ? parsed.stillWatchingLimit
+        : 0;
+    const watchedThresholdPercent =
+      typeof parsed.watchedThresholdPercent === 'number' && Number.isFinite(parsed.watchedThresholdPercent)
+        ? Math.max(50, Math.min(98, Math.round(parsed.watchedThresholdPercent)))
+        : 85;
     const brightnessLevel =
       typeof parsed.brightnessLevel === 'number' && Number.isFinite(parsed.brightnessLevel)
         ? Math.max(10, Math.min(100, Math.round(parsed.brightnessLevel)))
@@ -301,7 +321,13 @@ export function loadNuvioPlayerPreferences(): NuvioPlayerPreferences {
       audioAmplificationDb,
       keepAudioAmplification:
         typeof parsed.keepAudioAmplification === 'boolean' ? parsed.keepAudioAmplification : true,
-      skipStepSeconds
+      skipStepSeconds,
+      stillWatchingLimit,
+      preferBingeGroup:
+        typeof parsed.preferBingeGroup === 'boolean' ? parsed.preferBingeGroup : true,
+      watchedThresholdPercent,
+      showInLibraryBadge:
+        typeof parsed.showInLibraryBadge === 'boolean' ? parsed.showInLibraryBadge : true
     };
   } catch {
     return DEFAULT_NUVIO_PLAYER_PREFS;

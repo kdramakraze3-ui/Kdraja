@@ -8,7 +8,7 @@
     "traktAccessToken": "",
     "mdblistApiKey": "d72elz4kzq85pasj5uke9pdwm",
     "posterOrientation": "landscape",
-    "settingsUpdatedAt": "2026-12-30T05:10:45.892Z",
+    "settingsUpdatedAt": "2026-12-31T14:14:50.953Z",
     "tmdbApiKey": "fadaea59bd39472938039d3b1a9aec82",
     "tmdbReadAccessToken": "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJmYWRhZWE1OWJkMzk0NzI5MzgwMzlkM2IxYTlhZWM4MiIsIm5iZiI6MTc3OTk2NzAxMC43NDg5OTk4LCJzdWIiOiI2YTE4MjQyMmIwNzFmYjkyNjcxZGM0NTIiLCJzY29wZXMiOlsiYXBpX3JlYWQiXSwidmVyc2lvbiI6MX0.7GjFeX4pPAFkIaNV0hcBfm3RrQ4GvQ20BBZ6SL7DmFM",
     "tvdbApiKey": "8a8f272d-2432-437f-8d0e-3f76d0b8553a",
@@ -36,7 +36,8 @@
     "simklLastSync": "2026-12-13T05:55:42.945Z",
     "wetrakrConnected": true,
     "wetrakrUsername": "Yuvraj Bondhare",
-    "wetrakrLastSync": "2026-12-13T05:55:42.956Z"
+    "wetrakrLastSync": "2026-12-13T05:55:42.956Z",
+    "animePrimaryProvider": "tvdb"
   },
   "profiles": [
     {
@@ -123,6 +124,29 @@
   ],
   "watchHistory": [],
   "continueWatching": [
+    {
+      "mediaId": "tmdb-tv-254630",
+      "title": "12 12 12",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt32375763?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/z4yapsAbr8wV7BnMyhB8CzYOevJ.jpg",
+      "stillUrl": "https://image.tmdb.org/t/p/w780/zfAMvnN5pgAEA012r9myHA6I7J0.jpg",
+      "mediaType": "tv",
+      "season": 1,
+      "episode": 1,
+      "currentSeason": 1,
+      "currentEpisode": 1,
+      "episodeTitle": "I'm Robbing the House on Christmas Eve While the Family's at Mass",
+      "currentEpisodeTitle": "I'm Robbing the House on Christmas Eve While the Family's at Mass",
+      "progress": 1,
+      "progressPercent": 1,
+      "duration": 3578,
+      "totalDurationSeconds": 3578,
+      "playbackSeconds": 11,
+      "completedEpisode": false,
+      "isCatchUp": false,
+      "updatedAt": "2026-12-31T14:19:10.716Z",
+      "lastWatchedAt": "2026-12-31T14:19:10.716Z"
+    },
     {
       "mediaId": "tt12042730",
       "title": "Project Hail Mary",
@@ -712,6 +736,16 @@
       "value": "{\"moment\":{\"videoId\":\"pPbxgvnfdWw\",\"title\":\"Project Hail Mary (2026) Petrova Line Scene 2160p HDR\",\"channelName\":\"FilmFrames\",\"durationText\":\"2:50\",\"durationSeconds\":170,\"seasonNumber\":0,\"mediaType\":\"movie\",\"source\":\"scene-search\"}}",
       "method": "iconic-moment-hit",
       "updatedAt": "2026-12-31T06:47:58.194Z"
+    },
+    "realquote-v32:tmdb-tv-254630:s1": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2026-12-31T14:16:27.962Z"
+    },
+    "iconic-moment-v2:tv:254630:s1": {
+      "value": "{\"moment\":{\"videoId\":\"ayv4UHJ89oQ\",\"title\":\"12 12 12 Season 1 Episode 8 Ending Scene '$100 Million for Jack's Soul'\",\"channelName\":\"Screen Town\",\"durationText\":\"0:35\",\"durationSeconds\":35,\"seasonNumber\":1,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2026-12-31T14:16:29.309Z"
     }
   },
   "installedAddons": [
@@ -30809,22 +30843,24 @@
                 "isRequired": false,
                 "name": "genre",
                 "options": [
-                  "Adventure",
                   "Action",
+                  "Adventure",
                   "Sci-Fi",
                   "Fantasy",
                   "Thriller",
-                  "Animation",
-                  "Comedy",
                   "Drama",
-                  "Family",
-                  "Horror",
-                  "Mystery",
+                  "Comedy",
                   "Crime",
+                  "Animation",
+                  "Family",
+                  "Mystery",
+                  "Horror",
                   "Romance",
+                  "History",
+                  "Biography",
                   "Music",
-                  "Musical",
-                  "War"
+                  "War",
+                  "Western"
                 ],
                 "optionsLimit": 1
               },
@@ -30847,16 +30883,15 @@
                 "options": [
                   "Action",
                   "Drama",
-                  "Sci-Fi",
                   "Adventure",
-                  "Thriller",
-                  "Comedy",
+                  "Sci-Fi",
                   "Fantasy",
-                  "Crime",
+                  "Comedy",
+                  "Thriller",
+                  "Romance",
                   "Mystery",
                   "Animation",
-                  "Romance",
-                  "History",
+                  "Crime",
                   "Horror",
                   "Sport"
                 ],
@@ -30962,30 +30997,30 @@
                   "Action",
                   "Animation",
                   "Thriller",
-                  "Crime",
                   "Adventure",
+                  "Crime",
                   "Fantasy",
                   "Mystery",
                   "Romance",
                   "Sci-Fi",
                   "Family",
                   "Horror",
-                  "Reality-TV",
                   "History",
+                  "Reality-TV",
                   "Documentary",
                   "Game-Show",
                   "Sport",
-                  "Short",
-                  "Biography",
-                  "Music",
                   "War",
+                  "Biography",
+                  "Short",
+                  "Music",
                   "Musical",
                   "Talk-Show",
                   "Western",
                   "News",
-                  "Sci-Fi & Fantasy",
                   "Action & Adventure",
-                  "Kids"
+                  "Sci-Fi & Fantasy",
+                  "War & Politics"
                 ],
                 "optionsLimit": 1
               },
@@ -31008,29 +31043,28 @@
                 "options": [
                   "Drama",
                   "Action",
-                  "Thriller",
                   "Comedy",
+                  "Thriller",
                   "Adventure",
                   "Sci-Fi",
                   "Fantasy",
-                  "Crime",
                   "Horror",
                   "Romance",
+                  "Crime",
                   "Family",
                   "Animation",
                   "Mystery",
                   "Biography",
                   "History",
-                  "War",
                   "Musical",
-                  "Documentary",
                   "Music",
+                  "War",
                   "Sport",
+                  "Documentary",
                   "Western",
                   "Short",
                   "News",
-                  "Talk-Show",
-                  "TV Movie"
+                  "Talk-Show"
                 ],
                 "optionsLimit": 1
               },
@@ -31115,86 +31149,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072254",
-            "name": "Alien Encounters",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072247",
-            "name": "Korean Drama",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1072246",
             "name": "Korean Crime & Thrillers",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072249",
-            "name": "Heroes Assemble",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072253",
-            "name": "Comfort Comedy",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072248",
-            "name": "Hindi Crime & Thrillers",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072250",
-            "name": "Action Anime",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -31219,8 +31175,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072252",
-            "name": "Dark & Psychological Anime",
+            "id": "aicat_list_for_you_1072247",
+            "name": "Korean Drama",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -31234,6 +31190,84 @@
             ],
             "id": "aicat_list_for_you_1072255",
             "name": "Gangsters, Mobs & Cartels",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072248",
+            "name": "Hindi Crime & Thrillers",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072249",
+            "name": "Heroes Assemble",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072252",
+            "name": "Dark & Psychological Anime",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072250",
+            "name": "Action Anime",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072253",
+            "name": "Comfort Comedy",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072254",
+            "name": "Alien Encounters",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -33497,10 +33531,18 @@
     },
     {
       "id": "com.stremio.HdHub",
-      "manifestUrl": "https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyIsImNvbnRlbnQiOiJhc2lhbiIsImNhdGFsb2dzIjoiIn0/manifest.json",
+      "manifestUrl": "https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyIsImNhdGFsb2dzIjoiIiwiYXV0aF90b2tlbiI6ImRjXzEzMTA1MzgzMDIzOTg2NjA2ODkuODM1NjJjMjhhNWQ3ZWJjNzUwMTIxNTZjNmVjZWEyMjgifQ/manifest.json",
       "isBuiltIn": true,
       "enabled": true,
       "installedAt": "2026-01-01T00:00:00Z",
+      "isDynamicUrl": true,
+      "urlMode": "permanent",
+      "dynamicUrlTtlDays": 7,
+      "urlUpdatedAt": "2026-12-31T11:44:37.406Z",
+      "portalUrl": "https://hdhub.thevolecitor.qzz.io/",
+      "requiresCaptcha": false,
+      "needsConfiguration": false,
+      "lastStatus": "ok",
       "manifest": {
         "id": "com.stremio.HdHub",
         "name": "HdHub",
@@ -35820,6 +35862,16 @@
       "imdbId": "tt1190634",
       "confidenceScore": 95,
       "resolvedAt": "2026-12-31T06:25:47.511Z"
+    },
+    {
+      "internalId": "tv-254630",
+      "title": "TMDB 254630",
+      "mediaType": "tv",
+      "tmdbId": 254630,
+      "tvdbId": 450094,
+      "imdbId": "tt32375763",
+      "confidenceScore": 95,
+      "resolvedAt": "2026-12-31T14:16:37.011Z"
     }
   ],
   "users": [],
@@ -38264,6 +38316,25 @@
       "nextRetryAt": 1798721276804,
       "sources": {
         "synopsisSource": "TMDB Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt32375763:s1": {
+      "key": "v32_tt32375763:s1",
+      "imdbId": "tt32375763",
+      "seasonNumber": 1,
+      "titleName": "12 12 12",
+      "synopsis": "A disgraced FBI agent and an American career criminal play a zero-sum game of cat and mouse across Europe. At the center of it all is the daring, epic raid on a bank vault deep beneath the streets of Zurich.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2026-12-31T14:16:27.941Z",
+      "nextRetryAt": 1798748187941,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
         "quoteSource": "None"
       },
       "verifiedCount": 0,

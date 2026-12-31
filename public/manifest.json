@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Pineapple Nuvio — Personal Streaming Tracker & Companion",
-  "short_name": "PINEAPPLE+",
-  "description": "Personal streaming tracker, Nuvio companion, and Trakt alternative with Netflix-style interface and TMDB/TVDB resolution.",
+  "name": "Pineapple · Nuvio Fork",
+  "short_name": "Pineapple",
+  "description": "Unofficial web-compatible fork of Nuvio with a 5-status library, live episode calendar, add-on reordering, and profile PINs.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

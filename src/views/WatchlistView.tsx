@@ -1,33 +1,101 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Bookmark, PlayCircle, Dices, RefreshCw, X, Search } from 'lucide-react';
-import { NormalizedMediaStub, TrackingRecord } from '../types/index.js';
+import { NormalizedMediaStub, TrackingRecord, WatchStatus } from '../types/index.js';
 import { MediaCard } from '../components/media/MediaCard.js';
 import { PosterGlowFrame } from '../components/common/PosterGlowFrame.js';
 import { usePosterOrientation } from '../hooks/usePosterUrlPattern.js';
 import { getMediaGridClassName } from '../utils/posterPattern.js';
+import {
+  DEFAULT_LIBRARY_MEMORY,
+  LIBRARY_STATUS_OPTIONS,
+  LibraryStatusTab,
+  computeLibraryStatusCounts,
+  filterAndSortLibraryItems,
+  getLibraryMemoryStorageKey,
+  getWatchStatusLabel
+} from '../utils/nuvioFeatures.js';
 
 interface WatchlistViewProps {
   watchlistItems: NormalizedMediaStub[];
+  libraryItems?: NormalizedMediaStub[];
   trackingMap: Record<string, TrackingRecord>;
+  profileId?: string;
   onSelectMedia: (media: NormalizedMediaStub) => void;
   onQuickAction: (action: 'toggle-watched' | 'toggle-watchlist' | 'toggle-favorite', media: NormalizedMediaStub) => void;
+  onSetStatus?: (media: NormalizedMediaStub, status: WatchStatus) => void;
   onOpenNuvio?: (media: NormalizedMediaStub) => void;
 }
 
 export const WatchlistView: React.FC<WatchlistViewProps> = ({
   watchlistItems,
+  libraryItems,
   trackingMap,
+  profileId,
   onSelectMedia,
   onQuickAction,
+  onSetStatus,
   onOpenNuvio
 }) => {
   const orientation = usePosterOrientation();
-  const [formatFilter, setFormatFilter] = useState<'all' | 'movie' | 'tv'>('all');
+  const sourceItems = libraryItems && libraryItems.length > 0 ? libraryItems : watchlistItems;
+  const memoryKey = useMemo(() => getLibraryMemoryStorageKey(profileId), [profileId]);
+
+  const [statusTab, setStatusTab] = useState<LibraryStatusTab>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(getLibraryMemoryStorageKey(profileId)) || 'null');
+      if (saved?.statusTab && LIBRARY_STATUS_OPTIONS.some(o => o.id === saved.statusTab)) {
+        return saved.statusTab;
+      }
+    } catch {}
+    return DEFAULT_LIBRARY_MEMORY.statusTab;
+  });
+  const [formatFilter, setFormatFilter] = useState<'all' | 'movie' | 'tv'>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(getLibraryMemoryStorageKey(profileId)) || 'null');
+      if (saved?.format === 'movie' || saved?.format === 'tv' || saved?.format === 'all') return saved.format;
+    } catch {}
+    return DEFAULT_LIBRARY_MEMORY.format;
+  });
+  const [sortBy, setSortBy] = useState<'date' | 'rating' | 'title' | 'year'>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(getLibraryMemoryStorageKey(profileId)) || 'null');
+      if (saved?.sortBy === 'date' || saved?.sortBy === 'rating' || saved?.sortBy === 'title' || saved?.sortBy === 'year') {
+        return saved.sortBy;
+      }
+    } catch {}
+    return DEFAULT_LIBRARY_MEMORY.sortBy;
+  });
   const [genreFilter, setGenreFilter] = useState<string>('All');
+  const [yearFilter, setYearFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [sortBy, setSortBy] = useState<'date' | 'rating' | 'title' | 'year'>('date');
   const [rouletteItem, setRouletteItem] = useState<NormalizedMediaStub | null>(null);
   const [isSpinning, setIsSpinning] = useState(false);
+
+  // Restore profile-specific view preferences when switching profiles
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(memoryKey) || 'null');
+      if (saved?.statusTab && LIBRARY_STATUS_OPTIONS.some(o => o.id === saved.statusTab)) {
+        setStatusTab(saved.statusTab);
+      }
+      if (saved?.format === 'all' || saved?.format === 'movie' || saved?.format === 'tv') {
+        setFormatFilter(saved.format);
+      }
+      if (saved?.sortBy === 'date' || saved?.sortBy === 'rating' || saved?.sortBy === 'title' || saved?.sortBy === 'year') {
+        setSortBy(saved.sortBy);
+      }
+    } catch {}
+  }, [memoryKey]);
+
+  // Persist last selected list/format/sort per profile
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        memoryKey,
+        JSON.stringify({ statusTab, format: formatFilter, sortBy })
+      );
+    } catch {}
+  }, [memoryKey, statusTab, formatFilter, sortBy]);
 
   // Close Roulette modal on Escape
   useEffect(() => {
@@ -39,10 +107,15 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [rouletteItem]);
 
-  // Dynamically derive genres present in the user's watchlist (zero hardcoding)
+  const statusCounts = useMemo(
+    () => computeLibraryStatusCounts(sourceItems, trackingMap),
+    [sourceItems, trackingMap]
+  );
+
+  // Dynamically derive genres and years present in the user's library
   const availableGenres = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const item of watchlistItems) {
+    for (const item of sourceItems) {
       for (const g of item.genres || []) {
         const clean = g.trim();
         if (clean) counts.set(clean, (counts.get(clean) || 0) + 1);
@@ -52,40 +125,39 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 12)
       .map(([name]) => name);
-  }, [watchlistItems]);
+  }, [sourceItems]);
 
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return watchlistItems.filter(item => {
-      if (formatFilter !== 'all' && item.mediaType !== formatFilter) return false;
-      if (genreFilter !== 'All' && !(item.genres || []).includes(genreFilter)) return false;
-      if (q && !item.title.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [watchlistItems, formatFilter, genreFilter, searchQuery]);
+  const availableYears = useMemo(() => {
+    const set = new Set<number>();
+    for (const item of sourceItems) {
+      if (typeof item.year === 'number' && item.year > 1900) set.add(item.year);
+    }
+    return Array.from(set).sort((a, b) => b - a);
+  }, [sourceItems]);
 
-  const sorted = useMemo(() => {
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'rating') return (b.voteAverage || 0) - (a.voteAverage || 0);
-      if (sortBy === 'title') return a.title.localeCompare(b.title);
-      if (sortBy === 'year') return (b.year || 0) - (a.year || 0);
-      const timeA = trackingMap[a.id]?.updatedAt ? new Date(trackingMap[a.id].updatedAt).getTime() : 0;
-      const timeB = trackingMap[b.id]?.updatedAt ? new Date(trackingMap[b.id].updatedAt).getTime() : 0;
-      return timeB - timeA;
-    });
-  }, [filtered, sortBy, trackingMap]);
+  const sorted = useMemo(
+    () =>
+      filterAndSortLibraryItems(sourceItems, trackingMap, {
+        statusTab,
+        format: formatFilter,
+        genre: genreFilter,
+        year: yearFilter,
+        searchQuery,
+        sortBy
+      }),
+    [sourceItems, trackingMap, statusTab, formatFilter, genreFilter, yearFilter, searchQuery, sortBy]
+  );
 
   const stats = useMemo(() => {
-    const movies = watchlistItems.filter(i => i.mediaType === 'movie').length;
-    const tv = watchlistItems.filter(i => i.mediaType === 'tv').length;
-    const rated = watchlistItems.filter(i => typeof i.voteAverage === 'number' && i.voteAverage > 0);
+    const movies = sourceItems.filter(i => i.mediaType === 'movie').length;
+    const tv = sourceItems.filter(i => i.mediaType === 'tv').length;
+    const rated = sourceItems.filter(i => typeof i.voteAverage === 'number' && i.voteAverage > 0);
     const avg = rated.length > 0 ? rated.reduce((s, i) => s + i.voteAverage, 0) / rated.length : 0;
     return { movies, tv, avg };
-  }, [watchlistItems]);
+  }, [sourceItems]);
 
-  // Roulette respects the active filtered pool so users can spin Movies-only or Genre-only!
   const handleSpinRoulette = () => {
-    const pool = sorted.length > 0 ? sorted : watchlistItems;
+    const pool = sorted.length > 0 ? sorted : sourceItems;
     if (pool.length === 0) return;
     setIsSpinning(true);
     setTimeout(() => {
@@ -99,7 +171,12 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
     }, 450);
   };
 
-  const hasActiveFilter = formatFilter !== 'all' || genreFilter !== 'All' || searchQuery.trim().length > 0;
+  const hasActiveFilter =
+    statusTab !== 'all' ||
+    formatFilter !== 'all' ||
+    genreFilter !== 'All' ||
+    yearFilter !== 'All' ||
+    searchQuery.trim().length > 0;
 
   return (
     <div className="flex flex-col py-6 px-4 sm:px-8 max-w-7xl mx-auto w-full">
@@ -108,14 +185,14 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
         <div>
           <div className="flex items-center gap-2 text-[var(--accent-pineapple)] text-xs font-bold uppercase tracking-wider mb-1 font-mono">
             <Bookmark className="w-4 h-4" />
-            <span>Queued Media</span>
+            <span>Nuvio Library & Watchlist</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-white tracking-tight">
-            Your Watchlist
+            Your Library
           </h1>
           <div className="flex items-center flex-wrap gap-2 text-xs text-zinc-400 mt-1 tabular-nums">
-            <span>{watchlistItems.length} {watchlistItems.length === 1 ? 'title' : 'titles'}</span>
-            {watchlistItems.length > 0 && (
+            <span>{statusCounts.all} {statusCounts.all === 1 ? 'title' : 'titles'}</span>
+            {statusCounts.all > 0 && (
               <>
                 <span aria-hidden="true" className="text-zinc-600">·</span>
                 <span>{stats.movies} movies</span>
@@ -134,7 +211,7 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
 
         {/* Toolbar */}
         <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
-          {watchlistItems.length > 0 && (
+          {sourceItems.length > 0 && (
             <button
               type="button"
               onClick={handleSpinRoulette}
@@ -154,6 +231,7 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
                 key={tab}
                 type="button"
                 onClick={() => setFormatFilter(tab)}
+                aria-pressed={formatFilter === tab}
                 className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors capitalize whitespace-nowrap shrink-0 cursor-pointer ${
                   formatFilter === tab
                     ? 'bg-[var(--accent-pineapple)] text-black font-bold'
@@ -165,14 +243,31 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
             ))}
           </div>
 
+          {/* Year selector */}
+          {availableYears.length > 0 && (
+            <select
+              value={yearFilter}
+              onChange={e => setYearFilter(e.target.value)}
+              aria-label="Filter library by year"
+              className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-zinc-300 focus:outline-none focus:border-[var(--accent-pineapple)] cursor-pointer"
+            >
+              <option value="All">All Years</option>
+              {availableYears.map(yr => (
+                <option key={yr} value={String(yr)}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          )}
+
           {/* Sort selector */}
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as 'date' | 'rating' | 'title' | 'year')}
-            aria-label="Sort Watchlist"
+            aria-label="Sort Library"
             className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-zinc-300 focus:outline-none focus:border-[var(--accent-pineapple)] cursor-pointer"
           >
-            <option value="date">Recently Added</option>
+            <option value="date">Recently Updated</option>
             <option value="rating">Highest Rated</option>
             <option value="year">Release Year</option>
             <option value="title">Alphabetical</option>
@@ -180,8 +275,42 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
         </div>
       </div>
 
+      {/* Nuvio 5-Status Tabs */}
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-3 mb-4 border-b border-white/5"
+        role="tablist"
+        aria-label="Library status filter"
+      >
+        {LIBRARY_STATUS_OPTIONS.map(opt => {
+          const active = statusTab === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setStatusTab(opt.id)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer flex items-center gap-2 ${
+                active
+                  ? 'bg-amber-400 text-black font-bold shadow-md'
+                  : 'bg-white/[0.04] text-zinc-400 hover:text-white hover:bg-white/[0.08] border border-white/5'
+              }`}
+            >
+              <span>{opt.label}</span>
+              <span
+                className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md tabular-nums ${
+                  active ? 'bg-black/15 text-black font-bold' : 'bg-white/5 text-zinc-400'
+                }`}
+              >
+                {statusCounts[opt.id]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Search & Dynamic Genre Filter Bar */}
-      {watchlistItems.length > 0 && (
+      {sourceItems.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div className="relative w-full sm:max-w-xs">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-zinc-500 pointer-events-none" />
@@ -189,8 +318,8 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Filter watchlist by title..."
-              aria-label="Filter watchlist by title"
+              placeholder="Filter library by title..."
+              aria-label="Filter library by title"
               className="w-full pl-9 pr-8 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-card)] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[var(--accent-pineapple)]"
             />
             {searchQuery && (
@@ -229,28 +358,51 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
       {/* Grid */}
       {sorted.length > 0 ? (
         <div className={getMediaGridClassName(orientation)}>
-          {sorted.map(item => (
-            <MediaCard
-              key={item.id}
-              media={item}
-              tracking={trackingMap[item.id]}
-              aspectRatio={orientation === 'landscape' ? 'backdrop' : 'poster'}
-              layout="grid"
-              onSelect={onSelectMedia}
-              onQuickAction={onQuickAction}
-              onOpenNuvio={onOpenNuvio}
-            />
-          ))}
+          {sorted.map(item => {
+            const currentStatus = trackingMap[item.id]?.status || 'plan_to_watch';
+            return (
+              <div key={item.id} className="flex flex-col gap-1.5 min-w-0">
+                <MediaCard
+                  media={item}
+                  tracking={trackingMap[item.id]}
+                  aspectRatio={orientation === 'landscape' ? 'backdrop' : 'poster'}
+                  layout="grid"
+                  onSelect={onSelectMedia}
+                  onQuickAction={onQuickAction}
+                  onOpenNuvio={onOpenNuvio}
+                />
+                {onSetStatus && (
+                  <select
+                    value={currentStatus}
+                    onChange={e => onSetStatus(item, e.target.value as WatchStatus)}
+                    aria-label={`Change library status for ${item.title}`}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-white/10 text-[11px] font-semibold text-zinc-200 focus:outline-none focus:border-amber-400 cursor-pointer"
+                  >
+                    <option value="watching">Watching</option>
+                    <option value="plan_to_watch">Plan to Watch</option>
+                    <option value="on_hold">On Hold</option>
+                    <option value="watched">Completed</option>
+                    <option value="dropped">Dropped</option>
+                    <option value="untracked">Remove from Library</option>
+                  </select>
+                )}
+              </div>
+            );
+          })}
         </div>
-      ) : watchlistItems.length > 0 && hasActiveFilter ? (
+      ) : sourceItems.length > 0 && hasActiveFilter ? (
         <div className="flex flex-col items-center justify-center py-16 text-center text-zinc-400 bg-[var(--bg-surface)]/50 rounded-2xl border border-white/5 p-8">
-          <p className="text-sm font-semibold text-white mb-1">No watchlist titles match your filters</p>
-          <p className="text-xs text-zinc-500 mb-4">Try clearing your search or genre selection.</p>
+          <p className="text-sm font-semibold text-white mb-1">
+            No {statusTab === 'all' ? 'library' : getWatchStatusLabel(statusTab as WatchStatus).toLowerCase()} titles match your filters
+          </p>
+          <p className="text-xs text-zinc-500 mb-4">Try another status tab, year, or clear your search.</p>
           <button
             type="button"
             onClick={() => {
+              setStatusTab('all');
               setFormatFilter('all');
               setGenreFilter('All');
+              setYearFilter('All');
               setSearchQuery('');
             }}
             className="px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-white cursor-pointer"
@@ -261,9 +413,9 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
       ) : (
         <div className="flex flex-col items-center justify-center py-20 text-center text-zinc-500 bg-[var(--bg-surface)]/40 rounded-2xl border border-white/5 p-8">
           <Bookmark className="w-12 h-12 text-zinc-700 mb-3 stroke-[1.5]" />
-          <h3 className="text-base font-semibold text-zinc-300 mb-1">Your Watchlist is empty</h3>
+          <h3 className="text-base font-semibold text-zinc-300 mb-1">Your Library is empty</h3>
           <p className="text-xs text-zinc-500 max-w-sm mb-4">
-            Click the "+" icon on any movie or TV series card to queue it for later.
+            Add any movie or series to organize it by Watching, Plan to Watch, On Hold, Completed, or Dropped.
           </p>
         </div>
       )}
@@ -281,7 +433,7 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <div className="flex items-center gap-2 text-[var(--accent-pineapple)] text-xs font-bold uppercase tracking-wider">
                 <Dices className="w-4 h-4" />
-                <span>Watchlist Roulette Pick</span>
+                <span>Library Roulette Pick</span>
               </div>
               <button
                 type="button"

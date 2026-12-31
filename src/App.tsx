@@ -7,6 +7,7 @@ import {
   WatchHistoryEntry,
   CustomList,
   Profile,
+  WatchStatus,
   TrendingSpotlightPayload,
   OwnerAuthStatus
 } from './types/index.js';
@@ -19,11 +20,13 @@ import { MobileBottomNav } from './components/layout/MobileBottomNav.js';
 import { HomeView } from './views/HomeView.js';
 import { NuvioTargetMedia } from './utils/nuvioCompanion.js';
 import { PineappleLoadingScreen } from './components/common/PineappleLoadingScreen.js';
+import { ProfileSelectorModal } from './components/profiles/ProfileSelectorModal.js';
 import { initAndroidNativeBridge } from './services/androidNative.js';
 import {
   apiFetch,
   BackendConnectivityState,
   getBackendConnectivity,
+  probeMobileNodeHealth,
   subscribeBackendConnectivity,
   testBackendConnection
 } from './services/embeddedLocalServer.js';
@@ -35,6 +38,7 @@ const XperienceGroupsView = lazy(() => import('./views/XperienceGroupsView.js').
 const XperienceCatalogsView = lazy(() => import('./views/XperienceCatalogsView.js').then(m => ({ default: m.XperienceCatalogsView })));
 const DiscoverView = lazy(() => import('./views/DiscoverView.js').then(m => ({ default: m.DiscoverView })));
 const WatchlistView = lazy(() => import('./views/WatchlistView.js').then(m => ({ default: m.WatchlistView })));
+const ScheduleView = lazy(() => import('./views/ScheduleView.js').then(m => ({ default: m.ScheduleView })));
 const ContinueWatchingView = lazy(() => import('./views/ContinueWatchingView.js').then(m => ({ default: m.ContinueWatchingView })));
 const WatchHistoryView = lazy(() => import('./views/WatchHistoryView.js').then(m => ({ default: m.WatchHistoryView })));
 const SearchView = lazy(() => import('./views/SearchView.js').then(m => ({ default: m.SearchView })));
@@ -171,10 +175,12 @@ function PineappleApp() {
       setBackendConn(next);
     });
     const onNetOrResume = () => {
-      void testBackendConnection().then(res => {
-        if (res.ok) {
-          void checkOwnerAuth();
-        }
+      void probeMobileNodeHealth().then(() => {
+        void testBackendConnection().then(res => {
+          if (res.ok) {
+            void checkOwnerAuth();
+          }
+        });
       });
     };
     window.addEventListener('pineapple-network-change', onNetOrResume);
@@ -248,6 +254,7 @@ function PineappleApp() {
     createdAt: new Date().toISOString(),
     lastActive: new Date().toISOString()
   });
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   // Tracking, Lists, History, Spotlight, and Nuvio State
   const [trackingList, setTrackingList] = useState<TrackingRecord[]>([]);
@@ -330,6 +337,21 @@ function PineappleApp() {
       }));
   }, [trackingList]);
 
+  const libraryItems = useMemo<NormalizedMediaStub[]>(() => {
+    return trackingList
+      .filter(t => t.status && t.status !== 'untracked')
+      .map(t => ({
+        id: t.mediaId,
+        mediaType: t.mediaType,
+        title: t.title,
+        posterUrl: t.posterUrl,
+        backdropUrl: t.backdropUrl,
+        year: t.year,
+        genres: t.genres || [],
+        voteAverage: t.userRating || 0
+      }));
+  }, [trackingList]);
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -390,6 +412,43 @@ function PineappleApp() {
     [handleTrackingUpdated, showToast]
   );
 
+  const handleSetTrackingStatus = useCallback(
+    async (media: NormalizedMediaStub, status: WatchStatus) => {
+      try {
+        const res = await api.quickAction({
+          mediaId: media.id,
+          action: 'set-status',
+          status,
+          mediaType: media.mediaType,
+          title: media.title,
+          posterUrl: media.posterUrl,
+          backdropUrl: media.backdropUrl,
+          year: media.year,
+          genres: media.genres
+        });
+        if (res?.tracking) {
+          handleTrackingUpdated(res.tracking);
+        }
+        const label =
+          status === 'on_hold'
+            ? 'On Hold'
+            : status === 'plan_to_watch'
+            ? 'Plan to Watch'
+            : status === 'watched'
+            ? 'Completed'
+            : status === 'watching'
+            ? 'Watching'
+            : status === 'dropped'
+            ? 'Dropped'
+            : 'removed';
+        showToast(status === 'untracked' ? `Removed "${media.title}" from Library` : `Moved "${media.title}" to ${label}`);
+      } catch {
+        showToast('Could not update library status');
+      }
+    },
+    [handleTrackingUpdated, showToast]
+  );
+
   const handleCreateList = useCallback(
     async (name: string, description: string) => {
       try {
@@ -425,19 +484,60 @@ function PineappleApp() {
   }, [isSyncingNuvio, refreshCoreData, refreshNuvioStatus, showToast]);
 
   const handleSwitchProfile = useCallback(
-    async (profileId: string) => {
+    async (profileId: string, pin?: string) => {
       try {
-        const res = await api.switchProfile(profileId);
+        const res = await api.switchProfile(profileId, pin);
+        if (res?.pinRequired) {
+          return { success: false, error: res.error || 'Incorrect PIN', pinRequired: true };
+        }
         if (res?.currentProfile) {
           setCurrentProfile(res.currentProfile);
           showToast(`Switched to "${res.currentProfile.name}"`);
           refreshCoreData();
+          return { success: true };
         }
+        return { success: false, error: res?.error || 'Could not switch profile' };
       } catch {
         showToast('Could not switch profile');
+        return { success: false, error: 'Could not switch profile' };
       }
     },
     [refreshCoreData, showToast]
+  );
+
+  const handleCreateProfile = useCallback(
+    async (name: string, avatar: string, isKids = false, pin?: string) => {
+      try {
+        const res = await api.createProfile({ name, avatar, isKids, pin });
+        if (res?.success && res.profile) {
+          setProfiles(prev => [...prev, res.profile!]);
+          showToast(`Created profile "${res.profile.name}"`);
+        } else {
+          showToast(res?.error || 'Could not create profile');
+        }
+      } catch {
+        showToast('Could not create profile');
+      }
+    },
+    [showToast]
+  );
+
+  const handleUpdateProfile = useCallback(
+    async (data: { profileId: string; name?: string; avatar?: string; isKids?: boolean; pin?: string | null }) => {
+      try {
+        const res = await api.updateProfile(data);
+        if (res?.success) {
+          if (Array.isArray(res.profiles)) setProfiles(res.profiles);
+          if (res.currentProfile) setCurrentProfile(res.currentProfile);
+          showToast('Profile settings saved');
+          return { success: true };
+        }
+        return { success: false, error: res?.error || 'Could not update profile' };
+      } catch {
+        return { success: false, error: 'Could not update profile' };
+      }
+    },
+    [showToast]
   );
 
   const handleDeleteHistoryEntry = useCallback(
@@ -491,6 +591,7 @@ function PineappleApp() {
     else if (view === 'announcements') navigate('/buzz');
     else if (view === 'xperience-collection') navigate('/collections');
     else if (view === 'watchlist') navigate('/watchlist');
+    else if (view === 'schedule') navigate('/schedule');
     else if (view === 'history') navigate('/history');
     else if (view === 'search') navigate('/search');
     else if (view === 'roulette') navigate('/roulette');
@@ -515,6 +616,7 @@ function PineappleApp() {
     if (route.page === 'announcements') return 'announcements';
     if (route.page === 'xperience-collection') return 'xperience-collection';
     if (route.page === 'watchlist') return 'watchlist';
+    if (route.page === 'schedule') return 'schedule';
     if (route.page === 'history') return 'history';
     if (route.page === 'search') return 'search';
     if (route.page === 'roulette') return 'roulette';
@@ -722,6 +824,19 @@ function PineappleApp() {
               {route.page === 'watchlist' && (
                 <WatchlistView
                   watchlistItems={watchlistItems}
+                  libraryItems={libraryItems}
+                  trackingMap={trackingMap}
+                  profileId={currentProfile.id}
+                  onSelectMedia={handleSelectMedia}
+                  onQuickAction={handleQuickAction}
+                  onSetStatus={handleSetTrackingStatus}
+                  onOpenNuvio={handleOpenNuvio}
+                />
+              )}
+
+              {/* 2c1. Episode Calendar & Airing Schedule */}
+              {route.page === 'schedule' && (
+                <ScheduleView
                   trackingMap={trackingMap}
                   onSelectMedia={handleSelectMedia}
                   onQuickAction={handleQuickAction}
@@ -917,6 +1032,8 @@ function PineappleApp() {
                   listsCount={lists.length}
                   onRefreshData={refreshCoreData}
                   onLockApp={handleLockApp}
+                  onOpenProfileManager={() => setIsProfileModalOpen(true)}
+                  onShowToast={showToast}
                 />
               )}
 
@@ -1013,6 +1130,17 @@ function PineappleApp() {
           />
         </Suspense>
       )}
+
+      {/* Nuvio Profile Switcher & PIN Lock Manager */}
+      <ProfileSelectorModal
+        profiles={profiles}
+        currentProfile={currentProfile}
+        isOpen={isProfileModalOpen}
+        onClose={() => setIsProfileModalOpen(false)}
+        onSelectProfile={handleSwitchProfile}
+        onCreateProfile={handleCreateProfile}
+        onUpdateProfile={handleUpdateProfile}
+      />
     </div>
   );
 }

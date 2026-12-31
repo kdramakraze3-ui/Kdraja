@@ -23,6 +23,28 @@ import {
   resolveBackendModePure,
   resolveDisplayBackendUrlPure,
 } from '../utils/backendStatus.js';
+import {
+  HDHUB_ADDON_ID,
+  HDHUB_DYNAMIC_URL_TTL_DAYS,
+  computeDynamicUrlExpiry,
+  getDynamicAddonExpiryStatus,
+  getDynamicAddonPortalUrl,
+  isAddonStreamUrlExpiredError,
+  isDynamicUrlAddon,
+  isHdhubAddonInput,
+  normalizeDynamicAddonUrl,
+} from '../utils/dynamicAddon.js';
+import {
+  MOBILE_NODE_API_REQUEST_TIMEOUT_MS,
+  MOBILE_NODE_BOOT_DEADLINE_MS,
+  MOBILE_NODE_HEALTH_PROBE_TIMEOUT_MS,
+  MOBILE_NODE_TEST_WAIT_MS,
+  getMobileNodePollDelayMs,
+  getMobileNodeWaitBudgetMs,
+  isLongLivedApiPath,
+  shouldMarkMobileNodeError,
+  shouldRetryMobileNodeFetch,
+} from '../utils/mobileNodePolicy.js';
 
 export type { BackendConnectionMode, MobileNodeStage };
 
@@ -1948,19 +1970,39 @@ async function fetchAddonStreams(
     idCandidates.push(isTv && !id.includes(':') ? `${id}:${cleanSeason}:${cleanEpisode}` : id);
   }
 
-  const enabledAddons = db.installedAddons.filter(a => a.enabled !== false);
+  const enabledAddons = db.installedAddons.filter(a => {
+    if (a.enabled === false) return false;
+    const status = getDynamicAddonExpiryStatus(a);
+    if (status.isDynamic && status.needsRenewal) return false;
+    return true;
+  });
   await Promise.all(
     enabledAddons.map(async addon => {
       const resources = addon.manifest?.resources || [];
       const supportsStream = resources.some((r: any) => r === 'stream' || r?.name === 'stream');
-      if (!supportsStream || !addon.manifestUrl) return;
+      if (!supportsStream || !addon.manifestUrl || !addon.manifestUrl.startsWith('http')) return;
 
       const { baseUrl, querySuffix } = parseAddonBaseAndQuery(addon.manifestUrl);
       for (const candidateId of idCandidates) {
         const streamUrl = `${baseUrl}/stream/${encodeURIComponent(stremioType)}/${encodeURIComponent(candidateId)}.json${querySuffix}`;
         try {
           const res = await fetchWithTimeout(streamUrl, {}, 18000);
-          if (!res.ok) continue;
+          if (!res.ok) {
+            if (isDynamicUrlAddon(addon) && isAddonStreamUrlExpiredError(res.status)) {
+              db.installedAddons = db.installedAddons.map(a =>
+                a.id === addon.id
+                  ? {
+                      ...a,
+                      lastStatus: 'expired',
+                      lastStatusMessage:
+                        'Dynamic URL expired or captcha required. Renew with a fresh 7-day URL or permanent Discord link.',
+                    }
+                  : a
+              );
+              saveDb(db);
+            }
+            continue;
+          }
           const json = await res.json();
           const streams = Array.isArray(json?.streams) ? json.streams : [];
           if (streams.length === 0) continue;
@@ -2529,15 +2571,37 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
   }
   if (pathname === '/api/addons/install' && method === 'POST') {
     const body = await readJsonBody(init);
-    const manifestUrl = String(body.manifestUrl || '').trim().replace(/^stremio:\/\//i, 'https://');
+    const rawManifestUrl = String(body.manifestUrl || '').trim();
+    const isHdhub = isHdhubAddonInput(rawManifestUrl) || isHdhubAddonInput(body?.manifest?.id);
+    const checkedUrl = isHdhub ? normalizeDynamicAddonUrl(rawManifestUrl) : { ok: true as const, url: rawManifestUrl.replace(/^stremio:\/\//i, 'https://') };
+    if (!checkedUrl.ok) {
+      return jsonResponse({ success: false, error: checkedUrl.error }, 400);
+    }
+    const manifestUrl = checkedUrl.url;
+    const urlMode: 'dynamic' | 'permanent' = body.urlMode === 'permanent' ? 'permanent' : 'dynamic';
     try {
       const manifest = body.manifest || (await (await fetchWithTimeout(manifestUrl, {}, 8000)).json());
+      const isDynamic = isHdhub || isDynamicUrlAddon({ id: manifest.id, manifestUrl, manifest });
+      const nowIso = new Date().toISOString();
       const addon = {
-        id: manifest.id || `addon-${Date.now()}`,
+        id: isHdhub ? HDHUB_ADDON_ID : manifest.id || `addon-${Date.now()}`,
         manifestUrl,
         enabled: true,
-        installedAt: new Date().toISOString(),
-        manifest,
+        installedAt: nowIso,
+        ...(isDynamic
+          ? {
+              isDynamicUrl: true,
+              urlMode,
+              dynamicUrlTtlDays: HDHUB_DYNAMIC_URL_TTL_DAYS,
+              urlUpdatedAt: nowIso,
+              ...(urlMode === 'permanent' ? {} : { expiresAt: computeDynamicUrlExpiry(nowIso, HDHUB_DYNAMIC_URL_TTL_DAYS) }),
+              portalUrl: getDynamicAddonPortalUrl(manifestUrl),
+              requiresCaptcha: urlMode !== 'permanent',
+              needsConfiguration: false,
+              lastStatus: 'ok',
+            }
+          : {}),
+        manifest: isHdhub ? { ...manifest, id: HDHUB_ADDON_ID, name: 'HdHub' } : manifest,
       };
       db.installedAddons = [addon, ...db.installedAddons.filter(a => a.id !== addon.id)];
       saveDb(db);
@@ -2546,6 +2610,60 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
     } catch (err: any) {
       return jsonResponse({ success: false, error: err?.message || 'Failed to load addon manifest' }, 400);
     }
+  }
+  const addonRenewMatch = pathname.match(/^\/api\/addons\/([^/]+)\/renew-url$/);
+  if (addonRenewMatch && method === 'POST') {
+    const id = decodeURIComponent(addonRenewMatch[1]);
+    const body = await readJsonBody(init);
+    const checked = normalizeDynamicAddonUrl(String(body.manifestUrl || ''));
+    if (!checked.ok) {
+      return jsonResponse({ success: false, error: checked.error }, 400);
+    }
+    const urlMode: 'dynamic' | 'permanent' = body.urlMode === 'permanent' ? 'permanent' : 'dynamic';
+    const existing = db.installedAddons.find(a => a.id.toLowerCase() === id.toLowerCase());
+    const nowIso = new Date().toISOString();
+    let liveManifest: any = null;
+    try {
+      const mRes = await fetchWithTimeout(checked.url, {}, 6000);
+      if (isAddonStreamUrlExpiredError(mRes.status)) {
+        return jsonResponse(
+          { success: false, error: 'That URL appears expired or blocked. Generate a fresh link and try again.' },
+          400
+        );
+      }
+      if (mRes.ok) {
+        liveManifest = await mRes.json();
+      }
+    } catch {
+      // Allow saving when host is temporarily unreachable
+    }
+    const addon = {
+      ...(existing || {}),
+      id: existing?.id || id,
+      manifestUrl: checked.url,
+      enabled: true,
+      installedAt: existing?.installedAt || nowIso,
+      isDynamicUrl: true,
+      urlMode,
+      dynamicUrlTtlDays: existing?.dynamicUrlTtlDays || HDHUB_DYNAMIC_URL_TTL_DAYS,
+      urlUpdatedAt: nowIso,
+      ...(urlMode === 'permanent' ? { expiresAt: undefined } : { expiresAt: computeDynamicUrlExpiry(nowIso, HDHUB_DYNAMIC_URL_TTL_DAYS) }),
+      portalUrl: getDynamicAddonPortalUrl(checked.url),
+      requiresCaptcha: urlMode !== 'permanent',
+      needsConfiguration: false,
+      lastStatus: 'ok',
+      lastStatusMessage: undefined,
+      manifest: {
+        ...(existing?.manifest || { id, name: id === HDHUB_ADDON_ID ? 'HdHub' : 'Dynamic Addon', version: '1.0.0', resources: ['stream'], types: ['movie', 'series'] }),
+        ...(liveManifest || {}),
+        id: existing?.id || id,
+        name: id === HDHUB_ADDON_ID ? 'HdHub' : liveManifest?.name || existing?.manifest?.name || 'Dynamic Addon',
+      },
+    };
+    db.installedAddons = [addon, ...db.installedAddons.filter(a => a.id !== addon.id)];
+    saveDb(db);
+    cachedXperienceHomeState = null;
+    return jsonResponse({ success: true, addon });
   }
   if (pathname === '/api/addons/reset' && method === 'POST') {
     db.installedAddons = seed?.db?.installedAddons?.length ? seed.db.installedAddons : DEFAULT_ADDONS;
@@ -4085,7 +4203,7 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
   if (testingDefaultAndroidNode) {
     void pingMobileNodeBridge();
     if (!mobileNodeServerReady) {
-      await waitForMobileNodeBriefly(4_000);
+      await waitForMobileNodeBriefly(MOBILE_NODE_TEST_WAIT_MS);
     }
   }
 
@@ -4131,11 +4249,22 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
       isNativeApp: isNativeCapacitorApp(),
       mobileNodeError: testingDefaultAndroidNode ? mobileNodeError : null,
     });
-    if (testingDefaultAndroidNode && !mobileNodeServerReady) {
+    const stillBooting =
+      testingDefaultAndroidNode &&
+      !shouldMarkMobileNodeError({
+        mobileNodeReady: mobileNodeServerReady,
+        bootInFlight: Boolean(mobileNodeBootPromise),
+      });
+    if (testingDefaultAndroidNode && !stillBooting && !mobileNodeServerReady) {
       mobileNodeStage = 'error';
     }
     if (candidateUrl === undefined) {
-      emitConnectivityState({ status: 'offline', lastCheckedAt: Date.now(), lastError: error, latencyMs });
+      emitConnectivityState({
+        status: stillBooting ? 'connecting' : 'offline',
+        lastCheckedAt: Date.now(),
+        lastError: stillBooting ? null : error,
+        latencyMs,
+      });
     }
     return { ok: false, url: baseUrl || 'same-origin', latencyMs, error };
   } finally {
@@ -4160,9 +4289,21 @@ export async function retryMobileNodeDiscovery(): Promise<{
     lastError: null,
   });
   void pingMobileNodeBridge();
-  const up = await waitForMobileNodeBriefly(8_000);
+  const up = await waitForMobileNodeBriefly(MOBILE_NODE_TEST_WAIT_MS);
   if (up) {
     return { ok: true, url: activeMobileNodeUrl };
+  }
+  if (
+    !shouldMarkMobileNodeError({
+      mobileNodeReady: mobileNodeServerReady,
+      bootInFlight: Boolean(mobileNodeBootPromise),
+    })
+  ) {
+    return {
+      ok: false,
+      url: activeMobileNodeUrl,
+      error: 'On-device Node.js server is still starting up. Try again in a moment.',
+    };
   }
   const error = formatBackendConnectionError({
     rawError: mobileNodeError || 'Failed to fetch',
@@ -4177,6 +4318,41 @@ export async function retryMobileNodeDiscovery(): Promise<{
     lastError: error,
   });
   return { ok: false, url: activeMobileNodeUrl, error };
+}
+
+/**
+ * Lightweight resume-safe probe for Android embedded Node.
+ * If Android reclaimed the background Node thread while suspended, clears ready state and restarts discovery.
+ */
+export async function probeMobileNodeHealth(): Promise<boolean> {
+  if (!isNativeCapacitorApp() || isPreferEmbeddedMode() || getDedicatedRemoteBackendUrl()) {
+    return true;
+  }
+  const originalFetch = getNativeFetch();
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), MOBILE_NODE_HEALTH_PROBE_TIMEOUT_MS)
+    : null;
+  try {
+    const res = await originalFetch(`${activeMobileNodeUrl}/api/health`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller?.signal,
+    });
+    if (res.ok) {
+      markMobileNodeReady(activeMobileNodeUrl);
+      return true;
+    }
+  } catch {
+    // Fall through to rediscovery
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  mobileNodeServerReady = false;
+  if (!mobileNodeBootPromise) {
+    void startMobileNodeDiscovery();
+  }
+  return false;
 }
 
 export function isMobileNodeServerReady(): boolean {
@@ -4383,18 +4559,33 @@ function startMobileNodeDiscovery(): Promise<boolean> {
 
     const originalFetch = getNativeFetch();
     const pollLoop = (async () => {
-      const deadline = Date.now() + 25_000;
+      const deadline = Date.now() + MOBILE_NODE_BOOT_DEADLINE_MS;
+      let attempt = 0;
       while (Date.now() < deadline && !mobileNodeServerReady) {
+        if (attempt > 0 && attempt % 5 === 0) {
+          void pingMobileNodeBridge();
+        }
+        const probeController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const probeTimer = probeController
+          ? setTimeout(() => probeController.abort(), MOBILE_NODE_HEALTH_PROBE_TIMEOUT_MS)
+          : null;
         try {
-          const res = await originalFetch(`${activeMobileNodeUrl}/api/health`);
+          const res = await originalFetch(`${activeMobileNodeUrl}/api/health`, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: probeController?.signal,
+          });
           if (res.ok) {
             markMobileNodeReady(activeMobileNodeUrl);
             return true;
           }
         } catch {
-          // Node.js Express server still starting on background thread
+          // Node.js Express server still starting or probe timed out cleanly
+        } finally {
+          if (probeTimer) clearTimeout(probeTimer);
         }
-        await new Promise(resolve => setTimeout(resolve, 250));
+        await new Promise(resolve => setTimeout(resolve, getMobileNodePollDelayMs(attempt)));
+        attempt += 1;
       }
       return mobileNodeServerReady;
     })();
@@ -4504,23 +4695,79 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   // 2. Capacitor Android APK embedded Node.js Express server (http://127.0.0.1:3000)
   if (isNativeCapacitorApp()) {
     if (!isPreferEmbeddedMode()) {
-      const nodeUp = await waitForMobileNodeBriefly(15_000);
+      const waitMs = getMobileNodeWaitBudgetMs({
+        method,
+        isAuthOrMutation,
+        mobileNodeStage,
+        mobileNodeReady: mobileNodeServerReady,
+      });
+      const nodeUp = mobileNodeServerReady
+        ? true
+        : waitMs > 0
+        ? await waitForMobileNodeBriefly(waitMs)
+        : false;
       if (nodeUp) {
+        const useTimeout = !isLongLivedApiPath(apiPath);
+        const executeLoopback = async (): Promise<Response> => {
+          if (!useTimeout || typeof AbortController === 'undefined') {
+            return originalFetch(`${activeMobileNodeUrl}${apiPath}`, init);
+          }
+          const reqController = new AbortController();
+          const callerSignal = init?.signal;
+          const onCallerAbort = () => reqController.abort();
+          if (callerSignal) {
+            if (callerSignal.aborted) {
+              reqController.abort();
+            } else {
+              callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+            }
+          }
+          const reqTimer = setTimeout(() => reqController.abort(), MOBILE_NODE_API_REQUEST_TIMEOUT_MS);
+          try {
+            return await originalFetch(`${activeMobileNodeUrl}${apiPath}`, {
+              ...init,
+              signal: reqController.signal,
+            });
+          } finally {
+            clearTimeout(reqTimer);
+            if (callerSignal) {
+              callerSignal.removeEventListener('abort', onCallerAbort);
+            }
+          }
+        };
+
         try {
-          const res = await originalFetch(`${activeMobileNodeUrl}${apiPath}`, init);
+          const res = await executeLoopback();
           if (connectivityState.status !== 'online') {
             emitConnectivityState({ status: 'online', lastCheckedAt: Date.now(), lastError: null });
           }
           return res;
-        } catch {
-          try {
-            await new Promise(resolve => setTimeout(resolve, 250));
-            const retryRes = await originalFetch(`${activeMobileNodeUrl}${apiPath}`, init);
-            emitConnectivityState({ status: 'online', lastCheckedAt: Date.now(), lastError: null });
-            return retryRes;
-          } catch {
+        } catch (err: any) {
+          const callerAborted = Boolean(init?.signal?.aborted);
+          if (
+            shouldRetryMobileNodeFetch({
+              method,
+              apiPath,
+              error: err,
+              callerAborted,
+            })
+          ) {
+            try {
+              await new Promise(resolve => setTimeout(resolve, 250));
+              const retryRes = await executeLoopback();
+              emitConnectivityState({ status: 'online', lastCheckedAt: Date.now(), lastError: null });
+              return retryRes;
+            } catch {
+              mobileNodeServerReady = false;
+              mobileNodeBootPromise = null;
+              void startMobileNodeDiscovery();
+            }
+          } else if (callerAborted) {
+            throw err;
+          } else {
             mobileNodeServerReady = false;
             mobileNodeBootPromise = null;
+            void startMobileNodeDiscovery();
           }
         }
       }

@@ -413,15 +413,20 @@ export const db = {
     return existing;
   },
   getCurrentProfile() {
-    return store.profiles.find((p: any) => p.id === store.currentProfileId) || store.profiles[0] || {
+    const raw = store.profiles.find((p: any) => p.id === store.currentProfileId) || store.profiles[0] || {
       id: 'profile-pineapple',
       name: 'Pineapple (Main)',
       avatar: 'pineapple',
       isKids: false
     };
+    const { pin: _p, pinHash: _h, pinSalt: _s, ...safe } = raw;
+    return { ...safe, hasPin: Boolean(raw.pinHash || raw.pin) };
   },
   getProfiles() {
-    return store.profiles || [];
+    return (store.profiles || []).map((raw: any) => {
+      const { pin: _p, pinHash: _h, pinSalt: _s, ...safe } = raw;
+      return { ...safe, hasPin: Boolean(raw.pinHash || raw.pin) };
+    });
   },
   setCurrentProfile(id: string) {
     const p = store.profiles.find((pr: any) => pr.id === id);
@@ -432,19 +437,61 @@ export const db = {
     }
     return this.getCurrentProfile();
   },
+  verifyProfilePin(id: string, pin?: string): boolean {
+    const p = store.profiles.find((pr: any) => pr.id === id);
+    if (!p) return false;
+    if (!p.pinHash && !p.pin) return true;
+    const candidate = String(pin || '').trim();
+    if (!candidate) return false;
+    if (p.pinHash && p.pinSalt) {
+      const derived = crypto.scryptSync(candidate, p.pinSalt, 32).toString('hex');
+      const a = Buffer.from(derived, 'hex');
+      const b = Buffer.from(p.pinHash, 'hex');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    if (typeof p.pin === 'string') {
+      return p.pin === candidate;
+    }
+    return false;
+  },
   createProfile(name: string, avatar: string, isKids: boolean, pin?: string) {
-    const newProf = {
+    const cleanPin = typeof pin === 'string' && /^\d{4}$/.test(pin.trim()) ? pin.trim() : '';
+    const pinSalt = cleanPin ? crypto.randomBytes(16).toString('hex') : undefined;
+    const pinHash = cleanPin && pinSalt ? crypto.scryptSync(cleanPin, pinSalt, 32).toString('hex') : undefined;
+    const newProf: any = {
       id: `profile-${Date.now()}`,
       name,
       avatar: avatar || 'pineapple',
       isKids: !!isKids,
-      pin,
+      ...(pinHash ? { pinSalt, pinHash } : {}),
       createdAt: new Date().toISOString(),
       lastActive: new Date().toISOString()
     };
     store.profiles.push(newProf);
     saveStore();
-    return newProf;
+    const { pinSalt: _s, pinHash: _h, ...safe } = newProf;
+    return { ...safe, hasPin: Boolean(pinHash) };
+  },
+  updateProfile(id: string, patch: { name?: string; avatar?: string; isKids?: boolean; pin?: string | null }) {
+    const p = store.profiles.find((pr: any) => pr.id === id);
+    if (!p) return null;
+    if (typeof patch.name === 'string' && patch.name.trim()) p.name = patch.name.trim();
+    if (typeof patch.avatar === 'string' && patch.avatar.trim()) p.avatar = patch.avatar.trim();
+    if (typeof patch.isKids === 'boolean') p.isKids = patch.isKids;
+    if (patch.pin === null || patch.pin === '') {
+      delete p.pin;
+      delete p.pinHash;
+      delete p.pinSalt;
+    } else if (typeof patch.pin === 'string' && /^\d{4}$/.test(patch.pin.trim())) {
+      const salt = crypto.randomBytes(16).toString('hex');
+      p.pinSalt = salt;
+      p.pinHash = crypto.scryptSync(patch.pin.trim(), salt, 32).toString('hex');
+      delete p.pin;
+    }
+    p.lastActive = new Date().toISOString();
+    saveStore();
+    const { pin: _p, pinHash: _h, pinSalt: _s, ...safe } = p;
+    return { ...safe, hasPin: Boolean(p.pinHash || p.pin) };
   },
   registerUser(email: string, password: string, name: string) {
     const salt = crypto.randomBytes(16).toString('hex');

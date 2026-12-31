@@ -6,26 +6,27 @@
     --font-display: 'Bricolage Grotesque', 'Outfit', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 
-    /* Pure Neutral Cinema Obsidian Base + Warm Charcoal Surfaces + Dynamic Poster Glow */
-    --bg-canvas: #050507;
-    --bg-surface: #0c0d13;
-    --bg-surface-elevated: #11131a;
-    --bg-surface-glass: rgba(12, 13, 19, 0.62);
-    --bg-card: rgba(255, 255, 255, 0.045);
-    --bg-card-hover: rgba(255, 255, 255, 0.09);
+    /* Nuvio OLED Obsidian Canvas + Frosted Dark Glass Surfaces + Crisp Ice-White Accents */
+    --bg-canvas: #060609;
+    --bg-surface: #0e1017;
+    --bg-surface-elevated: #141722;
+    --bg-surface-glass: rgba(14, 16, 23, 0.72);
+    --bg-card: rgba(255, 255, 255, 0.04);
+    --bg-card-hover: rgba(255, 255, 255, 0.085);
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-card: rgba(255, 255, 255, 0.12);
 
-    /* Crisp Monochrome White & Cool-Silver Accents + Dynamic Poster Glow Channels */
-    --accent-pineapple: #ffffff;
+    /* Nuvio Accent Channels (Crisp White + Subtle Cool Sky) */
+    --accent-pineapple: #f4f4f6;
     --accent-pineapple-bright: #ffffff;
-    --accent-pineapple-deep: #d4d4d8;
-    --accent-gold: #ffffff;
-    --accent-glow: rgba(255, 255, 255, 0.08);
-    --accent-secondary-glow: rgba(180, 195, 235, 0.12);
-    --poster-glow-primary: rgba(255, 255, 255, 0.08);
-    --poster-glow-secondary: rgba(160, 185, 240, 0.14);
-    --poster-glow-accent: #ffffff;
+    --accent-pineapple-deep: #cbd5e1;
+    --accent-gold: #f4f4f6;
+    --accent-nuvio: #7dd3fc;
+    --accent-glow: rgba(125, 211, 252, 0.08);
+    --accent-secondary-glow: rgba(148, 163, 184, 0.11);
+    --poster-glow-primary: rgba(255, 255, 255, 0.07);
+    --poster-glow-secondary: rgba(125, 211, 252, 0.12);
+    --poster-glow-accent: #f4f4f6;
     --nav-offset: 64px;
     --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -601,3 +602,48 @@ video::cue {
   animation: cardPopOut 500ms cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
 }
 
+/* Nuvio Glass & Floating Pill Navigation Surfaces (outside TitleDetailsView) */
+.nuvio-glass-surface {
+  background: linear-gradient(
+    145deg,
+    rgba(22, 25, 36, 0.78) 0%,
+    rgba(11, 13, 19, 0.82) 100%
+  );
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 18px 42px -18px rgba(0, 0, 0, 0.82);
+}
+
+.nuvio-floating-dock {
+  background: linear-gradient(
+    180deg,
+    rgba(24, 27, 38, 0.84) 0%,
+    rgba(12, 14, 20, 0.90) 100%
+  );
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 14px 36px -10px rgba(0, 0, 0, 0.88);
+}
+
+.nuvio-top-bar {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 6, 9, 0.88) 0%,
+    rgba(6, 6, 9, 0.48) 70%,
+    transparent 100%
+  );
+}
+
+.nuvio-top-bar-scrolled {
+  background: rgba(9, 10, 15, 0.84);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px -16px rgba(0, 0, 0, 0.85);
+}

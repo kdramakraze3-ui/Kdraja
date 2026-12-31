@@ -1,6 +1,6 @@
 export type MediaType = 'movie' | 'tv' | 'episode';
 
-export type WatchStatus = 'watching' | 'watched' | 'plan_to_watch' | 'dropped' | 'untracked';
+export type WatchStatus = 'watching' | 'watched' | 'plan_to_watch' | 'on_hold' | 'dropped' | 'untracked';
 
 export type WatchSource = 'nuvio' | 'local' | 'imported' | 'supabase' | 'trakt' | 'simkl';
 
@@ -24,6 +24,7 @@ export interface Profile {
   avatar: string;
   isKids: boolean;
   pin?: string;
+  hasPin?: boolean;
   createdAt: string;
   lastActive: string;
 }
@@ -506,6 +507,16 @@ export interface InstalledAddon {
   enabled: boolean;
   installedAt: string;
   isBuiltIn?: boolean;
+  isDynamicUrl?: boolean;
+  urlMode?: 'dynamic' | 'permanent';
+  dynamicUrlTtlDays?: number;
+  urlUpdatedAt?: string;
+  expiresAt?: string;
+  portalUrl?: string;
+  requiresCaptcha?: boolean;
+  needsConfiguration?: boolean;
+  lastStatus?: 'ok' | 'expired' | 'error';
+  lastStatusMessage?: string;
 }
 
 

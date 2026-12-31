@@ -3704,6 +3704,55 @@ export class TmdbClient {
     return items;
   }
 
+  /**
+   * Fetches active TMDB TV IDs currently airing today / on the air (used by live episode calendar).
+   */
+  async getActiveAiringCandidateIds(): Promise<number[]> {
+    if (!this.isConfigured()) return [];
+    const [airingToday, onTheAir, animeRes, kdramaRes] = await Promise.allSettled([
+      this.fetchApi<any>('/tv/airing_today', { page: 1 }),
+      this.fetchApi<any>('/tv/on_the_air', { page: 1 }),
+      this.fetchApi<any>('/discover/tv', {
+        with_genres: '16',
+        with_original_language: 'ja',
+        sort_by: 'popularity.desc',
+        'air_date.gte': new Date(Date.now() - 14 * 86400_000).toISOString().split('T')[0],
+        'air_date.lte': new Date(Date.now() + 21 * 86400_000).toISOString().split('T')[0]
+      }),
+      this.fetchApi<any>('/discover/tv', {
+        with_original_language: 'ko',
+        sort_by: 'popularity.desc',
+        'air_date.gte': new Date(Date.now() - 14 * 86400_000).toISOString().split('T')[0],
+        'air_date.lte': new Date(Date.now() + 21 * 86400_000).toISOString().split('T')[0]
+      })
+    ]);
+
+    const ids: number[] = [];
+    const seen = new Set<number>();
+    for (const res of [airingToday, onTheAir, animeRes, kdramaRes]) {
+      if (res.status !== 'fulfilled' || !Array.isArray(res.value?.results)) continue;
+      for (const item of res.value.results.slice(0, 10)) {
+        if (item?.id && !seen.has(item.id)) {
+          seen.add(item.id);
+          ids.push(Number(item.id));
+        }
+      }
+    }
+    return ids;
+  }
+
+  /**
+   * Fetches raw TMDB TV details including live next_episode_to_air, last_episode_to_air, and real networks.
+   */
+  async getTvDetailsRaw(tvId: number): Promise<any | null> {
+    if (!this.isConfigured() || !Number.isFinite(tvId)) return null;
+    try {
+      return await this.fetchApi<any>(`/tv/${tvId}`);
+    } catch {
+      return null;
+    }
+  }
+
   // --- Beta v3: Universe Watch Order & Chronology ---
   getUniverseTimeline(id: number): import('./types.js').UniverseTimeline | null {
     if (id === 95479 || id === 872585) {

@@ -21,7 +21,8 @@ import {
   Film,
   Dices,
   PlayCircle,
-  Globe
+  Globe,
+  Calendar
 } from 'lucide-react';
 import { useRouter } from '../../router/index.js';
 import { Profile, TraktStatusResponse, SimklStatusResponse } from '../../types/index.js';
@@ -45,6 +46,7 @@ export type NavView =
   | 'xperience-catalogs'
   | 'xperience-collection'
   | 'watchlist'
+  | 'schedule'
   | 'continue-watching'
   | 'history'
   | 'search'
@@ -234,10 +236,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const navItemClass = (active: boolean) =>
-    `w-full min-h-[44px] flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all duration-150 cursor-pointer text-left ${
+    `w-full min-h-[44px] flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-full text-[13px] font-medium transition-all duration-150 cursor-pointer text-left ${
       active
-        ? 'bg-[#f5b800] text-zinc-950 font-bold shadow-[0_6px_18px_-6px_rgba(245,184,0,0.45)]'
-        : 'text-stone-300 hover:text-white hover:bg-white/[0.06] active:bg-white/[0.09]'
+        ? 'bg-white text-zinc-950 font-semibold shadow-[0_6px_20px_-8px_rgba(255,255,255,0.4)]'
+        : 'text-zinc-300 hover:text-white hover:bg-white/[0.06] active:bg-white/[0.1]'
     }`;
 
   return (
@@ -262,7 +264,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ? { transform: `translate3d(${swipeOffsetX}px, 0, 0)`, transition: 'none' }
             : undefined
         }
-        className="fixed inset-y-0 left-0 w-[min(86vw,340px)] bg-[#0c0d13] border-r border-white/[0.1] z-50 flex flex-col shadow-[16px_0_48px_rgba(0,0,0,0.85)] animate-drawer-in nav-drawer-safe"
+        className="fixed inset-y-0 left-0 w-[min(86vw,336px)] nuvio-glass-surface border-r border-white/[0.09] z-50 flex flex-col shadow-[18px_0_48px_rgba(0,0,0,0.88)] animate-drawer-in nav-drawer-safe"
       >
         {/* Drawer Header: Brand + Close + Compact Profile Row */}
         <div className="px-4 pt-2 pb-3.5 border-b border-white/[0.08] shrink-0 space-y-3">
@@ -272,11 +274,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClick={() => closeAndNavigateTo('/')}
               className="flex items-center gap-2.5 cursor-pointer text-left group min-h-[44px]"
             >
-              <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center shadow-sm">
-                <span className="text-[#f5b800] text-sm font-black">P+</span>
-              </div>
-              <span className="text-base font-extrabold tracking-tight font-display text-white">
-                PINEAPPLE<span className="text-[#f5b800]">+</span>
+              <span className="text-lg font-bold tracking-tight font-display text-white group-hover:text-sky-200 transition-colors">
+                Pineapple+
               </span>
             </button>
 
@@ -284,20 +283,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={onToggle}
               aria-label="Close navigation drawer"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-stone-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Compact Profile Row */}
-          <div className="rounded-xl bg-[#11131a] border border-white/[0.08] p-2.5">
+          <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-2.5">
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <ProfileAvatar avatar={currentProfile.avatar} name={currentProfile.name} size="sm" />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate">{currentProfile.name}</div>
-                  <div className="text-[11px] font-mono text-stone-400 truncate">
+                  <div className="text-xs font-semibold text-white truncate">{currentProfile.name}</div>
+                  <div className="text-[11px] text-zinc-400 truncate">
                     {currentProfile.isKids ? 'Kids Profile' : 'Active Profile'}
                   </div>
                 </div>
@@ -312,9 +311,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     closeAndNavigateTo('/settings');
                   }
                 }}
-                className="min-h-[36px] px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[11px] font-semibold text-stone-200 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                className="min-h-[36px] px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.13] border border-white/[0.09] text-[11px] font-medium text-zinc-200 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <Users className="w-3.5 h-3.5 text-[#f5b800]" />
+                <Users className="w-3.5 h-3.5 text-sky-300" />
                 <span>Switch</span>
               </button>
             </div>
@@ -367,10 +366,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.1] text-xs font-medium text-stone-300 flex items-center justify-between gap-2 transition-colors cursor-pointer"
             >
               <span className="flex items-center gap-2.5">
-                <Search className="w-4 h-4 text-[#f5b800] shrink-0" />
+                <Search className="w-4 h-4 text-sky-300 shrink-0" />
                 <span>Quick search...</span>
               </span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] text-[10px] font-mono text-stone-400">
+              <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] text-[10px] font-mono text-zinc-400">
                 ⌘K
               </kbd>
             </button>
@@ -380,7 +379,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClick={() => closeAndNavigateTo('/search')}
               aria-label="Open full search page"
               title="Full Search Page"
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.1] text-stone-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.1] text-zinc-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -393,7 +392,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <section aria-labelledby="drawer-browse-label" className="space-y-1">
             <h2
               id="drawer-browse-label"
-              className="px-3 pb-1 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-stone-500"
+              className="px-3.5 pb-1 text-[11px] font-medium text-zinc-500"
             >
               Browse
             </h2>
@@ -415,7 +414,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'discover')}
             >
               <span className="flex items-center gap-3">
-                <Compass className={`w-4 h-4 shrink-0 ${currentView === 'discover' ? 'text-zinc-950' : 'text-[#f5b800]'}`} />
+                <Compass className={`w-4 h-4 shrink-0 ${currentView === 'discover' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>Discover</span>
               </span>
             </button>
@@ -426,10 +425,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'asian-hub')}
             >
               <span className="flex items-center gap-3">
-                <Globe className={`w-4 h-4 shrink-0 ${currentView === 'asian-hub' ? 'text-zinc-950' : 'text-amber-400'}`} />
+                <Globe className={`w-4 h-4 shrink-0 ${currentView === 'asian-hub' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>Asian Hub</span>
               </span>
-              <span className={`text-[11px] font-mono tabular-nums ${currentView === 'asian-hub' ? 'text-zinc-900' : 'text-stone-400'}`}>
+              <span className={`text-[11px] tabular-nums ${currentView === 'asian-hub' ? 'text-zinc-700' : 'text-zinc-500'}`}>
                 7
               </span>
             </button>
@@ -440,7 +439,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'recommendations')}
             >
               <span className="flex items-center gap-3">
-                <Sparkles className={`w-4 h-4 shrink-0 ${currentView === 'recommendations' ? 'text-zinc-950' : 'text-amber-400'}`} />
+                <Sparkles className={`w-4 h-4 shrink-0 ${currentView === 'recommendations' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>For You</span>
               </span>
             </button>
@@ -451,10 +450,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(isGroupsActive)}
             >
               <span className="flex items-center gap-3">
-                <LayoutGrid className={`w-4 h-4 shrink-0 ${isGroupsActive ? 'text-zinc-950' : 'text-[#f5b800]'}`} />
+                <LayoutGrid className={`w-4 h-4 shrink-0 ${isGroupsActive ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>All Groups</span>
               </span>
-              <span className={`text-[11px] font-mono tabular-nums ${isGroupsActive ? 'text-zinc-900' : 'text-stone-400'}`}>
+              <span className={`text-[11px] tabular-nums ${isGroupsActive ? 'text-zinc-700' : 'text-zinc-500'}`}>
                 {liveGroupsCount}
               </span>
             </button>
@@ -465,13 +464,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'xperience-catalogs')}
             >
               <span className="flex items-center gap-3">
-                <Film className={`w-4 h-4 shrink-0 ${currentView === 'xperience-catalogs' ? 'text-zinc-950' : 'text-[#f5b800]'}`} />
+                <Film className={`w-4 h-4 shrink-0 ${currentView === 'xperience-catalogs' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>Xperience Catalogs</span>
               </span>
             </button>
 
             {sidebarGroups.length > 0 && (
-              <div className="pl-4 pr-1 py-1 space-y-0.5 border-l border-white/[0.08] ml-3.5 my-1">
+              <div className="pl-4 pr-1 py-1 space-y-0.5 ml-3.5 my-1">
                 {sidebarGroups.map(g => {
                   const isActive = currentView === `group:${g.slug}` || window.location.pathname.includes(`/group/${encodeURIComponent(g.slug)}`);
                   return (
@@ -479,14 +478,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       key={g.id}
                       type="button"
                       onClick={() => closeAndNavigateTo(`/group/${encodeURIComponent(g.slug)}`)}
-                      className={`w-full min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer text-left ${
+                      className={`w-full min-h-[36px] px-2.5 py-1 rounded-full text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer text-left ${
                         isActive
-                          ? 'bg-amber-400/20 text-amber-300 font-semibold'
-                          : 'text-stone-400 hover:text-white hover:bg-white/[0.05]'
+                          ? 'bg-white/[0.12] text-white font-semibold'
+                          : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
                       }`}
                     >
                       <span className="truncate">{g.title}</span>
-                      <span className="text-[10px] font-mono tabular-nums text-stone-500">
+                      <span className="text-[10px] tabular-nums text-zinc-500">
                         {g.folderCount}
                       </span>
                     </button>
@@ -501,7 +500,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'xperience-collection')}
             >
               <span className="flex items-center gap-3">
-                <Layers className={`w-4 h-4 shrink-0 ${currentView === 'xperience-collection' ? 'text-zinc-950' : 'text-sky-400'}`} />
+                <Layers className={`w-4 h-4 shrink-0 ${currentView === 'xperience-collection' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>Collections</span>
               </span>
             </button>
@@ -511,7 +510,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <section aria-labelledby="drawer-library-label" className="space-y-1">
             <h2
               id="drawer-library-label"
-              className="px-3 pb-1 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-stone-500"
+              className="px-3.5 pb-1 text-[11px] font-medium text-zinc-500"
             >
               Library
             </h2>
@@ -522,11 +521,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'continue-watching')}
             >
               <span className="flex items-center gap-3">
-                <PlayCircle className={`w-4 h-4 shrink-0 ${currentView === 'continue-watching' ? 'text-zinc-950' : 'text-[#f5b800]'}`} />
+                <PlayCircle className={`w-4 h-4 shrink-0 ${currentView === 'continue-watching' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>Catch Up</span>
               </span>
               {continueWatchingCount > 0 && (
-                <span className={`text-[11px] font-mono tabular-nums ${currentView === 'continue-watching' ? 'text-zinc-900' : 'text-stone-400'}`}>
+                <span className={`text-[11px] tabular-nums ${currentView === 'continue-watching' ? 'text-zinc-700' : 'text-zinc-500'}`}>
                   {continueWatchingCount}
                 </span>
               )}
@@ -538,14 +537,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'watchlist')}
             >
               <span className="flex items-center gap-3">
-                <Bookmark className={`w-4 h-4 shrink-0 ${currentView === 'watchlist' ? 'text-zinc-950' : 'text-[#f5b800]'}`} />
-                <span>My List</span>
+                <Bookmark className={`w-4 h-4 shrink-0 ${currentView === 'watchlist' ? 'text-zinc-950' : 'text-sky-300'}`} />
+                <span>Library</span>
               </span>
               {watchlistCount > 0 && (
-                <span className={`text-[11px] font-mono tabular-nums ${currentView === 'watchlist' ? 'text-zinc-900' : 'text-stone-400'}`}>
+                <span className={`text-[11px] tabular-nums ${currentView === 'watchlist' ? 'text-zinc-700' : 'text-zinc-500'}`}>
                   {watchlistCount}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => closeAndNavigateTo('/schedule')}
+              className={navItemClass(currentView === 'schedule')}
+            >
+              <span className="flex items-center gap-3">
+                <Calendar className={`w-4 h-4 shrink-0 ${currentView === 'schedule' ? 'text-zinc-950' : 'text-sky-300'}`} />
+                <span>Calendar</span>
+              </span>
             </button>
 
             <button
@@ -554,11 +564,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'history')}
             >
               <span className="flex items-center gap-3">
-                <History className={`w-4 h-4 shrink-0 ${currentView === 'history' ? 'text-zinc-950' : 'text-stone-300'}`} />
+                <History className={`w-4 h-4 shrink-0 ${currentView === 'history' ? 'text-zinc-950' : 'text-zinc-300'}`} />
                 <span>History</span>
               </span>
               {historyCount > 0 && (
-                <span className={`text-[11px] font-mono tabular-nums ${currentView === 'history' ? 'text-zinc-900' : 'text-stone-400'}`}>
+                <span className={`text-[11px] tabular-nums ${currentView === 'history' ? 'text-zinc-700' : 'text-zinc-500'}`}>
                   {historyCount}
                 </span>
               )}
@@ -620,11 +630,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'announcements')}
             >
               <span className="flex items-center gap-3">
-                <Flame className={`w-4 h-4 shrink-0 ${currentView === 'announcements' ? 'text-zinc-950' : 'text-amber-400'}`} />
-                <span className="font-bold tracking-tight">News Hub</span>
-              </span>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${currentView === 'announcements' ? 'bg-zinc-950 text-amber-300 font-bold' : 'bg-amber-400/15 text-amber-300 font-bold'}`}>
-                BUZZ
+                <Flame className={`w-4 h-4 shrink-0 ${currentView === 'announcements' ? 'text-zinc-950' : 'text-sky-300'}`} />
+                <span className="font-medium tracking-tight">News Hub</span>
               </span>
             </button>
           </section>
@@ -633,7 +640,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <section aria-labelledby="drawer-roulette-label" className="space-y-1">
             <h2
               id="drawer-roulette-label"
-              className="px-3 pb-1 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-stone-500"
+              className="px-3.5 pb-1 text-[11px] font-medium text-zinc-500"
             >
               Surprise Me
             </h2>
@@ -644,11 +651,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'roulette')}
             >
               <span className="flex items-center gap-3">
-                <Dices className={`w-4 h-4 shrink-0 ${currentView === 'roulette' ? 'text-zinc-950' : 'text-amber-400'}`} />
+                <Dices className={`w-4 h-4 shrink-0 ${currentView === 'roulette' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>Roulette Wheel</span>
-              </span>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${currentView === 'roulette' ? 'bg-zinc-950 text-amber-300 font-bold' : 'bg-amber-400/15 text-amber-300 font-bold'}`}>
-                SPIN
               </span>
             </button>
           </section>
@@ -657,7 +661,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <section aria-labelledby="drawer-connections-label" className="space-y-1">
             <h2
               id="drawer-connections-label"
-              className="px-3 pb-1 text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-stone-500"
+              className="px-3.5 pb-1 text-[11px] font-medium text-zinc-500"
             >
               Connections &amp; Addons
             </h2>
@@ -668,7 +672,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={navItemClass(currentView === 'addons')}
             >
               <span className="flex items-center gap-3">
-                <Puzzle className={`w-4 h-4 shrink-0 ${currentView === 'addons' ? 'text-zinc-950' : 'text-[#f5b800]'}`} />
+                <Puzzle className={`w-4 h-4 shrink-0 ${currentView === 'addons' ? 'text-zinc-950' : 'text-sky-300'}`} />
                 <span>Addons</span>
               </span>
             </button>
@@ -733,8 +737,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
 
           <div className="px-3 flex items-center justify-between text-[10px] font-mono text-stone-500">
-            <span>Pineapple+</span>
-            <span>Collections Edition</span>
+            <span>Pineapple · Nuvio Fork</span>
+            <span>v1.2-compat</span>
           </div>
         </div>
       </aside>

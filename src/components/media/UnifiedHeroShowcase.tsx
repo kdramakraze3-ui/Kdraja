@@ -187,14 +187,13 @@ export const UnifiedHeroShowcase: React.FC<UnifiedHeroShowcaseProps> = ({
         const primary =
           pickCleanBackdrop(
             m.nativeBackdropUrl,
-            m.backdropUrl !== m.posterUrl ? m.backdropUrl : undefined,
-            fallbackBackdropUrl
+            m.backdropUrl && m.backdropUrl !== m.posterUrl ? m.backdropUrl : undefined,
+            m.backdropUrl,
+            m.posterUrl
           ) ||
-          fallbackBackdropUrl ||
-          m.backdropUrl ||
-          m.posterUrl;
+          fallbackBackdropUrl;
         const fallback =
-          pickCleanBackdrop(fallbackBackdropUrl, m.nativeBackdropUrl, m.backdropUrl) || m.posterUrl;
+          pickCleanBackdrop(m.nativeBackdropUrl, m.backdropUrl, m.posterUrl, fallbackBackdropUrl);
         return [stamp(primary), stamp(fallback), stamp(m.logoUrl)];
       },
       controller.signal
@@ -272,15 +271,18 @@ export const UnifiedHeroShowcase: React.FC<UnifiedHeroShowcaseProps> = ({
                   const slideBackdrop =
                     pickCleanBackdrop(
                       m.nativeBackdropUrl,
-                      m.backdropUrl !== m.posterUrl ? m.backdropUrl : undefined,
-                      fallbackBackdropUrl
+                      m.backdropUrl && m.backdropUrl !== m.posterUrl ? m.backdropUrl : undefined,
+                      m.backdropUrl,
+                      m.posterUrl
                     ) ||
-                    fallbackBackdropUrl ||
-                    m.backdropUrl ||
-                    m.posterUrl;
+                    fallbackBackdropUrl;
                   const slideFallback =
-                    pickCleanBackdrop(fallbackBackdropUrl, m.nativeBackdropUrl, m.backdropUrl) ||
-                    m.posterUrl;
+                    pickCleanBackdrop(
+                      m.nativeBackdropUrl,
+                      m.backdropUrl,
+                      m.posterUrl,
+                      fallbackBackdropUrl
+                    );
                   const prevIdx = (activeIndex - 1 + slides.length) % slides.length;
                   const nextIdx = (activeIndex + 1) % slides.length;
                   const isNearActive = realIdx === activeIndex || realIdx === prevIdx || realIdx === nextIdx;

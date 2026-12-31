@@ -1291,9 +1291,9 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
 
     return (
       <div className="flex flex-col w-full max-w-[1880px] min-h-screen h-auto mx-auto pb-20 gap-5 overflow-visible animate-smooth-in">
-        {/* Navigation Breadcrumb & Controls Bar when Hero is toggled off */}
-        {activeGroup && activeFolder && !isFolderHeroShown && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 sm:px-7 pt-2 pb-1 border-b border-white/[0.08]">
+        {/* Clean Breadcrumb & Controls Bar for Final End Folder */}
+        {activeGroup && activeFolder && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 sm:px-7 pt-2 pb-1">
             <nav
               aria-label="Folder breadcrumb"
               className="flex items-center gap-1.5 text-xs text-stone-200 px-3 py-1.5 rounded-xl hero-frosted-chip min-w-0"
@@ -1321,11 +1321,24 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
               <button
                 type="button"
                 onClick={toggleSecondaryHeroVisible}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-semibold text-emerald-400 transition-all cursor-pointer whitespace-nowrap"
-                title="Enable Hero View"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  isFolderHeroShown
+                    ? 'hero-frosted-chip hover:bg-amber-400/20 text-stone-200 hover:text-amber-300'
+                    : 'bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-400'
+                }`}
+                title={isFolderHeroShown ? 'Hide Folder Backdrop' : 'Show Folder Backdrop'}
               >
-                <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Show Hero</span>
+                {isFolderHeroShown ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Hide Backdrop</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Show Backdrop</span>
+                  </>
+                )}
               </button>
 
               <button
@@ -1350,10 +1363,10 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
           </div>
         )}
 
-        {/* Frosted-Glass Enclosed Folder Backdrop Case (Always clean, never hidden by hero toggle) */}
-        {activeGroup && activeFolder && (
+        {/* Clean Frosted-Glass Folder Backdrop Showcase */}
+        {activeGroup && activeFolder && isFolderHeroShown && (
           <FolderHeroBackdropCase
-            visible={activeFolderLayout.hero.visible}
+            visible
             title={activeFolder.title}
             eyebrow={activeGroup.title}
             subtitle={activeFolder.description || undefined}
@@ -1361,100 +1374,6 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
             secondaryBackdropUrl={activeFolder.coverImageUrl}
             tertiaryBackdropUrl={activeGroup.backdropImageUrl}
             logoUrl={activeFolder.titleLogoUrl}
-          />
-        )}
-
-        {/* Full Cinematic Hero Showcase for Final End Folder (Toggled by Show/Hide Hero button) */}
-        {activeGroup && activeFolder && isFolderHeroShown && (
-          <ConfigurableHero
-            heroConfig={activeFolderLayout.hero}
-            catalogItems={activeFolderHeroItems}
-            getCatalogItems={getXperienceHeroCatalogItems}
-            fallbackEyebrow={`${activeGroup.title} · ${activeFolder.title}`}
-            fallbackTitle={activeFolder.title}
-            fallbackSubtitle={
-              activeFolder.description ||
-              `${activeFolder.sources.length} configured collections · ${activeFolder.movieCount} Movies · ${activeFolder.seriesCount} Series`
-            }
-            fallbackBackdropUrl={heroImage}
-            brandBadge={folderHeroBrandBadge}
-            trackingMap={trackingMap}
-            onSelectMedia={onSelectMedia}
-            onWatchNow={media =>
-              navigate(`/sources/${media.mediaType || 'movie'}/${encodeURIComponent(media.id)}`)
-            }
-            onQuickAction={onQuickAction}
-            activeFilterCount={folderActiveFilterCount}
-            isEditMode={isFolderEditMode}
-            isPreviewMode={isFolderPreviewMode}
-            isLoading={activeFolderHeroLoading}
-            ariaLabel={`${activeGroup.title} ${activeFolder.title} Featured Showcase`}
-            topBarLeft={
-              <nav
-                aria-label="Folder breadcrumb"
-                className="flex items-center gap-1.5 text-xs text-stone-200 px-3 py-1.5 rounded-xl hero-frosted-chip min-w-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => navigate('/groups')}
-                  className="hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Hubs
-                </button>
-                <ChevronRight className="w-3.5 h-3.5 text-stone-500 shrink-0" />
-                <button
-                  type="button"
-                  onClick={() => navigate(`/group/${encodeURIComponent(activeGroup.slug)}`)}
-                  className="hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {activeGroup.title}
-                </button>
-                <ChevronRight className="w-3.5 h-3.5 text-stone-500 shrink-0" />
-                <span className="font-bold text-amber-300 truncate">{activeFolder.title}</span>
-              </nav>
-            }
-            topBarRight={
-              !isFolderEditMode && !isFolderPreviewMode ? (
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <button
-                    type="button"
-                    onClick={toggleSecondaryHeroVisible}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl hero-frosted-chip hover:bg-amber-400/20 text-xs font-semibold text-stone-200 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
-                    title="Hide Hero View"
-                  >
-                    <EyeOff className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Hide Hero</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleRefreshFolder}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl hero-frosted-chip hover:bg-white/[0.14] text-xs font-semibold text-stone-100 transition-colors cursor-pointer whitespace-nowrap"
-                    title="Refresh folder collections"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
-                    <span className="hidden sm:inline">Refresh</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={enterFolderEditMode}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl hero-frosted-chip hover:border-amber-400/60 text-xs font-semibold text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>Customize</span>
-                  </button>
-                </div>
-              ) : null
-            }
-            onOpenHeroManager={() => {
-              enterFolderEditMode();
-              setIsHeroManagerOpen(true);
-            }}
-            onOpenRowManager={() => {
-              enterFolderEditMode();
-              setIsRowManagerOpen(true);
-            }}
           />
         )}
 

@@ -550,17 +550,35 @@ export const api = {
     return res.json();
   },
 
-  async switchProfile(profileId: string): Promise<{ success: boolean; currentProfile: Profile }> {
+  async switchProfile(
+    profileId: string,
+    pin?: string
+  ): Promise<{ success: boolean; currentProfile?: Profile; error?: string; pinRequired?: boolean }> {
     const res = await fetch('/api/auth/profiles/switch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-      body: JSON.stringify({ profileId })
+      body: JSON.stringify(pin !== undefined ? { profileId, pin } : { profileId })
     });
     return res.json();
   },
 
-  async createProfile(data: { name: string; avatar: string; isKids?: boolean; pin?: string }): Promise<{ success: boolean; profile: Profile }> {
+  async createProfile(data: { name: string; avatar: string; isKids?: boolean; pin?: string }): Promise<{ success: boolean; profile?: Profile; error?: string }> {
     const res = await fetch('/api/auth/profiles/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify(data)
+    });
+    return res.json();
+  },
+
+  async updateProfile(data: {
+    profileId: string;
+    name?: string;
+    avatar?: string;
+    isKids?: boolean;
+    pin?: string | null;
+  }): Promise<{ success: boolean; profile?: Profile; profiles?: Profile[]; currentProfile?: Profile; error?: string }> {
+    const res = await fetch('/api/auth/profiles/update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
       body: JSON.stringify(data)
@@ -792,11 +810,32 @@ export const api = {
     };
   },
 
-  // --- Beta v3: Airing Schedule & Episode Countdowns ---
-  async getAiringSchedule(): Promise<AiringScheduleItem[]> {
-    const res = await fetch('/api/schedule/airing');
+  // --- Beta v3: Live Airing Schedule & Episode Countdowns ---
+  async getAiringSchedule(month?: string, refresh = false): Promise<AiringScheduleItem[]> {
+    const params = new URLSearchParams();
+    if (month) params.set('month', month);
+    if (refresh) params.set('refresh', '1');
+    const qs = params.toString();
+    const res = await fetch(`/api/schedule/airing${qs ? `?${qs}` : ''}`);
     if (!res.ok) return [];
     return res.json();
+  },
+
+  async exportForkBackup(): Promise<Record<string, any>> {
+    const res = await fetch('/api/fork/export');
+    if (!res.ok) throw new Error('Failed to export fork backup.');
+    return res.json();
+  },
+
+  async importForkBackup(payload: Record<string, any>): Promise<{ success: boolean; importedTracking?: number; reorderedAddons?: boolean; error?: string }> {
+    const res = await apiFetch('/api/fork/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { success: false, error: data?.error || 'Import failed.' };
+    return data;
   },
 
   // --- Beta v3: Universe Watch Order & Chronology ---
@@ -1605,7 +1644,8 @@ export const api = {
 
   async quickAction(data: {
     mediaId: string;
-    action: 'toggle-watched' | 'toggle-watchlist' | 'toggle-favorite';
+    action: 'toggle-watched' | 'toggle-watchlist' | 'toggle-favorite' | 'set-status';
+    status?: WatchStatus;
     mediaType?: 'movie' | 'tv';
     title?: string;
     posterUrl?: string;
@@ -1841,7 +1881,10 @@ export const api = {
     return getClientInstalledAddons();
   },
 
-  async installAddon(manifestInput: string | AddonManifest): Promise<{ success: boolean; addon?: InstalledAddon; error?: string; notice?: string }> {
+  async installAddon(
+    manifestInput: string | AddonManifest,
+    options?: { urlMode?: 'dynamic' | 'permanent' }
+  ): Promise<{ success: boolean; addon?: InstalledAddon; error?: string; notice?: string }> {
     let manifestUrl = '';
     let manifestObj: AddonManifest | null = null;
 
@@ -1855,8 +1898,8 @@ export const api = {
     // Try server first
     try {
       const payload = typeof manifestInput === 'string'
-        ? { manifestUrl }
-        : { manifest: manifestInput, manifestUrl };
+        ? { manifestUrl, ...(options?.urlMode ? { urlMode: options.urlMode } : {}) }
+        : { manifest: manifestInput, manifestUrl, ...(options?.urlMode ? { urlMode: options.urlMode } : {}) };
 
       const res = await fetch('/api/addons/install', {
         method: 'POST',
@@ -1864,9 +1907,12 @@ export const api = {
         body: JSON.stringify(payload)
       });
       const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
+      if (contentType.includes('application/json')) {
         const json = await res.json();
-        if (json.success) return json;
+        if (res.ok && json.success) return json;
+        if (!res.ok && res.status >= 400 && res.status < 500 && json?.error) {
+          return { success: false, error: json.error };
+        }
       }
     } catch {}
 
@@ -1906,6 +1952,29 @@ export const api = {
     }
   },
 
+  async renewDynamicAddon(
+    id: string,
+    manifestUrl: string,
+    urlMode: 'dynamic' | 'permanent' = 'dynamic'
+  ): Promise<{ success: boolean; addon?: InstalledAddon; error?: string; notice?: string }> {
+    try {
+      const res = await fetch(`/api/addons/${encodeURIComponent(id)}/renew-url`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getOwnerAuthHeader() },
+        body: JSON.stringify({ manifestUrl, urlMode })
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const json = await res.json();
+        if (res.ok && json.success) return json;
+        return { success: false, error: json?.error || `Failed to save URL (HTTP ${res.status})` };
+      }
+      return { success: false, error: `Failed to save URL (HTTP ${res.status})` };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Network error while saving dynamic addon URL.' };
+    }
+  },
+
   async toggleAddon(id: string, enabled: boolean): Promise<{ success: boolean }> {
     const res = await fetch(`/api/addons/${id}/toggle`, {
       method: 'POST',
@@ -1927,6 +1996,15 @@ export const api = {
     const res = await fetch('/api/addons/reset', {
       method: 'POST',
       headers: getOwnerAuthHeader()
+    });
+    return res.json();
+  },
+
+  async reorderAddons(orderedIds: string[]): Promise<{ success: boolean; addons?: InstalledAddon[]; error?: string }> {
+    const res = await fetch('/api/addons/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getOwnerAuthHeader() },
+      body: JSON.stringify({ orderedIds })
     });
     return res.json();
   },

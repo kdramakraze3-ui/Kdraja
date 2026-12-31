@@ -55,6 +55,16 @@ function recordNodeError(stage, err) {
   });
 }
 
+const DEFERRED_SEED_FILES = new Set([
+  'fribb_anime_lists_cache.json',
+  'news_hub_cache.json',
+  'content_region_cache.json',
+  'event_timeline_cache.json',
+  'verified_essentials_cache.json',
+  'xperience-doom1-2-collections_a71ca4b6.json',
+  'xperience-doom1-2-collections__1__58fb5e2c.json',
+]);
+
 function copyDirMissing(srcDir, destDir, deferFiles) {
   if (!fs.existsSync(srcDir)) return;
   fs.mkdirSync(destDir, { recursive: true });
@@ -64,7 +74,7 @@ function copyDirMissing(srcDir, destDir, deferFiles) {
     if (entry.isDirectory()) {
       copyDirMissing(srcPath, destPath, deferFiles);
     } else if (!fs.existsSync(destPath)) {
-      if (entry.name === 'fribb_anime_lists_cache.json' && Array.isArray(deferFiles)) {
+      if (DEFERRED_SEED_FILES.has(entry.name) && Array.isArray(deferFiles)) {
         deferFiles.push([srcPath, destPath]);
       } else {
         try {
@@ -154,7 +164,7 @@ function applySeedUpgradeIfNeeded(seedRoot, dataRoot) {
     const result = mergeLocalDbWithSeed(existing, seed, seedStamp);
     if (result.changed) {
       fs.mkdirSync(path.dirname(targetDbFile), { recursive: true });
-      fs.writeFileSync(targetDbFile, JSON.stringify(result.db, null, 2), 'utf8');
+      fs.writeFileSync(targetDbFile, JSON.stringify(result.db), 'utf8');
       console.log('[MobileNode] Merged updated APK seed:', JSON.stringify(result.summary));
     }
   } catch (err) {

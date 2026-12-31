@@ -22,6 +22,7 @@ import { animeTvdbMapper } from './server/anime-tvdb-mapper.js';
 import { animeCalendar } from './server/anime-calendar.js';
 import { brandDiscoveryService } from './server/brand-discovery.js';
 import { airingEngine } from './server/airing-engine.js';
+import { getLiveAiringSchedule } from './server/schedule-service.js';
 import { cinemetaCatalog } from './server/cinemeta-catalog.js';
 import { animeCatalog } from './server/anime-catalog.js';
 import { resolveAnimeIds } from './server/anime-id-mapper.js';
@@ -536,9 +537,16 @@ app.get('/api/auth/profiles', (_req: Request, res: Response) => {
 });
 
 app.post('/api/auth/profiles/switch', requireOwnerAuth, (req: Request, res: Response) => {
-  const { profileId } = req.body;
+  const { profileId, pin } = req.body;
   if (!profileId) {
     return res.status(400).json({ error: 'profileId is required' });
+  }
+  const existing = db.getProfiles().find((p: any) => p.id === profileId);
+  if (!existing) {
+    return res.status(404).json({ error: 'Profile not found' });
+  }
+  if (existing.hasPin && !db.verifyProfilePin(profileId, pin)) {
+    return res.status(403).json({ error: 'Incorrect PIN for this profile', pinRequired: true });
   }
   const prof = db.setCurrentProfile(profileId);
   if (!prof) {
@@ -552,8 +560,26 @@ app.post('/api/auth/profiles/create', requireOwnerAuth, (req: Request, res: Resp
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Profile name is required' });
   }
+  if (pin !== undefined && pin !== '' && !/^\d{4}$/.test(String(pin).trim())) {
+    return res.status(400).json({ error: 'PIN must be exactly 4 digits' });
+  }
   const profile = db.createProfile(name.trim(), avatar || 'pineapple', isKids || false, pin);
   res.json({ success: true, profile });
+});
+
+app.post('/api/auth/profiles/update', requireOwnerAuth, (req: Request, res: Response) => {
+  const { profileId, name, avatar, isKids, pin } = req.body;
+  if (!profileId) {
+    return res.status(400).json({ error: 'profileId is required' });
+  }
+  if (pin !== undefined && pin !== null && pin !== '' && !/^\d{4}$/.test(String(pin).trim())) {
+    return res.status(400).json({ error: 'PIN must be exactly 4 digits' });
+  }
+  const updated = db.updateProfile(profileId, { name, avatar, isKids, pin });
+  if (!updated) {
+    return res.status(404).json({ error: 'Profile not found' });
+  }
+  res.json({ success: true, profile: updated, profiles: db.getProfiles(), currentProfile: db.getCurrentProfile() });
 });
 
 // 4. Personalized Recommendation Engine (Seed Overlap + Genre Affinity + Hidden Gems + Optional AI)
@@ -3147,10 +3173,12 @@ app.get('/api/debug/brands-proof', (_req: Request, res: Response) => {
   });
 });
 
-// Beta v3: Airing Schedule & Episode Countdown API
-app.get('/api/schedule/airing', async (_req: Request, res: Response) => {
+// Beta v3: Live Airing Schedule & Episode Calendar API (TVmaze + TMDB next_episode_to_air + tracked shows)
+app.get('/api/schedule/airing', async (req: Request, res: Response) => {
   try {
-    const schedule = await tmdb.getAiringSchedule();
+    const month = typeof req.query.month === 'string' ? req.query.month : undefined;
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const schedule = await getLiveAiringSchedule({ month, forceRefresh });
     res.json(schedule);
   } catch (err: any) {
     console.error('[Schedule] Error fetching airing schedule:', err);
@@ -4238,6 +4266,26 @@ app.post('/api/tracking/quick-action', requireOwnerAuth, (req: Request, res: Res
     return res.json({ success: true, favorite: updated.favorite, tracking: updated });
   }
 
+  if (action === 'set-status') {
+    const requestedStatus = String(req.body?.status || '').trim();
+    const allowed = ['watching', 'watched', 'plan_to_watch', 'on_hold', 'dropped', 'untracked'];
+    if (!allowed.includes(requestedStatus)) {
+      return res.status(400).json({ error: 'Invalid library status' });
+    }
+    const updated = db.upsertTracking({
+      mediaId,
+      mediaType: mediaType || existing?.mediaType || 'movie',
+      title: title || existing?.title || 'Untitled',
+      status: requestedStatus,
+      progressPercent: requestedStatus === 'watched' ? 100 : (existing?.progressPercent || 0),
+      posterUrl: posterUrl || existing?.posterUrl || '',
+      backdropUrl: backdropUrl || existing?.backdropUrl || '',
+      year: year || existing?.year,
+      genres: genres || existing?.genres || []
+    });
+    return res.json({ success: true, status: updated.status, tracking: updated });
+  }
+
   res.status(400).json({ error: 'Unknown action' });
 });
 
@@ -4661,11 +4709,12 @@ app.get('/api/addons', (_req: Request, res: Response) => {
 });
 
 app.post('/api/addons/install', requireOwnerAuth, async (req: Request, res: Response) => {
-  const { manifestUrl, manifest } = req.body;
+  const { manifestUrl, manifest, urlMode } = req.body;
   if (!manifestUrl && !manifest) {
     return res.status(400).json({ success: false, error: 'manifestUrl or manifest JSON object is required' });
   }
-  const result = await addonService.installAddon(manifestUrl || manifest, manifest);
+  const safeUrlMode = urlMode === 'permanent' ? 'permanent' : urlMode === 'dynamic' ? 'dynamic' : undefined;
+  const result = await addonService.installAddon(manifestUrl || manifest, manifest, safeUrlMode ? { urlMode: safeUrlMode } : undefined);
   if (!result.success) {
     return res.status(400).json(result);
   }
@@ -4675,6 +4724,86 @@ app.post('/api/addons/install', requireOwnerAuth, async (req: Request, res: Resp
 app.post('/api/addons/reset', requireOwnerAuth, (_req: Request, res: Response) => {
   const addons = addonService.resetToDefaults();
   res.json({ success: true, addons });
+});
+
+app.post('/api/addons/reorder', requireOwnerAuth, (req: Request, res: Response) => {
+  const orderedIds = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds.map(String) : [];
+  if (orderedIds.length === 0) {
+    return res.status(400).json({ success: false, error: 'orderedIds array is required.' });
+  }
+  const result = addonService.reorderAddons(orderedIds);
+  res.json(result);
+});
+
+// 13b. Portable Nuvio-Fork Backup Export / Import (sanitized — never exports PIN hashes or API secrets)
+app.get('/api/fork/export', (_req: Request, res: Response) => {
+  try {
+    const profiles = db.getProfiles().map((p: any) => ({
+      id: p.id,
+      name: p.name,
+      avatar: p.avatar,
+      isKids: Boolean(p.isKids),
+      hasPin: Boolean(p.hasPin)
+    }));
+    const addons = addonService.getInstalledAddons().map((a: any) => ({
+      id: a.id,
+      manifestUrl: a.manifestUrl,
+      enabled: a.enabled,
+      urlMode: a.urlMode,
+      isBuiltIn: Boolean(a.isBuiltIn)
+    }));
+    const tracking = db.getTracking();
+    const watchHistory = db.getWatchHistory();
+    const lists = db.getLists();
+
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', 'attachment; filename="pineapple-nuvio-fork-backup.json"');
+    res.json({
+      format: 'pineapple-nuvio-fork-backup',
+      version: 1,
+      upstream: {
+        name: 'Nuvio',
+        referenceVersions: ['NuvioMobile 1.1.0', 'NuvioTV 1.2.0'],
+        license: 'GPL-3.0'
+      },
+      exportedAt: new Date().toISOString(),
+      profiles,
+      tracking,
+      watchHistory,
+      lists,
+      addons
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to export backup' });
+  }
+});
+
+app.post('/api/fork/import', requireOwnerAuth, (req: Request, res: Response) => {
+  try {
+    const payload = req.body;
+    if (!payload || payload.format !== 'pineapple-nuvio-fork-backup' || typeof payload !== 'object') {
+      return res.status(400).json({ success: false, error: 'Invalid backup file format.' });
+    }
+    let importedTracking = 0;
+    if (Array.isArray(payload.tracking)) {
+      for (const item of payload.tracking) {
+        if (!item || typeof item !== 'object' || !item.mediaId) continue;
+        db.upsertTracking(item);
+        importedTracking += 1;
+      }
+    }
+    let reorderedAddons = false;
+    if (Array.isArray(payload.addons) && payload.addons.length > 0) {
+      const orderedIds = payload.addons.map((a: any) => String(a?.id || '')).filter(Boolean);
+      if (orderedIds.length > 0) {
+        addonService.reorderAddons(orderedIds);
+        reorderedAddons = true;
+      }
+    }
+    res.json({ success: true, importedTracking, reorderedAddons });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Failed to import backup' });
+  }
 });
 
 // Stream resolvers (Must be defined before /api/addons/:id to avoid parameter collision)
@@ -4830,6 +4959,19 @@ app.get('/api/addons/:id', (req: Request, res: Response) => {
 app.post('/api/addons/:id/toggle', requireOwnerAuth, (req: Request, res: Response) => {
   const { enabled } = req.body;
   const result = addonService.toggleAddon(req.params.id, Boolean(enabled));
+  res.json(result);
+});
+
+app.post('/api/addons/:id/renew-url', requireOwnerAuth, async (req: Request, res: Response) => {
+  const manifestUrl = String(req.body?.manifestUrl || '').trim();
+  const urlMode = req.body?.urlMode === 'permanent' ? 'permanent' : 'dynamic';
+  if (!manifestUrl) {
+    return res.status(400).json({ success: false, error: 'A dynamic manifest.json URL is required.' });
+  }
+  const result = await addonService.renewDynamicAddon(req.params.id, manifestUrl, urlMode);
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
   res.json(result);
 });
 
@@ -6919,16 +7061,19 @@ async function startServer() {
     const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
     notifyReady(actualPort);
   });
-  // Disable Node's default 5-minute requestTimeout so continuous video streams never drop mid-playback
+  // Disable Node's default 5-minute requestTimeout so continuous video streams never drop mid-playback,
+  // and raise keepAliveTimeout above Android WebView's socket pool idle window to avoid ECONNRESET hangs.
   server.requestTimeout = 0;
   server.timeout = 0;
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 
   server.on('error', async (err: any) => {
     if (isMobileNode && err?.code === 'EADDRINUSE') {
       // Check if a previous embedded Node instance on this port is already serving /api/health
       try {
         const probe = await fetch(`http://127.0.0.1:${Number(PORT)}/api/health`, {
-          signal: AbortSignal.timeout(1200)
+          signal: AbortSignal.timeout(1500)
         });
         if (probe.ok) {
           notifyReady(Number(PORT));
@@ -6944,6 +7089,8 @@ async function startServer() {
       });
       fallbackServer.requestTimeout = 0;
       fallbackServer.timeout = 0;
+      fallbackServer.keepAliveTimeout = 65_000;
+      fallbackServer.headersTimeout = 66_000;
       fallbackServer.on('error', fallbackErr => {
         console.error('[Nuvio Companion] Mobile fallback bind failed:', fallbackErr);
         const errorHook = (globalThis as any).__pineappleMobileServerError;

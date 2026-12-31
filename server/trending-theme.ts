@@ -263,7 +263,8 @@ export function isAllowedProxyUrl(rawUrl: string): boolean {
       host === 'media.kitsu.app' ||
       host === 'media.kitsu.io' ||
       host === 's4.anilist.co' ||
-      host === 'cdn.myanimelist.net'
+      host === 'cdn.myanimelist.net' ||
+      host === 'static.tvmaze.com'
     ) {
       return true;
     }

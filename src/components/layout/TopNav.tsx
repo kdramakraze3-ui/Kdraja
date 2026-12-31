@@ -5,9 +5,7 @@ import {
   ChevronLeft,
   RefreshCw,
   Trash2,
-  Layers,
   Network,
-  Compass,
   SlidersHorizontal,
   Settings,
   Bookmark,
@@ -15,11 +13,9 @@ import {
   ChevronDown,
   Check,
   Puzzle,
-  Flame,
   Eye,
   EyeOff,
-  Lock,
-  Globe
+  Lock
 } from 'lucide-react';
 import { NavView } from './Sidebar.js';
 import { Profile } from '../../types/index.js';
@@ -125,23 +121,18 @@ export const TopNav: React.FC<TopNavProps> = ({
     }, 350);
   };
 
-  const isGroupsActive =
-    currentView === 'groups' || currentView === 'genres' || currentView.startsWith('group:');
-
   return (
     <header
-      className={`sticky top-0 z-40 pt-safe min-h-14 sm:min-h-16 transition-all duration-300 flex items-center justify-between gap-2 sm:gap-3 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] lg:pl-[max(1.5rem,env(safe-area-inset-left))] lg:pr-[max(1.5rem,env(safe-area-inset-right))] backdrop-blur-xl ${
-        isScrolled
-          ? 'bg-[#050507]/92 border-b border-white/[0.08] shadow-lg'
-          : 'bg-gradient-to-b from-[#050507]/90 via-[#050507]/55 to-transparent border-b border-transparent'
+      className={`sticky top-0 z-40 pt-safe min-h-14 sm:min-h-16 transition-all duration-300 flex items-center justify-between gap-4 sm:gap-8 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] lg:pl-[max(1.5rem,env(safe-area-inset-left))] lg:pr-[max(1.5rem,env(safe-area-inset-right))] ${
+        isScrolled ? 'nuvio-top-bar-scrolled' : 'nuvio-top-bar'
       }`}
     >
-      {/* Left Zone: Sidebar Hamburger + Optional Back Button + Brand Logo */}
+      {/* Zone 1: Menu Trigger + Optional Back + Clean Wordmark */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-stone-200 hover:text-white transition-colors cursor-pointer"
+          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-zinc-200 hover:text-white transition-colors cursor-pointer"
           aria-label="Open navigation drawer"
         >
           <Menu className="w-5 h-5" />
@@ -151,7 +142,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <button
             type="button"
             onClick={onGoBack}
-            className="flex items-center gap-1 min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-semibold text-white transition-all cursor-pointer whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[38px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.08] text-xs font-medium text-white transition-all cursor-pointer whitespace-nowrap shrink-0"
           >
             <ChevronLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Back</span>
@@ -161,200 +152,62 @@ export const TopNav: React.FC<TopNavProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="flex items-center gap-2 cursor-pointer group text-left whitespace-nowrap shrink-0 min-h-[40px]"
+          className="flex items-center cursor-pointer group text-left whitespace-nowrap shrink-0 min-h-[40px]"
           title="Go to Home"
         >
-          <div className="w-8 h-8 rounded-xl bg-white/[0.08] border border-white/25 flex items-center justify-center shadow-sm group-hover:border-white/55 transition-colors">
-            <span className="text-white text-sm font-black">P+</span>
-          </div>
           <span
             className={`${
               showBackButton ? 'hidden sm:inline' : 'inline'
-            } text-sm sm:text-lg font-black tracking-tight font-display text-white`}
+            } text-base sm:text-lg font-bold tracking-tight font-display text-white group-hover:text-sky-200 transition-colors whitespace-nowrap shrink-0`}
           >
-            PINEAPPLE<span className="text-zinc-300">+</span>
+            Pineapple+
           </span>
         </button>
       </div>
 
-      {/* Center Zone: Desktop Primary Navigation */}
-      <nav aria-label="Main navigation" className="hidden xl:flex items-center gap-3 2xl:gap-5 min-w-0">
-        <button
-          type="button"
-          onClick={() => onNavigate('home')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'home' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <span>Home</span>
-          {currentView === 'home' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('discover')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'discover' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <Compass className="w-3.5 h-3.5 text-zinc-300" />
-          <span>Discover</span>
-          {currentView === 'discover' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('asian-hub')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'asian-hub' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <Globe className="w-3.5 h-3.5 text-zinc-300" />
-          <span>Asian Hub</span>
-          {currentView === 'asian-hub' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('groups')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            isGroupsActive ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <span>All 19 Groups</span>
-          {isGroupsActive && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('xperience-catalogs')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'xperience-catalogs' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <span>Catalogs</span>
-          {currentView === 'xperience-catalogs' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('xperience-collection')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'xperience-collection' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5 text-sky-400" />
-          <span>Collections</span>
-          {currentView === 'xperience-collection' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('announcements')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'announcements' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5 text-zinc-300" />
-          <span>News Hub</span>
-          {currentView === 'announcements' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('watchlist')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'watchlist' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <span>My List</span>
-          {currentView === 'watchlist' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('connections')}
-          className={`relative py-2 text-xs 2xl:text-sm font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            currentView === 'connections' ? 'text-white' : 'text-stone-400 hover:text-white'
-          }`}
-        >
-          <Network className={`w-3.5 h-3.5 ${nuvioConnected ? 'text-emerald-400' : 'text-stone-400'}`} />
-          <span>Connections</span>
-          {currentView === 'connections' && (
-            <span className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-white" />
-          )}
-        </button>
+      {/* Zone 2: Nuvio 5-Link Primary Desktop Navigation */}
+      <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-6 xl:gap-7 min-w-0">
+        {([
+          { view: 'home' as NavView, label: 'Home' },
+          { view: 'discover' as NavView, label: 'Discover' },
+          { view: 'watchlist' as NavView, label: 'Library' },
+          { view: 'schedule' as NavView, label: 'Calendar' },
+          { view: 'addons' as NavView, label: 'Addons' }
+        ]).map(link => {
+          const isActive = currentView === link.view;
+          return (
+            <button
+              key={link.view}
+              type="button"
+              onClick={() => onNavigate(link.view)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`relative py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isActive ? 'text-white font-semibold' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span>{link.label}</span>
+              {isActive && (
+                <span className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-white" />
+              )}
+            </button>
+          );
+        })}
       </nav>
 
-      {/* Right Zone: Search + Profile Menu */}
+      {/* Zone 3: Quick Search + Profile Menu */}
       <div className="flex items-center gap-2 shrink-0">
         {onOpenCommandSearch && (
           <button
             type="button"
             onClick={onOpenCommandSearch}
-            className="flex items-center gap-1.5 sm:gap-2 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-xs text-stone-300 hover:text-white transition-all cursor-pointer whitespace-nowrap shrink-0"
-            title="Search titles & details (⌘K)"
+            className="flex items-center gap-2 min-h-[40px] px-3 sm:px-3.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] text-xs font-medium text-zinc-200 hover:text-white transition-all cursor-pointer whitespace-nowrap shrink-0"
+            title="Search titles (⌘K)"
+            aria-label="Search titles"
           >
-            <Search className="w-4 h-4 text-zinc-200" />
-            <span className="hidden sm:inline">Search...</span>
-            <kbd className="hidden 2xl:inline-flex px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono text-stone-400">
-              ⌘K
-            </kbd>
+            <Search className="w-4 h-4 text-zinc-200 shrink-0" />
+            <span className="hidden sm:inline">Search</span>
           </button>
         )}
-
-        {/* Global Hero View toggle button (available on all pages except Home) */}
-        {currentView !== 'home' && (
-          <button
-            type="button"
-            onClick={toggleSecondaryHeroVisible}
-            className={`hidden sm:flex items-center gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-              isSecondaryHeroVisible
-                ? 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] hover:border-white/30 text-stone-200 hover:text-white'
-                : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-400'
-            }`}
-            title={isSecondaryHeroVisible ? 'Hide Hero View on secondary pages' : 'Enable Hero View on secondary pages'}
-            aria-label={isSecondaryHeroVisible ? 'Hide Hero View' : 'Enable Hero View'}
-          >
-            {isSecondaryHeroVisible ? (
-              <EyeOff className="w-4 h-4 text-zinc-200 shrink-0" />
-            ) : (
-              <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
-            )}
-            <span className="hidden sm:inline">
-              {isSecondaryHeroVisible ? 'Hide Hero' : 'Show Hero'}
-            </span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={handleRefreshPosters}
-          disabled={isRefreshingPosters}
-          title="Refresh stagnant or cached posters"
-          aria-label="Refresh stagnant posters"
-          className="hidden md:flex items-center gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] hover:border-white/30 text-xs font-semibold text-stone-200 hover:text-white transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 text-zinc-200 shrink-0 ${isRefreshingPosters ? 'animate-spin' : ''}`} />
-          <span className="hidden md:inline 2xl:hidden">Refresh</span>
-          <span className="hidden 2xl:inline">Refresh Posters</span>
-        </button>
 
         <div className="relative" ref={profileMenuRef}>
           <button

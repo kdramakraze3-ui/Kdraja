@@ -18,7 +18,13 @@ import {
   Radio,
   FileCode,
   Volume2,
-  AlertCircle
+  AlertCircle,
+  Clock,
+  Infinity as InfinityIcon,
+  KeyRound,
+  GripVertical,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { InstalledAddon, AddonStreamItem, NormalizedMediaStub, TrackingRecord } from '../types/index.js';
 import { api } from '../services/api.js';
@@ -29,6 +35,15 @@ import {
 } from '../services/settingsPersistence.js';
 import { StreamVideoPlayer } from '../components/media/StreamVideoPlayer.js';
 import { MediaCard } from '../components/media/MediaCard.js';
+import { DynamicAddonModal } from '../components/addons/DynamicAddonModal.js';
+import {
+  DynamicAddonUrlMode,
+  HDHUB_ADDON_ID,
+  HDHUB_PORTAL_URL,
+  getDynamicAddonExpiryStatus,
+  isDynamicUrlAddon
+} from '../utils/dynamicAddon.js';
+import { moveItemByDelta } from '../utils/nuvioFeatures.js';
 import { usePosterOrientation } from '../hooks/usePosterUrlPattern.js';
 import { useRouter } from '../router/index.js';
 
@@ -51,6 +66,8 @@ interface CuratedAddonEntry {
   author: string;
   category: 'streams' | 'catalogs' | 'subtitles' | 'anime';
   isPopular?: boolean;
+  isDynamicUrl?: boolean;
+  portalUrl?: string;
 }
 
 const REPOSITORY_ADDONS: CuratedAddonEntry[] = [
@@ -78,13 +95,14 @@ const REPOSITORY_ADDONS: CuratedAddonEntry[] = [
     isPopular: true
   },
   {
-    id: 'com.stremio.HdHub',
+    id: HDHUB_ADDON_ID,
     name: 'HdHub',
     version: '1.0.7',
-    description: 'Watch movies and series from HdHub (4K, 1080p, 720p direct & Pixeldrain streams with multi-audio).',
+    description: 'Watch movies and series from HdHub. Free users solve a captcha for a 7-day URL, or log in with Discord on HdHub for a permanent link.',
     resources: ['stream', 'catalog'],
-    manifestUrl:
-      'https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyIsImNvbnRlbnQiOiJhc2lhbiIsImNhdGFsb2dzIjoiIn0/manifest.json',
+    manifestUrl: '',
+    portalUrl: HDHUB_PORTAL_URL,
+    isDynamicUrl: true,
     author: 'TheVolecitor',
     category: 'streams',
     isPopular: true
@@ -209,6 +227,16 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
   const [customUrl, setCustomUrl] = useState<string>('');
   const [isInstallingCustom, setIsInstallingCustom] = useState<boolean>(false);
   const [actionLoadingMap, setActionLoadingMap] = useState<Record<string, boolean>>({});
+  const [dynamicModalState, setDynamicModalState] = useState<{
+    isOpen: boolean;
+    addon: InstalledAddon | null;
+    addonId?: string;
+    addonName?: string;
+    portalUrl?: string;
+  }>({ isOpen: false, addon: null });
+  const [draggedAddonId, setDraggedAddonId] = useState<string | null>(null);
+  const [dragOverAddonId, setDragOverAddonId] = useState<string | null>(null);
+  const [isReordering, setIsReordering] = useState<boolean>(false);
 
   // Catalog Browser Modal state
   const [selectedAddonForCatalog, setSelectedAddonForCatalog] = useState<InstalledAddon | null>(null);
@@ -306,8 +334,40 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
     }
   };
 
+  // Install or renew a dynamic addon URL (7-day captcha or permanent Discord link)
+  const handleSaveDynamicAddonUrl = async (
+    addonId: string,
+    manifestUrl: string,
+    urlMode: DynamicAddonUrlMode
+  ): Promise<{ success: boolean; error?: string; notice?: string }> => {
+    const res = await api.renewDynamicAddon(addonId, manifestUrl, urlMode);
+    if (res.success && res.addon) {
+      recordPermanentAddonInstall(res.addon);
+      onShowToast(
+        res.notice ||
+          (urlMode === 'permanent'
+            ? `${res.addon.manifest.name} permanent Discord link saved!`
+            : `${res.addon.manifest.name} 7-day URL saved!`)
+      );
+      await loadInstalledAddons();
+      return { success: true, notice: res.notice };
+    }
+    return { success: false, error: res.error || 'Could not save dynamic addon URL.' };
+  };
+
   // Toggle enabled/disabled
   const handleToggleAddon = async (addon: InstalledAddon) => {
+    const dynStatus = getDynamicAddonExpiryStatus(addon);
+    if (!addon.enabled && dynStatus.isDynamic && dynStatus.state === 'needs-setup') {
+      setDynamicModalState({
+        isOpen: true,
+        addon,
+        addonId: addon.id,
+        addonName: addon.manifest.name,
+        portalUrl: dynStatus.portalUrl
+      });
+      return;
+    }
     const nextState = !addon.enabled;
     setActionLoadingMap(prev => ({ ...prev, [addon.id]: true }));
     try {
@@ -322,6 +382,46 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
     } finally {
       setActionLoadingMap(prev => ({ ...prev, [addon.id]: false }));
     }
+  };
+
+  const commitAddonOrder = async (nextOrder: InstalledAddon[]) => {
+    const prevOrder = installedAddons;
+    setInstalledAddons(nextOrder);
+    setIsReordering(true);
+    try {
+      const res = await api.reorderAddons(nextOrder.map(a => a.id));
+      if (!res?.success) {
+        setInstalledAddons(prevOrder);
+        onShowToast(res?.error || 'Could not save addon order');
+      } else {
+        onShowToast('Addon order saved');
+      }
+    } catch {
+      setInstalledAddons(prevOrder);
+      onShowToast('Could not save addon order');
+    } finally {
+      setIsReordering(false);
+    }
+  };
+
+  const handleMoveAddon = async (addonId: string, delta: -1 | 1) => {
+    const nextOrder = moveItemByDelta(installedAddons, addonId, delta);
+    if (nextOrder === installedAddons) return;
+    await commitAddonOrder(nextOrder);
+  };
+
+  const handleDropAddon = async (targetId: string) => {
+    const sourceId = draggedAddonId;
+    setDraggedAddonId(null);
+    setDragOverAddonId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const fromIdx = installedAddons.findIndex(a => a.id === sourceId);
+    const toIdx = installedAddons.findIndex(a => a.id === targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...installedAddons];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    await commitAddonOrder(next);
   };
 
   // Uninstall addon
@@ -537,30 +637,89 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
 
         {installedAddons.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {installedAddons.map(addon => {
+            {installedAddons.map((addon, addonIndex) => {
               const isActionLoading = actionLoadingMap[addon.id] || false;
               const resources = Array.isArray(addon.manifest.resources)
                 ? addon.manifest.resources.map(r => (typeof r === 'string' ? r : (r as any).name))
                 : [];
+              const dynStatus = getDynamicAddonExpiryStatus(addon);
+              const isDynamic = dynStatus.isDynamic;
+              const isDragged = draggedAddonId === addon.id;
+              const isDragTarget = dragOverAddonId === addon.id && draggedAddonId !== addon.id;
 
               return (
                 <div
                   key={addon.id}
+                  draggable={!isReordering}
+                  onDragStart={() => setDraggedAddonId(addon.id)}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    setDragOverAddonId(addon.id);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverAddonId === addon.id) setDragOverAddonId(null);
+                  }}
+                  onDrop={e => {
+                    e.preventDefault();
+                    handleDropAddon(addon.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedAddonId(null);
+                    setDragOverAddonId(null);
+                  }}
                   className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
-                    addon.enabled
+                    isDragTarget
+                      ? 'ring-2 ring-amber-400 border-amber-400 bg-amber-400/5'
+                      : isDragged
+                      ? 'opacity-50 border-amber-400/50 bg-black/50'
+                      : isDynamic && dynStatus.state === 'expired'
+                      ? 'bg-rose-950/15 border-rose-500/35 hover:border-rose-400/50'
+                      : isDynamic && dynStatus.state === 'expiring-soon'
+                      ? 'bg-amber-950/15 border-amber-500/35 hover:border-amber-400/50'
+                      : addon.enabled
                       ? 'bg-black/40 border-white/10 hover:border-amber-400/30'
-                      : 'bg-black/20 border-white/5 opacity-60'
+                      : 'bg-black/20 border-white/5 opacity-80'
                   }`}
                 >
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-col">
-                        <span className="text-sm font-bold text-white font-display truncate">
-                          {addon.manifest.name}
-                        </span>
-                        <span className="text-[10px] font-mono text-zinc-400">
-                          v{addon.manifest.version || '1.0.0'} · {addon.isBuiltIn ? 'Built-in' : 'Community'}
-                        </span>
+                      <div className="flex items-start gap-2 min-w-0">
+                        <div className="flex items-center gap-0.5 pt-0.5 shrink-0">
+                          <span
+                            className="text-zinc-600 hover:text-zinc-300 cursor-grab active:cursor-grabbing"
+                            title="Drag to reorder"
+                            aria-hidden="true"
+                          >
+                            <GripVertical className="w-3.5 h-3.5" />
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveAddon(addon.id, -1)}
+                            disabled={addonIndex === 0 || isReordering}
+                            aria-label={`Move ${addon.manifest.name} up`}
+                            className="p-0.5 rounded text-zinc-500 hover:text-white hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveAddon(addon.id, 1)}
+                            disabled={addonIndex === installedAddons.length - 1 || isReordering}
+                            aria-label={`Move ${addon.manifest.name} down`}
+                            className="p-0.5 rounded text-zinc-500 hover:text-white hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-bold text-white font-display truncate">
+                            {addon.manifest.name}
+                          </span>
+                          <span className="text-[10px] font-mono text-zinc-400">
+                            #{addonIndex + 1} · v{addon.manifest.version || '1.0.0'} · {addon.isBuiltIn ? 'Built-in' : 'Community'}
+                            {isDynamic ? ' · Dynamic' : ''}
+                          </span>
+                        </div>
                       </div>
 
                       {/* Enable/Disable Toggle */}
@@ -568,24 +727,82 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
                         type="button"
                         onClick={() => handleToggleAddon(addon)}
                         disabled={isActionLoading}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                          addon.enabled
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
+                          isDynamic && dynStatus.state === 'needs-setup'
+                            ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                            : isDynamic && dynStatus.state === 'expired'
+                            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/35'
+                            : addon.enabled
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                             : 'bg-zinc-800 text-zinc-400'
                         }`}
                       >
-                        {addon.enabled ? 'Enabled' : 'Disabled'}
+                        {isDynamic && dynStatus.state === 'needs-setup'
+                          ? 'Needs Setup'
+                          : isDynamic && dynStatus.state === 'expired'
+                          ? 'Expired'
+                          : addon.enabled
+                          ? 'Enabled'
+                          : 'Disabled'}
                       </button>
                     </div>
 
                     <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
                       {addon.manifest.description || 'Community provider resolving streams and metadata.'}
                     </p>
+
+                    {/* Dynamic URL / Discord Permanent Status Strip */}
+                    {isDynamic && (
+                      <div
+                        className={`px-2.5 py-2 rounded-xl border flex flex-col gap-1.5 text-[11px] ${
+                          dynStatus.state === 'permanent'
+                            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                            : dynStatus.state === 'active'
+                            ? 'bg-emerald-500/5 border-emerald-500/20 text-emerald-300'
+                            : dynStatus.state === 'expiring-soon'
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                            : dynStatus.state === 'expired'
+                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                            : 'bg-amber-400/10 border-amber-400/25 text-amber-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 font-semibold">
+                          <span className="flex items-center gap-1.5 truncate">
+                            {dynStatus.state === 'permanent' ? (
+                              <InfinityIcon className="w-3.5 h-3.5 shrink-0" />
+                            ) : dynStatus.state === 'expired' || dynStatus.state === 'needs-setup' ? (
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span className="truncate">
+                              {dynStatus.state === 'permanent'
+                                ? 'Permanent · Discord'
+                                : dynStatus.state === 'needs-setup'
+                                ? 'Captcha (7d) or Discord required'
+                                : dynStatus.state === 'expired'
+                                ? 'Expired · Renewal needed'
+                                : `7-Day URL · ${dynStatus.remainingLabel}`}
+                            </span>
+                          </span>
+                        </div>
+                        {(dynStatus.state === 'active' || dynStatus.state === 'expiring-soon') && (
+                          <div className="h-1 w-full rounded-full bg-black/50 overflow-hidden">
+                            <div
+                              className={`h-full transition-all ${
+                                dynStatus.state === 'expiring-soon' ? 'bg-amber-400' : 'bg-emerald-400'
+                              }`}
+                              style={{ width: `${dynStatus.progressPercent}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Resource Badges & Footer */}
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5">
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {resources.map((res: string, idx: number) => (
                         <span
                           key={idx}
@@ -596,7 +813,43 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                      {isDynamic && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDynamicModalState({
+                              isOpen: true,
+                              addon,
+                              addonId: addon.id,
+                              addonName: addon.manifest.name,
+                              portalUrl: dynStatus.portalUrl
+                            })
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                            dynStatus.needsRenewal || dynStatus.state === 'expiring-soon'
+                              ? 'bg-amber-400 hover:bg-amber-300 text-black'
+                              : 'bg-white/10 hover:bg-white/15 text-zinc-200 border border-white/10'
+                          }`}
+                          aria-label={`${
+                            dynStatus.state === 'needs-setup'
+                              ? 'Setup'
+                              : dynStatus.state === 'expired'
+                              ? 'Renew'
+                              : 'Update'
+                          } ${addon.manifest.name} link`}
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>
+                            {dynStatus.state === 'needs-setup'
+                              ? 'Setup URL'
+                              : dynStatus.state === 'expired'
+                              ? 'Renew URL'
+                              : 'Update Link'}
+                          </span>
+                        </button>
+                      )}
+
                       {Array.isArray(addon.manifest.catalogs) && addon.manifest.catalogs.length > 0 && (
                         <button
                           type="button"
@@ -609,7 +862,7 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
                         </button>
                       )}
 
-                      {addon.manifestUrl?.startsWith('http') && (
+                      {!isDynamic && addon.manifestUrl?.startsWith('http') && (
                         <a
                           href={addon.manifestUrl.replace(/\/manifest\.json.*$/, '/configure')}
                           target="_blank"
@@ -734,7 +987,40 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
                     ))}
                   </div>
 
-                  {isInstalled ? (
+                  {entry.isDynamicUrl ? (() => {
+                    const installedEntry = installedMap.get(entry.id);
+                    const dynStatus = getDynamicAddonExpiryStatus(installedEntry);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDynamicModalState({
+                            isOpen: true,
+                            addon: installedEntry || null,
+                            addonId: entry.id,
+                            addonName: entry.name,
+                            portalUrl: entry.portalUrl || HDHUB_PORTAL_URL
+                          })
+                        }
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all shadow-sm cursor-pointer ${
+                          installedEntry && !dynStatus.needsRenewal && dynStatus.state !== 'expiring-soon'
+                            ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-amber-400 hover:bg-amber-300 text-black'
+                        }`}
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>
+                          {!installedEntry || dynStatus.state === 'needs-setup'
+                            ? 'Setup URL'
+                            : dynStatus.state === 'expired'
+                            ? 'Renew URL'
+                            : dynStatus.state === 'permanent'
+                            ? 'Permanent'
+                            : dynStatus.remainingLabel}
+                        </span>
+                      </button>
+                    );
+                  })() : isInstalled ? (
                     <span className="inline-flex items-center gap-1 text-emerald-400 font-bold text-xs font-mono">
                       <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                       Installed
@@ -1037,6 +1323,17 @@ export const AddonsView: React.FC<AddonsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Dynamic 7-Day / Discord Permanent URL Modal */}
+      <DynamicAddonModal
+        isOpen={dynamicModalState.isOpen}
+        addon={dynamicModalState.addon}
+        addonId={dynamicModalState.addonId}
+        addonName={dynamicModalState.addonName}
+        portalUrl={dynamicModalState.portalUrl}
+        onClose={() => setDynamicModalState({ isOpen: false, addon: null })}
+        onSave={handleSaveDynamicAddonUrl}
+      />
     </div>
   );
 };

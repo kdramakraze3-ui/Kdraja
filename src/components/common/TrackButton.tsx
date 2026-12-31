@@ -8,7 +8,8 @@ import {
   XCircle,
   ChevronDown,
   Sparkles,
-  Loader2
+  Loader2,
+  PauseCircle
 } from 'lucide-react';
 import { NormalizedMediaStub, WatchStatus, TrackingRecord } from '../../types/index.js';
 import { api } from '../../services/api.js';
@@ -85,15 +86,27 @@ const STATUS_CONFIG: Record<
     },
     icon: Check
   },
+  on_hold: {
+    label: 'On Hold',
+    shortLabel: 'On Hold',
+    description: 'Paused for now',
+    colorClasses: {
+      active: 'bg-purple-500/20 text-purple-200 hover:bg-purple-500/30 border-purple-400/40',
+      badge: 'bg-purple-950/80 text-purple-300 border border-purple-500/30',
+      border: 'border-purple-400',
+      text: 'text-purple-300'
+    },
+    icon: PauseCircle
+  },
   dropped: {
     label: 'Dropped',
     shortLabel: 'Dropped',
-    description: 'Paused or abandoned',
+    description: 'Stopped watching',
     colorClasses: {
-      active: 'bg-amber-400/15 text-amber-300 hover:bg-amber-300/30 border-amber-400/40',
-      badge: 'bg-rose-950/80 text-amber-300 border border-amber-400/30',
-      border: 'border-amber-400',
-      text: 'text-amber-400'
+      active: 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border-rose-400/40',
+      badge: 'bg-rose-950/80 text-rose-300 border border-rose-400/30',
+      border: 'border-rose-400',
+      text: 'text-rose-400'
     },
     icon: XCircle
   }
@@ -339,24 +352,44 @@ export const TrackButton: React.FC<TrackButtonProps> = ({
               {activeStatus === 'watched' && <Check className="w-3.5 h-3.5 text-emerald-400" />}
             </button>
 
-            {/* 4. Dropped */}
+            {/* 4. On Hold */}
+            <button
+              type="button"
+              onClick={e => handleSelectStatus('on_hold', e)}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                activeStatus === 'on_hold'
+                  ? 'bg-purple-500/20 text-purple-200 border border-purple-400/40'
+                  : 'text-zinc-200 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <PauseCircle className="w-3.5 h-3.5 text-purple-300" />
+                <div className="flex flex-col text-left">
+                  <span>On Hold</span>
+                  <span className="text-[10px] text-zinc-400 font-normal">Paused for later</span>
+                </div>
+              </div>
+              {activeStatus === 'on_hold' && <Check className="w-3.5 h-3.5 text-purple-300" />}
+            </button>
+
+            {/* 5. Dropped */}
             <button
               type="button"
               onClick={e => handleSelectStatus('dropped', e)}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 activeStatus === 'dropped'
-                  ? 'bg-amber-400/15 text-amber-300 border border-amber-400/40'
+                  ? 'bg-rose-500/15 text-rose-300 border border-rose-400/40'
                   : 'text-zinc-200 hover:bg-white/10 hover:text-white'
               }`}
             >
               <div className="flex items-center gap-2">
-                <XCircle className="w-3.5 h-3.5 text-amber-400" />
+                <XCircle className="w-3.5 h-3.5 text-rose-400" />
                 <div className="flex flex-col text-left">
-                  <span>Dropped / On Hold</span>
-                  <span className="text-[10px] text-zinc-400 font-normal">Paused watching</span>
+                  <span>Dropped</span>
+                  <span className="text-[10px] text-zinc-400 font-normal">Stopped watching</span>
                 </div>
               </div>
-              {activeStatus === 'dropped' && <Check className="w-3.5 h-3.5 text-amber-400" />}
+              {activeStatus === 'dropped' && <Check className="w-3.5 h-3.5 text-rose-400" />}
             </button>
 
             {/* 5. Untracked (Remove) */}

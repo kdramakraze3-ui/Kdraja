@@ -195,7 +195,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           onSelect(media);
         }
       }}
-      className={`group relative ${widthClass} flex flex-col cursor-pointer rounded-xl sm:rounded-2xl overflow-hidden bg-zinc-900/70 hover:bg-zinc-900 border poster-glow-boundary hover:-translate-y-0.5 active:scale-[0.985] select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition-transform duration-200 ${className}`}
+      className={`group relative ${widthClass} flex flex-col cursor-pointer rounded-2xl overflow-hidden bg-white/[0.03] hover:bg-white/[0.07] border poster-glow-boundary hover:-translate-y-0.5 active:scale-[0.985] select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition-transform duration-200 ${className}`}
     >
       {/* Artwork Container: 16:9 Landscape or 2:3 Portrait */}
       <div className={`relative overflow-hidden w-full shrink-0 ${isLandscape ? 'aspect-video' : 'aspect-[2/3]'} bg-zinc-950`}>
@@ -234,7 +234,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         {/* Title scrim for Watch Next episode cards OR native TMDB 16:9 landscape backdrops */}
         {media.nextEpisodeInfo ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/65 to-transparent pt-10 pb-2.5 px-3 pr-11">
-            <p className="text-[11px] font-mono font-bold text-amber-300 tracking-wide truncate drop-shadow-sm">
+            <p className="text-[11px] font-semibold text-sky-300 tracking-wide truncate drop-shadow-sm tabular-nums">
               Next S{media.nextEpisodeInfo.seasonNumber} E{media.nextEpisodeInfo.episodeNumber}
             </p>
             <p className="text-xs sm:text-sm font-bold text-white truncate drop-shadow-sm">
@@ -274,8 +274,8 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           }}
           className={`absolute bottom-2 right-2 z-20 w-[30px] h-[30px] rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-lg ${
             isInWatchlist
-              ? 'bg-amber-400 text-zinc-950 shadow-amber-400/35'
-              : 'bg-black/65 hover:bg-black/90 text-white/85 hover:text-amber-300 border border-white/15 hover:border-amber-400/50 backdrop-blur-md opacity-80 group-hover:opacity-100'
+              ? 'bg-white text-zinc-950 shadow-white/25'
+              : 'bg-black/60 hover:bg-black/85 text-white/85 hover:text-white border border-white/15 backdrop-blur-md opacity-80 group-hover:opacity-100'
           }`}
         >
           <Heart className={`w-3.5 h-3.5 ${isInWatchlist ? 'fill-current' : ''}`} />

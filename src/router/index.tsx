@@ -16,6 +16,7 @@ export type RoutePage =
   | 'xperience-catalogs'
   | 'xperience-collection'
   | 'watchlist'
+  | 'schedule'
   | 'continue-watching'
   | 'history'
   | 'connections'
@@ -418,6 +419,17 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
   if (first === 'watchlist' || first === 'my-list') {
     return {
       page: 'watchlist',
+      pathname: cleanPath,
+      params: {},
+      query,
+      search
+    };
+  }
+
+  // 7b1. Episode Calendar & Airing Schedule (/schedule, /calendar)
+  if (first === 'schedule' || first === 'calendar') {
+    return {
+      page: 'schedule',
       pathname: cleanPath,
       params: {},
       query,
