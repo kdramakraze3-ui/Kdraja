@@ -29,6 +29,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        CodecCache.init(getApplicationContext());
+        registerPlugin(CodecCapabilitiesPlugin.class);
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
         if (getSupportActionBar() != null) {

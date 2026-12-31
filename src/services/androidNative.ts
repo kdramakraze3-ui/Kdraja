@@ -4,6 +4,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { Network } from '@capacitor/network';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { resetBackendConnectivity } from './embeddedLocalServer.js';
+import { initDeviceCodecCache } from './codecCapabilities.js';
 
 export type AndroidBackHandler = () => boolean;
 
@@ -118,6 +119,7 @@ function handleHardwareBackButton(canGoBack: boolean) {
 export function initAndroidNativeBridge(): void {
   if (bridgeInitialized || typeof window === 'undefined') return;
   bridgeInitialized = true;
+  void initDeviceCodecCache().catch(() => {});
 
   const updateBrowserOnline = () => {
     const online = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;

@@ -1,20 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PlaybackEngineManager,
   createHlsBufferMonitor,
+  detectAnimeContent,
+  detectHdrContent,
   getAlternativePlaybackEngine,
   getPlaybackEngineCandidates,
   getStreamUrlExpiryTimestampMs,
+  isCodecPlaybackError,
   isExpectedPlayInterruption,
   isExpiredStreamUrl,
   isLikelyDirectFileUrl,
   isRecoverableHlsFragmentTimeout,
+  isSwFallbackOk,
   isTerminalHlsHttpStatus,
   nextNuvioSourceFallbackCandidate,
+  resolvePlaybackEngine,
   routeAdaptiveProxyRequest,
   sourceFallbackKey,
   type NuvioPlaybackEngineKind
 } from './index.js';
+import { normalizeStreamVideoMimeType } from '../../services/codecCapabilities.js';
 import type { AddonStreamItem } from '../../types/index.js';
 
 test('hlsNetworkErrorPolicy identifies terminal HTTP statuses, expired signed URLs (including proxied URLs), and recoverable timeouts', () => {
@@ -194,3 +201,194 @@ test('sourceFallback deduplicates failed torrents & URLs and selects the highest
   });
   assert.equal(next?.id, 's3');
 });
+
+test('resolvePlaybackEngine applies HDR, Anime, container, and HW/SW decoder rules accurately', () => {
+  assert.equal(isSwFallbackOk('video/hevc'), true);
+  assert.equal(isSwFallbackOk('video/av01'), true);
+  assert.equal(isSwFallbackOk('video/x-vnd.on2.vp9'), true);
+  assert.equal(isSwFallbackOk('video/mp4v-es'), false);
+
+  // Rule 1: HDR always routes to EXOPLAYER even on anime
+  const hdrDecision = resolvePlaybackEngine({
+    mimeType: 'video/hevc',
+    isHdr: true,
+    isAnime: true,
+    hasHardwareDecoder: () => false
+  });
+  assert.equal(hdrDecision.engine, 'EXOPLAYER');
+  assert.equal(hdrDecision.rule, 'hdr_passthrough');
+
+  // Rule 2: Non-HDR Anime routes to LIBMPV for full ASS/SSA via libass
+  const animeDecision = resolvePlaybackEngine({
+    mimeType: 'video/avc',
+    isHdr: false,
+    isAnime: true,
+    hasHardwareDecoder: () => true
+  });
+  assert.equal(animeDecision.engine, 'LIBMPV');
+  assert.equal(animeDecision.rule, 'anime_libass');
+
+  // Rule 3: Legacy AVI/WMV/Theora containers route to LIBMPV
+  for (const mime of ['video/x-avi', 'video/x-ms-wmv', 'video/x-theora']) {
+    const legacyDecision = resolvePlaybackEngine({
+      mimeType: mime,
+      isHdr: false,
+      isAnime: false,
+      hasHardwareDecoder: () => true
+    });
+    assert.equal(legacyDecision.engine, 'LIBMPV');
+    assert.equal(legacyDecision.rule, 'libmpv_only_container');
+  }
+
+  // Rule 4: Missing HW decoder and no SW extension routes to LIBMPV
+  const noHwNoSw = resolvePlaybackEngine({
+    mimeType: 'video/mp4v-es',
+    isHdr: false,
+    isAnime: false,
+    hasHardwareDecoder: () => false
+  });
+  assert.equal(noHwNoSw.engine, 'LIBMPV');
+  assert.equal(noHwNoSw.rule, 'no_hw_or_sw_extension');
+
+  // Blacklisted HW decoder in capabilities removes HW flag, allowing HEVC SW extension fallback on EXOPLAYER
+  const blacklistedHevc = resolvePlaybackEngine({
+    mimeType: 'video/hevc',
+    isHdr: false,
+    isAnime: false,
+    capabilities: {
+      initialized: true,
+      platform: 'android-native',
+      hardwareMimeTypes: ['video/hevc'],
+      softwareMimeTypes: [],
+      blacklistedCodecs: ['omx.qcom.video.decoder.hevc'],
+      hasH264Hardware: true,
+      hasHevcHardware: false,
+      hasVp9Hardware: false,
+      hasAv1Hardware: false,
+      hasDolbyVisionHardware: false,
+      hasAc3Decoder: true,
+      hasEac3Decoder: true,
+      decodersByMime: {
+        'video/hevc': [
+          {
+            name: 'omx.qcom.video.decoder.hevc',
+            hardwareAccelerated: true,
+            softwareOnly: false,
+            blacklisted: true
+          }
+        ]
+      }
+    }
+  });
+  assert.equal(blacklistedHevc.hasHardwareDecoder, false);
+  assert.equal(blacklistedHevc.swFallbackOk, true);
+  assert.equal(blacklistedHevc.engine, 'EXOPLAYER');
+  assert.equal(blacklistedHevc.rule, 'default_exoplayer');
+});
+
+test('PlaybackEngineManager performs at most one codec failover per source, respects manualOverride, and escalates on repeat codec failure', () => {
+  const manager = new PlaybackEngineManager();
+
+  const initial = manager.onNewSource({
+    sourceKey: 'src-1',
+    mimeType: 'video/avc',
+    isHdr: false,
+    isAnime: false,
+    hasHardwareDecoder: () => true
+  });
+  assert.equal(initial.engine, 'EXOPLAYER');
+
+  // Non-codec errors must not switch engines
+  const networkErr = manager.onPlaybackError(false);
+  assert.equal(networkErr.action, 'none');
+  if (networkErr.action === 'none') {
+    assert.equal(networkErr.reason, 'not_codec_error');
+  }
+
+  // First codec error switches EXOPLAYER -> LIBMPV once
+  const firstFailover = manager.onPlaybackError(true);
+  assert.equal(firstFailover.action, 'switch_engine');
+  if (firstFailover.action === 'switch_engine') {
+    assert.equal(firstFailover.previousEngine, 'EXOPLAYER');
+    assert.equal(firstFailover.nextEngine, 'LIBMPV');
+    assert.equal(firstFailover.state.failoverUsed, true);
+  }
+
+  // Second codec error on the same source escalates cleanly instead of looping
+  const secondFailover = manager.onPlaybackError(true);
+  assert.equal(secondFailover.action, 'try_next_source');
+
+  // Switching to a new source resets failoverUsed
+  const secondSource = manager.onNewSource({
+    sourceKey: 'src-2',
+    mimeType: 'video/avc',
+    isHdr: false,
+    isAnime: true,
+    hasHardwareDecoder: () => true
+  });
+  assert.equal(secondSource.engine, 'LIBMPV');
+  assert.equal(manager.getState().failoverUsed, false);
+
+  // Manual override prevents automatic switch on codec failure
+  manager.setManualOverride('EXOPLAYER');
+  assert.equal(manager.getState().activeEngine, 'EXOPLAYER');
+  const blockedByManual = manager.onPlaybackError(true);
+  assert.equal(blockedByManual.action, 'none');
+  if (blockedByManual.action === 'none') {
+    assert.equal(blockedByManual.reason, 'manual_override');
+  }
+
+  // Clearing manual override restores resolved engine
+  manager.setManualOverride(null);
+  assert.equal(manager.getState().activeEngine, 'LIBMPV');
+});
+
+test('isCodecPlaybackError, normalizeStreamVideoMimeType, detectHdrContent, and detectAnimeContent classify streams accurately', () => {
+  assert.equal(isCodecPlaybackError('OMX.qcom.video.decoder.hevc failed: MediaCodec error'), true);
+  assert.equal(isCodecPlaybackError('ERROR_UNSUPPORTED_CODEC'), true);
+  assert.equal(isCodecPlaybackError('Upstream HTTP 404 Not Found'), false);
+  assert.equal(isCodecPlaybackError('This signed stream URL has expired.'), false);
+
+  assert.equal(
+    normalizeStreamVideoMimeType({ title: 'Movie.2025.2160p.WEB-DL.x265.HEVC.mkv' }),
+    'video/hevc'
+  );
+  assert.equal(
+    normalizeStreamVideoMimeType({ url: 'https://cdn.example.com/archive/clip.avi' }),
+    'video/x-avi'
+  );
+  assert.equal(
+    normalizeStreamVideoMimeType({ title: 'Clip.AV1.1080p.mp4' }),
+    'video/av01'
+  );
+
+  assert.equal(
+    detectHdrContent({ stream: { title: 'Dune.2024.2160p.HDR10Plus.DV.mkv' } }),
+    true
+  );
+  assert.equal(
+    detectHdrContent({ stream: { title: 'Movie.2024.1080p.WEB-DL.x264.mp4' } }),
+    false
+  );
+
+  assert.equal(
+    detectAnimeContent({
+      mediaDetails: { genres: ['Animation', 'Action'], originalLanguage: 'ja', originCountry: ['JP'] }
+    }),
+    true
+  );
+  assert.equal(
+    detectAnimeContent({
+      subtitles: [{ url: 'https://subs.example/ep01.ass', label: 'English', lang: 'en' }]
+    }),
+    true
+  );
+  assert.equal(
+    detectAnimeContent({
+      mediaDetails: { genres: ['Drama'], originalLanguage: 'en', originCountry: ['US'] },
+      subtitles: [{ url: 'https://subs.example/ep01.vtt', label: 'English', lang: 'en' }]
+    }),
+    false
+  );
+});
+

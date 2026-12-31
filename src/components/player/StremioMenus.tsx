@@ -1178,6 +1178,11 @@ export interface HlsLevelOption {
 
 interface StatisticsMenuProps {
   activeEngineLabel: string;
+  resolvedEngine?: 'EXOPLAYER' | 'LIBMPV';
+  resolvedRule?: string;
+  manualEngineOverride?: 'EXOPLAYER' | 'LIBMPV' | null;
+  onChangeEngineOverride?: (override: 'EXOPLAYER' | 'LIBMPV' | null) => void;
+  failoverUsed?: boolean;
   resolution?: string;
   videoCodec?: string;
   audioCodec?: string;
@@ -1196,6 +1201,11 @@ interface StatisticsMenuProps {
 
 export const StremioStatisticsMenu: React.FC<StatisticsMenuProps> = ({
   activeEngineLabel,
+  resolvedEngine,
+  resolvedRule,
+  manualEngineOverride = null,
+  onChangeEngineOverride,
+  failoverUsed = false,
   resolution,
   videoCodec,
   audioCodec,
@@ -1250,7 +1260,53 @@ export const StremioStatisticsMenu: React.FC<StatisticsMenuProps> = ({
         <dd className="text-right font-mono tabular-nums text-zinc-200">
           {Math.max(0, bufferedAheadSeconds).toFixed(1)}s
         </dd>
+
+        {resolvedEngine && (
+          <>
+            <dt className="text-zinc-400">Decoder Route</dt>
+            <dd className="text-right font-mono text-zinc-200 truncate">
+              {resolvedEngine === 'EXOPLAYER' ? 'ExoPlayer' : 'libmpv / FFmpeg'}
+              {failoverUsed ? ' (Failover)' : manualEngineOverride ? ' (Manual)' : resolvedRule ? ` · ${resolvedRule.replace(/_/g, ' ')}` : ''}
+            </dd>
+          </>
+        )}
       </dl>
+
+      {onChangeEngineOverride && (
+        <div className="space-y-1.5 pt-2 border-t border-white/10">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-400">
+            Decoder Engine Mode
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: null, label: 'Auto' },
+                { id: 'EXOPLAYER', label: 'ExoPlayer' },
+                { id: 'LIBMPV', label: 'libmpv' }
+              ] as const
+            ).map(opt => {
+              const selected = manualEngineOverride === opt.id;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => onChangeEngineOverride(opt.id)}
+                  style={
+                    selected
+                      ? { backgroundColor: accent.hex, color: accent.contrastText }
+                      : undefined
+                  }
+                  className={`min-h-[32px] rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                    selected ? 'font-bold' : 'bg-white/8 hover:bg-white/15 text-zinc-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {hlsLevels.length > 0 && (
         <div className="space-y-1.5 pt-2 border-t border-white/10">

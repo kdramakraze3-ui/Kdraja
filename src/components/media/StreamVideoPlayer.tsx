@@ -87,16 +87,29 @@ import {
   launchNativeExoPlayer
 } from '../../services/exoPlayerNative.js';
 import {
+  DeviceCodecCapabilities,
+  getCachedDeviceCodecCapabilities,
+  initDeviceCodecCache,
+  normalizeStreamVideoMimeType
+} from '../../services/codecCapabilities.js';
+import {
   HLS_MAX_NETWORK_RECOVERY_ATTEMPTS,
   HLS_NETWORK_RECOVERY_DELAY_MS,
   NuvioPlaybackEngineKind,
+  PlaybackEngineDecision,
+  PlaybackEngineId,
+  PlaybackEngineManager,
+  PlaybackFailoverState,
   SOURCE_FALLBACK_MAX_SOURCES,
   SOURCE_STARTUP_TIMEOUT_MS,
   buildNuvioHlsConfig,
   createHlsBufferMonitor,
   describeNuvioEngineLabel,
+  detectAnimeContent,
+  detectHdrContent,
   getAlternativePlaybackEngine,
   getPlaybackEngineCandidates,
+  isCodecPlaybackError,
   isExpectedPlayInterruption,
   isExpiredStreamUrl,
   isTerminalHlsHttpStatus,
@@ -167,6 +180,10 @@ interface StreamVideoPlayerProps {
     backdropUrl?: string;
     logoUrl?: string;
     imdbId?: string;
+    title?: string;
+    genres?: Array<string | { name?: string }>;
+    originalLanguage?: string;
+    originCountry?: string[];
   };
   seasons?: StremioSeasonSummary[];
   selectedSeason?: number;
@@ -719,11 +736,75 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     };
   }, [stream, torrentStatus]);
 
-  // Browser/WebView Dolby capability & stream codec hint analysis
+  // Browser/WebView Dolby capability, cached Android MediaCodec list & stream codec resolution
   const browserDolbySupport = useMemo(() => probeBrowserDolbySupport(), []);
+  const [deviceCodecs, setDeviceCodecs] = useState<DeviceCodecCapabilities>(() =>
+    getCachedDeviceCodecCapabilities()
+  );
+  const playbackManagerRef = useRef<PlaybackEngineManager>(new PlaybackEngineManager());
+  const [manualEngineOverride, setManualEngineOverride] = useState<PlaybackEngineId | null>(null);
+  const [engineDecision, setEngineDecision] = useState<PlaybackEngineDecision>(() =>
+    playbackManagerRef.current.onNewSource({
+      sourceKey: sourceFallbackKey(stream),
+      mimeType: normalizeStreamVideoMimeType(stream, playableUrl),
+      isHdr: detectHdrContent({ stream, playableUrl }),
+      isAnime: detectAnimeContent({ mediaDetails, stream })
+    })
+  );
+  const [engineFailoverState, setEngineFailoverState] = useState<PlaybackFailoverState>(() =>
+    playbackManagerRef.current.getState()
+  );
+  const triggerCodecFailoverRef = useRef<(reasonMsg: string) => boolean>(() => false);
+
+  useEffect(() => {
+    let active = true;
+    initDeviceCodecCache()
+      .then(caps => {
+        if (active) setDeviceCodecs(caps);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const streamCodecHints = useMemo(
     () => inspectStreamCodecHints(stream, playableUrl),
     [stream, playableUrl]
+  );
+
+  useEffect(() => {
+    const decision = playbackManagerRef.current.onNewSource({
+      sourceKey: sourceFallbackKey(stream),
+      mimeType: normalizeStreamVideoMimeType(stream, playableUrl),
+      isHdr: detectHdrContent({ stream, playableUrl }),
+      isAnime: detectAnimeContent({
+        mediaDetails,
+        stream,
+        subtitles: addonSubtitles
+      }),
+      capabilities: deviceCodecs
+    });
+    setEngineDecision(decision);
+    setEngineFailoverState(playbackManagerRef.current.getState());
+  }, [stream, playableUrl, mediaDetails, addonSubtitles, deviceCodecs]);
+
+  const handleChangeEngineOverride = useCallback(
+    (override: PlaybackEngineId | null) => {
+      setManualEngineOverride(override);
+      const nextState = playbackManagerRef.current.setManualOverride(override);
+      setEngineFailoverState(nextState);
+      setPlayerError(null);
+      if (override === 'LIBMPV' && serverCanTransmux && !isDash && !isEmbed && !isMagnet) {
+        setDolbyTransmuxReason('Manual -> libmpv / FFmpeg Engine');
+        setUsingTransmux(true);
+        startBuffering(true);
+      } else if (override === 'EXOPLAYER') {
+        setUsingTransmux(false);
+        setDolbyTransmuxReason(null);
+      }
+    },
+    [serverCanTransmux, isDash, isEmbed, isMagnet]
   );
 
   // Active URL to load (WASM blob > Nuvio-style direct Pixeldrain > server transmux > anti-CORS proxy > direct)
@@ -798,10 +879,23 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         : { shouldTransmux: false, forceVideoTranscode: false };
     const effectiveForceVideo = forceTranscodeVideo || codecDecision.forceVideoTranscode;
 
+    const enginePrefersLibmpvTransmux =
+      engineFailoverState.activeEngine === 'LIBMPV' &&
+      !isHlsStream &&
+      !isDashStream &&
+      (engineDecision.rule === 'libmpv_only_container' ||
+        engineDecision.rule === 'no_hw_or_sw_extension' ||
+        engineFailoverState.failoverUsed ||
+        manualEngineOverride === 'LIBMPV');
+
     if (
       serverCanTransmux &&
       !mpegtsCandidate &&
-      (usingTransmux || isMkv || torrentNeedsTransmux || codecDecision.shouldTransmux)
+      (usingTransmux ||
+        isMkv ||
+        torrentNeedsTransmux ||
+        codecDecision.shouldTransmux ||
+        enginePrefersLibmpvTransmux)
     ) {
       const useSegmentedHls =
         isServerlessBackend || (!isMagnet && !forceContinuousTransmux);
@@ -886,7 +980,11 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     browserDolbySupport,
     isServerlessBackend,
     serverCanTransmux,
-    selectedTransmuxAudioIndex
+    selectedTransmuxAudioIndex,
+    engineFailoverState.activeEngine,
+    engineFailoverState.failoverUsed,
+    engineDecision.rule,
+    manualEngineOverride
   ]);
 
   // Nuvio-derived startup & stall watchdog: differentiates pre-first-frame startup failures
@@ -1465,7 +1563,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           captureResumeTime();
           if (serverCanTransmux && !usingTransmux) {
             setUsingTransmux(true);
-          } else {
+          } else if (!triggerCodecFailoverRef.current('MPEG-TS codec decode failed.')) {
             stopBuffering();
             setPlayerError('MPEG-TS decode failed. Open VLC Codec Hub to decode via Client-Side WASM.');
           }
@@ -1533,8 +1631,11 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             setUsingTransmux(true);
             return;
           }
-          stopBuffering();
-          setPlayerError('DASH stream playback error. Try another server.');
+          const errDetail = String(e?.error?.message || e?.error || 'DASH codec decode error');
+          if (!triggerCodecFailoverRef.current(errDetail)) {
+            stopBuffering();
+            setPlayerError('DASH stream playback error. Try another server.');
+          }
         });
       } catch (err) {
         console.error('[NuvioPlayback] DASH init failure:', err);
@@ -1887,18 +1988,24 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                 hls.recoverMediaError();
               } else if (!isTransmuxHls && serverCanTransmux) {
                 hls.destroy();
-                setDolbyTransmuxReason('HLS Codec Recovery -> FFmpeg Transmux');
+                playbackManagerRef.current.onPlaybackError(true);
+                setEngineFailoverState(playbackManagerRef.current.getState());
+                setDolbyTransmuxReason('HLS Codec Failover -> libmpv / FFmpeg');
                 setUsingTransmux(true);
               } else {
                 hls.destroy();
-                setPlayerError('Unable to decode HLS media stream. Open VLC Codec Hub for Client-Side WASM decode.');
-                stopBuffering();
+                if (!triggerCodecFailoverRef.current('Unable to decode HLS media stream.')) {
+                  setPlayerError('Unable to decode HLS media stream. Open VLC Codec Hub for Client-Side WASM decode.');
+                  stopBuffering();
+                }
               }
               break;
             default:
               hls.destroy();
-              setPlayerError('Unable to decode video stream. Open VLC Codec Hub for Client-Side WASM decode.');
-              stopBuffering();
+              if (!triggerCodecFailoverRef.current('Unable to decode video stream.')) {
+                setPlayerError('Unable to decode video stream. Open VLC Codec Hub for Client-Side WASM decode.');
+                stopBuffering();
+              }
               break;
           }
         }
@@ -2201,12 +2308,12 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           transmuxModeFallbackTriedRef.current.toHls = true;
           setForceContinuousTransmux(false);
           startBuffering(true);
-        } else {
+        } else if (!triggerCodecFailoverRef.current('Video playback decode error.')) {
           setPlayerError('Video playback error. Open VLC Codec Hub to decode in-browser with WASM FFmpeg.');
           stopBuffering();
         }
       })();
-    } else {
+    } else if (!triggerCodecFailoverRef.current('Video playback decode error.')) {
       setPlayerError('Video playback error. Open VLC Codec Hub to decode in-browser with WASM FFmpeg.');
       stopBuffering();
     }
@@ -3268,13 +3375,64 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               }
               if (sessionDur > 0) emitProgressIfAllowed(pos, sessionDur, true);
             }
+          },
+          onError: errInfo => {
+            exoSessionRef.current = null;
+            if (!triggerCodecFailoverRef.current(errInfo.message)) {
+              setPlayerError(errInfo.message);
+            }
           }
         }
       );
       setPlayerError(null);
     } catch (err: any) {
-      setPlayerError(err?.message || 'Unable to launch native ExoPlayer.');
+      if (!triggerCodecFailoverRef.current(err?.message || 'Unable to launch native ExoPlayer.')) {
+        setPlayerError(err?.message || 'Unable to launch native ExoPlayer.');
+      }
     }
+  };
+
+  triggerCodecFailoverRef.current = (reasonMsg: string) => {
+    const isCodecErr = isCodecPlaybackError(reasonMsg);
+    const result = playbackManagerRef.current.onPlaybackError(isCodecErr);
+    setEngineFailoverState(result.state);
+    if (result.action === 'switch_engine') {
+      if (result.nextEngine === 'LIBMPV') {
+        if (serverCanTransmux && playableUrl && !isDash && !isEmbed) {
+          setDolbyTransmuxReason('Codec Failover -> libmpv / FFmpeg');
+          setUsingTransmux(true);
+          startBuffering(true);
+          return true;
+        }
+      } else if (result.nextEngine === 'EXOPLAYER') {
+        setUsingTransmux(false);
+        setDolbyTransmuxReason(null);
+        if (canUseExoPlayer && (externalStreamUrl || playableUrl)) {
+          void handleOpenInExoPlayer();
+          return true;
+        }
+        setForceProgressive(true);
+        startBuffering(true);
+        return true;
+      }
+    }
+    if (result.action === 'try_next_source' && availableStreams.length > 1 && onSelectStream) {
+      const currentKey = sourceFallbackKey(stream);
+      if (currentKey) triedFallbackKeysRef.current.add(currentKey);
+      const nextCandidate = nextNuvioSourceFallbackCandidate({
+        streams: availableStreams,
+        triedKeys: triedFallbackKeysRef.current,
+        failedAddonName: stream.addonName,
+        failedInfoHash: stream.infoHash
+      });
+      if (nextCandidate && nextCandidate !== stream) {
+        triedFallbackKeysRef.current.add(sourceFallbackKey(nextCandidate));
+        setPlayerError(null);
+        onSelectStream(nextCandidate);
+        return true;
+      }
+    }
+    return false;
   };
 
   const handleSelectSubtitleTrack = (id: string) => {
@@ -4053,6 +4211,11 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                 {activeMenu === 'statistics' && (
                   <StremioStatisticsMenu
                     activeEngineLabel={activeEngineLabel}
+                    resolvedEngine={engineFailoverState.activeEngine}
+                    resolvedRule={engineFailoverState.resolvedRule}
+                    manualEngineOverride={manualEngineOverride}
+                    onChangeEngineOverride={handleChangeEngineOverride}
+                    failoverUsed={engineFailoverState.failoverUsed}
                     resolution={stream.quality || stream.resolution}
                     videoCodec={stream.videoCodec}
                     audioCodec={stream.audioCodec}

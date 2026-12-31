@@ -59,3 +59,4 @@ export function getGeminiClient(): GoogleGenAI | null {
   }
   return cachedClient;
 }
+

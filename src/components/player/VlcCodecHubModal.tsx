@@ -28,6 +28,10 @@ import {
   probeVlcFullCodecSuite,
   vlcWasmEngine
 } from '../../utils/vlcCodecEngine.js';
+import {
+  DeviceCodecCapabilities,
+  initDeviceCodecCache
+} from '../../services/codecCapabilities.js';
 import { ExternalPlayerTarget, launchExternalPlayer } from '../../utils/externalPlayers.js';
 
 export interface VlcCodecHubModalProps {
@@ -111,6 +115,7 @@ export const VlcCodecHubModal: React.FC<VlcCodecHubModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'fx' | 'wasm' | 'codecs'>(initialTab);
   const [report, setReport] = useState<VlcFullCodecReport | null>(null);
+  const [deviceCaps, setDeviceCaps] = useState<DeviceCodecCapabilities | null>(null);
   const [isProbing, setIsProbing] = useState(false);
   const [coreStatus, setCoreStatus] = useState<WasmTransmuxProgress | null>(null);
   const [snapshotToast, setSnapshotToast] = useState(false);
@@ -120,8 +125,11 @@ export const VlcCodecHubModal: React.FC<VlcCodecHubModalProps> = ({
       setTab(initialTab);
       if (!report) {
         setIsProbing(true);
-        probeVlcFullCodecSuite()
-          .then(setReport)
+        Promise.all([probeVlcFullCodecSuite(), initDeviceCodecCache()])
+          .then(([suiteReport, devCaps]) => {
+            setReport(suiteReport);
+            setDeviceCaps(devCaps);
+          })
           .finally(() => setIsProbing(false));
       }
     }
@@ -703,6 +711,51 @@ export const VlcCodecHubModal: React.FC<VlcCodecHubModalProps> = ({
                     </div>
                   </div>
 
+                  {deviceCaps && (
+                    <div className="p-3.5 rounded-2xl border border-white/10 bg-black/50 space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-bold text-white flex items-center gap-1.5">
+                          <Cpu className="w-3.5 h-3.5 text-amber-400" />
+                          <span>
+                            {deviceCaps.platform === 'android-native'
+                              ? 'Android MediaCodec Hardware Cache'
+                              : 'Device Decoder & Engine Routing Cache'}
+                          </span>
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400">
+                          {deviceCaps.hardwareMimeTypes.length} HW · {deviceCaps.softwareMimeTypes.length} SW
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                        {[
+                          { label: 'H.264', ok: deviceCaps.hasH264Hardware },
+                          { label: 'HEVC', ok: deviceCaps.hasHevcHardware },
+                          { label: 'VP9', ok: deviceCaps.hasVp9Hardware },
+                          { label: 'AV1', ok: deviceCaps.hasAv1Hardware },
+                          { label: 'DoVi', ok: deviceCaps.hasDolbyVisionHardware },
+                          { label: 'AC-3', ok: deviceCaps.hasAc3Decoder },
+                          { label: 'E-AC-3', ok: deviceCaps.hasEac3Decoder }
+                        ].map(item => (
+                          <span
+                            key={item.label}
+                            className={`px-2 py-0.5 rounded-md border ${
+                              item.ok
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                : 'bg-white/5 text-zinc-400 border-white/10'
+                            }`}
+                          >
+                            {item.label}: {item.ok ? 'HW/Native' : 'libmpv SW'}
+                          </span>
+                        ))}
+                      </div>
+                      {deviceCaps.blacklistedCodecs.length > 0 && (
+                        <div className="text-[10px] font-mono text-amber-300">
+                          Blacklisted decoders: {deviceCaps.blacklistedCodecs.join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="divide-y divide-white/5 rounded-2xl border border-white/10 bg-black/40 overflow-hidden">
                     {report.codecs.map(codec => (
                       <div
@@ -760,8 +813,11 @@ export const VlcCodecHubModal: React.FC<VlcCodecHubModalProps> = ({
             type="button"
             onClick={() => {
               setIsProbing(true);
-              probeVlcFullCodecSuite()
-                .then(setReport)
+              Promise.all([probeVlcFullCodecSuite(), initDeviceCodecCache()])
+                .then(([suiteReport, devCaps]) => {
+                  setReport(suiteReport);
+                  setDeviceCaps(devCaps);
+                })
                 .finally(() => setIsProbing(false));
             }}
             className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-stone-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"

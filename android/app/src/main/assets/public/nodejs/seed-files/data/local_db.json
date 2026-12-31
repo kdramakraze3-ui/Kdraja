@@ -138,13 +138,13 @@
       "currentEpisodeTitle": "Fugue in Red",
       "progress": 1,
       "progressPercent": 1,
-      "duration": 2548,
-      "totalDurationSeconds": 2548,
-      "playbackSeconds": 38,
+      "duration": 2560,
+      "totalDurationSeconds": 2560,
+      "playbackSeconds": 14,
       "completedEpisode": false,
       "isCatchUp": false,
-      "updatedAt": "2026-12-30T14:31:54.593Z",
-      "lastWatchedAt": "2026-12-30T14:31:54.593Z",
+      "updatedAt": "2026-12-31T04:42:10.114Z",
+      "lastWatchedAt": "2026-12-31T04:42:10.114Z",
       "nextEpisode": {
         "seasonNumber": 4,
         "episodeNumber": 2,
@@ -524,9 +524,9 @@
       "updatedAt": "2026-12-24T11:13:25.810Z"
     },
     "event-quote-24h-v32:movie-1440769-the-beekeeper-2": {
-      "value": "{\"timestamp\":1798558353729,\"quote\":{\"text\":\"He's been busy.\",\"source\":\"tagline\"}}",
+      "value": "{\"timestamp\":1798691477661,\"quote\":{\"text\":\"He's been busy.\",\"source\":\"tagline\"}}",
       "method": "event-quote-24h",
-      "updatedAt": "2026-12-29T15:32:33.729Z"
+      "updatedAt": "2026-12-31T04:31:17.661Z"
     },
     "event-quote-24h-v32:movie-1384758-ice-age-boiling-point": {
       "value": "{\"timestamp\":1797086107714,\"quote\":{\"text\":\"Coming in hot.\",\"source\":\"tagline\"}}",
@@ -30749,22 +30749,22 @@
                 "isRequired": false,
                 "name": "genre",
                 "options": [
-                  "Action",
                   "Adventure",
+                  "Action",
                   "Sci-Fi",
                   "Fantasy",
+                  "Thriller",
+                  "Animation",
                   "Comedy",
                   "Drama",
-                  "Animation",
                   "Family",
-                  "Thriller",
+                  "Horror",
                   "Mystery",
                   "Crime",
-                  "Horror",
-                  "History",
-                  "War",
                   "Romance",
-                  "Western"
+                  "Music",
+                  "Musical",
+                  "War"
                 ],
                 "optionsLimit": 1
               },
@@ -30787,17 +30787,17 @@
                 "options": [
                   "Action",
                   "Drama",
-                  "Adventure",
-                  "Fantasy",
                   "Sci-Fi",
-                  "Comedy",
+                  "Adventure",
                   "Thriller",
+                  "Comedy",
+                  "Fantasy",
+                  "Crime",
+                  "Mystery",
                   "Animation",
                   "Romance",
-                  "Mystery",
-                  "Crime",
-                  "Horror",
                   "History",
+                  "Horror",
                   "Sport"
                 ],
                 "optionsLimit": 1
@@ -31055,6 +31055,32 @@
                 "name": "skip"
               }
             ],
+            "id": "aicat_list_for_you_1072254",
+            "name": "Alien Encounters",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1072247",
+            "name": "Korean Drama",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
             "id": "aicat_list_for_you_1072246",
             "name": "Korean Crime & Thrillers",
             "pageSize": 50,
@@ -31081,21 +31107,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072247",
-            "name": "Korean Drama",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072255",
-            "name": "Gangsters, Mobs & Cartels",
+            "id": "aicat_list_for_you_1072253",
+            "name": "Comfort Comedy",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -31159,21 +31172,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_list_for_you_1072253",
-            "name": "Comfort Comedy",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_list_for_you_1072254",
-            "name": "Alien Encounters",
+            "id": "aicat_list_for_you_1072255",
+            "name": "Gangsters, Mobs & Cartels",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"

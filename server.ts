@@ -5494,7 +5494,10 @@ app.get('/api/proxy/codecs', async (_req: Request, res: Response) => {
       serverless: IS_SERVERLESS,
       h264Encoder: null,
       supportsHttps: false,
+      hwdecMode: 'software',
+      mediacodecDecoders: [],
       decoders: [],
+      avCodecSupportedMimeTypes: {},
       error: err?.message || 'Codec inventory unavailable'
     });
   }

@@ -183,13 +183,24 @@ export function buildBoundedProxyRangeHeader(
   };
 }
 
+export interface FfmpegDecoderProbe {
+  hwdecMode: 'auto-safe' | 'software';
+  selectedDecoder: string | null;
+  hardwareDecoder: string | null;
+  softwareDecoder: string | null;
+  codecSupported: boolean;
+  errorCode?: 'ERROR_UNSUPPORTED_CODEC';
+}
+
 export interface MediaProbeResult {
   duration: number;
   size: number;
   formatName: string;
   videoCodec: string;
+  videoMimeType?: string;
   videoProfile: string;
   isDolbyVision?: boolean;
+  isHdr?: boolean;
   videoStreamIndex?: number;
   width: number;
   height: number;
@@ -202,6 +213,7 @@ export interface MediaProbeResult {
   canTransmux: boolean;
   isServerless?: boolean;
   supportsRange?: boolean;
+  ffmpegDecoder?: FfmpegDecoderProbe;
   audioTracks: ProbedAudioTrack[];
   subtitleTracks: ProbedSubtitleTrack[];
   upstreamUrl: string;
@@ -415,12 +427,79 @@ function getSupportedDecoders(): Promise<Set<string>> {
   return cachedDecodersPromise;
 }
 
+export function mapFfmpegVideoCodecToMime(videoCodec: string, formatName = ''): string {
+  const codec = String(videoCodec || '').toLowerCase().trim();
+  const fmt = String(formatName || '').toLowerCase();
+  if (fmt.includes('avi')) return 'video/x-avi';
+  if (codec === 'h264' || codec === 'avc' || codec === 'avc1') return 'video/avc';
+  if (codec === 'hevc' || codec === 'h265' || codec === 'hev1' || codec === 'hvc1') return 'video/hevc';
+  if (codec === 'av1' || codec === 'av01' || codec === 'libdav1d' || codec === 'libaom-av1') return 'video/av01';
+  if (codec === 'vp9') return 'video/x-vnd.on2.vp9';
+  if (codec === 'vp8') return 'video/x-vnd.on2.vp8';
+  if (codec === 'mpeg4' || codec === 'xvid' || codec === 'divx') return 'video/mp4v-es';
+  if (codec === 'mpeg2video' || codec === 'mpeg2') return 'video/mpeg2';
+  if (codec === 'vc1' || codec === 'wmv3' || codec === 'wmv2' || codec === 'wmv1') return 'video/x-ms-wmv';
+  if (codec === 'theora') return 'video/x-theora';
+  return codec ? `video/${codec}` : 'video/avc';
+}
+
+export function detectFfmpegVideoDecoder(
+  videoCodec: string,
+  decoderSet: Set<string>,
+  hwdecMode: 'auto-safe' | 'software' = 'auto-safe'
+): FfmpegDecoderProbe {
+  const c = String(videoCodec || '').toLowerCase().trim();
+  const hwMap: Record<string, string> = {
+    h264: 'h264_mediacodec',
+    avc: 'h264_mediacodec',
+    hevc: 'hevc_mediacodec',
+    h265: 'hevc_mediacodec',
+    vp9: 'vp9_mediacodec',
+    av1: 'av1_mediacodec'
+  };
+  const swCandidates: Record<string, string[]> = {
+    h264: ['h264'],
+    avc: ['h264'],
+    hevc: ['hevc'],
+    h265: ['hevc'],
+    vp9: ['vp9', 'libvpx-vp9'],
+    vp8: ['vp8', 'libvpx'],
+    av1: ['libdav1d', 'av1', 'libaom-av1'],
+    vc1: ['vc1'],
+    wmv3: ['wmv3'],
+    mpeg4: ['mpeg4'],
+    mpeg2video: ['mpeg2video'],
+    theora: ['theora']
+  };
+
+  const hwName = hwMap[c];
+  const hardwareDecoder =
+    hwdecMode !== 'software' && hwName && decoderSet.has(hwName) ? hwName : null;
+
+  const swList = swCandidates[c] || (c ? [c] : []);
+  const softwareDecoder = swList.find(name => decoderSet.has(name)) || null;
+  const selectedDecoder = hardwareDecoder || softwareDecoder;
+  const codecSupported = !c || Boolean(selectedDecoder);
+
+  return {
+    hwdecMode: hardwareDecoder ? 'auto-safe' : 'software',
+    selectedDecoder,
+    hardwareDecoder,
+    softwareDecoder,
+    codecSupported,
+    ...(codecSupported ? {} : { errorCode: 'ERROR_UNSUPPORTED_CODEC' as const })
+  };
+}
+
 export async function getServerCodecInventory(): Promise<{
   ffmpegAvailable: boolean;
   serverless: boolean;
   h264Encoder: string | null;
   supportsHttps: boolean;
+  hwdecMode: 'auto-safe' | 'software';
+  mediacodecDecoders: string[];
   decoders: string[];
+  avCodecSupportedMimeTypes: Record<string, { hardware: string | null; software: string | null; supported: boolean }>;
 }> {
   const ffmpegAvailable = await hasFfmpegBinary();
   if (!ffmpegAvailable) {
@@ -429,7 +508,10 @@ export async function getServerCodecInventory(): Promise<{
       serverless: IS_SERVERLESS,
       h264Encoder: null,
       supportsHttps: false,
-      decoders: []
+      hwdecMode: 'software',
+      mediacodecDecoders: [],
+      decoders: [],
+      avCodecSupportedMimeTypes: {}
     };
   }
   const [caps, decoderSet] = await Promise.all([
@@ -437,17 +519,44 @@ export async function getServerCodecInventory(): Promise<{
     getSupportedDecoders()
   ]);
   const keyCodecs = [
-    'h264', 'hevc', 'av1', 'libdav1d', 'vp9', 'vp8', 'mpeg4', 'mpeg2video', 'vc1', 'wmv3',
+    'h264', 'hevc', 'av1', 'libdav1d', 'vp9', 'vp8', 'mpeg4', 'mpeg2video', 'vc1', 'wmv3', 'theora',
+    'h264_mediacodec', 'hevc_mediacodec', 'vp9_mediacodec', 'av1_mediacodec',
     'aac', 'ac3', 'eac3', 'ac4', 'dca', 'truehd', 'mlp', 'opus', 'flac', 'vorbis', 'mp3', 'alac', 'wmav2', 'pcm_s16le',
     'srt', 'subrip', 'ass', 'ssa', 'webvtt', 'mov_text'
   ];
+  const mediacodecDecoders = ['h264_mediacodec', 'hevc_mediacodec', 'vp9_mediacodec', 'av1_mediacodec'].filter(c =>
+    decoderSet.has(c)
+  );
+  const avCodecSupportedMimeTypes: Record<
+    string,
+    { hardware: string | null; software: string | null; supported: boolean }
+  > = {};
+  for (const [codec, mime] of [
+    ['h264', 'video/avc'],
+    ['hevc', 'video/hevc'],
+    ['vp9', 'video/x-vnd.on2.vp9'],
+    ['av1', 'video/av01'],
+    ['mpeg4', 'video/mp4v-es'],
+    ['wmv3', 'video/x-ms-wmv'],
+    ['theora', 'video/x-theora']
+  ] as const) {
+    const probed = detectFfmpegVideoDecoder(codec, decoderSet, 'auto-safe');
+    avCodecSupportedMimeTypes[mime] = {
+      hardware: probed.hardwareDecoder,
+      software: probed.softwareDecoder,
+      supported: probed.codecSupported
+    };
+  }
   const matched = keyCodecs.filter(c => decoderSet.has(c));
   return {
     ffmpegAvailable: true,
     serverless: IS_SERVERLESS,
     h264Encoder: caps.h264Encoder,
     supportsHttps: caps.supportsHttps,
-    decoders: matched.length > 0 ? matched : Array.from(decoderSet).slice(0, 40)
+    hwdecMode: mediacodecDecoders.length > 0 ? 'auto-safe' : 'software',
+    mediacodecDecoders,
+    decoders: matched.length > 0 ? matched : Array.from(decoderSet).slice(0, 40),
+    avCodecSupportedMimeTypes
   };
 }
 
@@ -2125,14 +2234,29 @@ async function probeResolvedTarget(
       const hasDolbyAudio = audioTracks.some(a => ['ac3', 'eac3', 'truehd', 'mlp', 'ac4'].includes(a.codec));
       const needsRemux = isUnsupportedContainer || !canCopyVideo || hasUnsafeAudio;
       const canTransmux = await hasFfmpegBinary();
+      const videoMimeType = mapFfmpegVideoCodecToMime(videoCodec, formatName);
+      const colorTransfer = String(videoStream?.color_transfer || '').toLowerCase();
+      const colorPrimaries = String(videoStream?.color_primaries || '').toLowerCase();
+      const isHdr =
+        isDolbyVision ||
+        colorTransfer.includes('smpte2084') ||
+        colorTransfer.includes('arib-std-b67') ||
+        (is10Bit && colorPrimaries.includes('bt2020'));
+      let ffmpegDecoder: FfmpegDecoderProbe | undefined;
+      if (canTransmux && videoCodec) {
+        const decoderSet = await getSupportedDecoders();
+        ffmpegDecoder = detectFfmpegVideoDecoder(videoCodec, decoderSet, 'auto-safe');
+      }
 
       const result: MediaProbeResult = {
         duration,
         size,
         formatName,
         videoCodec,
+        videoMimeType,
         videoProfile,
         isDolbyVision,
+        isHdr,
         videoStreamIndex,
         width,
         height,
@@ -2145,6 +2269,7 @@ async function probeResolvedTarget(
         canTransmux,
         isServerless: IS_SERVERLESS,
         supportsRange,
+        ffmpegDecoder,
         audioTracks,
         subtitleTracks,
         upstreamUrl: candidateUrl

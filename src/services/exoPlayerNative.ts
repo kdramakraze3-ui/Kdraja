@@ -35,6 +35,7 @@ export interface ExoPlayerCallbacks {
   onProgress?: (currentTimeSeconds: number) => void;
   onEnded?: (currentTimeSeconds?: number) => void;
   onExit?: (currentTimeSeconds: number, dismissed: boolean) => void;
+  onError?: (info: { message: string; isCodecError: boolean }) => void;
 }
 
 export interface ExoPlayerSessionHandle {
@@ -152,6 +153,7 @@ export async function launchNativeExoPlayer(
 
   const handles: PluginListenerHandle[] = [];
   let cleaned = false;
+  let hasBecomeReady = false;
   let lastObservedTime = Math.max(0, input.startAtSeconds || 0);
 
   const cleanupListeners = async () => {
@@ -180,6 +182,7 @@ export async function launchNativeExoPlayer(
   await Promise.all([
     addListener('jeepCapVideoPlayerReady', async (data: capVideoListener) => {
       if (data?.playerId && data.playerId !== playerId) return;
+      hasBecomeReady = true;
       if (typeof input.startAtSeconds === 'number' && input.startAtSeconds > 2) {
         try {
           await VideoPlayer.setCurrentTime({
@@ -199,6 +202,7 @@ export async function launchNativeExoPlayer(
     }),
     addListener('jeepCapVideoPlayerPlay', (data: capVideoListener) => {
       if (data?.playerId && data.playerId !== playerId) return;
+      hasBecomeReady = true;
       if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
         lastObservedTime = data.currentTime;
       }
@@ -213,6 +217,7 @@ export async function launchNativeExoPlayer(
     }),
     addListener('jeepCapVideoPlayerCurrentTime', (data: capVideoListener) => {
       if (data?.playerId && data.playerId !== playerId) return;
+      hasBecomeReady = true;
       if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
         lastObservedTime = data.currentTime;
         callbacks.onProgress?.(data.currentTime);
@@ -230,6 +235,12 @@ export async function launchNativeExoPlayer(
       if (typeof data?.currentTime === 'number' && Number.isFinite(data.currentTime)) {
         lastObservedTime = data.currentTime;
       }
+      if (!hasBecomeReady && !data?.dismiss) {
+        callbacks.onError?.({
+          message: 'ExoPlayer stopped before playback became ready (codec or format error).',
+          isCodecError: true
+        });
+      }
       callbacks.onExit?.(lastObservedTime, Boolean(data?.dismiss));
       void cleanupListeners();
     })
@@ -242,7 +253,12 @@ export async function launchNativeExoPlayer(
   const initRes = await VideoPlayer.initPlayer(options);
   if (initRes && initRes.result === false) {
     await cleanupListeners();
-    throw new Error(initRes.message || 'ExoPlayer failed to start stream.');
+    const errMsg = initRes.message || 'ExoPlayer failed to start stream.';
+    callbacks.onError?.({
+      message: errMsg,
+      isCodecError: true
+    });
+    throw new Error(errMsg);
   }
 
   return {
