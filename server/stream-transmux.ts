@@ -3345,9 +3345,7 @@ async function runHlsSegmentEncode(
     args.push('-ss', startSec.toFixed(3));
   }
   args.push('-i', inputUrl);
-  if (startSec <= 0.01) {
-    args.push('-avoid_negative_ts', 'make_zero');
-  }
+  args.push('-avoid_negative_ts', 'make_zero');
   args.push('-t', segDur.toFixed(3));
   args.push('-dn', '-sn', '-map_chapters', '-1', '-map_metadata', '-1');
 
@@ -3358,42 +3356,41 @@ async function runHlsSegmentEncode(
     args.push('-map', `0:${audioStreamIndex}`);
   }
 
-  // Fast H.264 stream-copy when source video is browser-compatible 8-bit H.264 (critical for <1s Vercel segments),
-  // falling back to ultrafast libx264 transcode for HEVC/10-bit/AV1/MPEG-4/WMV or explicit transcodeVideo=1
+  // Segmented HLS splits at fixed time boundaries (startSec = N * segDur) which rarely fall on IDR keyframes.
+  // Using -c:v copy with pre-input -ss rewinds to the preceding keyframe (2-8s earlier), causing segments to replay
+  // past frames backward at segment boundaries. Always decode & re-encode with accurate_seek so every segment
+  // begins at exact startSec; pure H.264 stream-copy uses continuous /api/proxy/transmux? instead.
   if (hasVideo) {
-    const useVideoCopy = Boolean(options.canCopyVideo) && !options.forceTranscodeVideo;
-    if (useVideoCopy) {
-      args.push('-c:v', 'copy', '-bsf:v', 'h264_mp4toannexb');
+    const transcodeThreads = Math.max(1, Math.min(2, Math.floor(SERVER_CPU_COUNT / 2) || 1));
+    args.push('-threads', String(transcodeThreads));
+    const is4kSource = sourceWidth >= 2560 || sourceHeight >= 1440;
+    const maxW = IS_SERVERLESS ? 768 : is4kSource ? 960 : 1280;
+    const maxH = IS_SERVERLESS ? 432 : is4kSource ? 540 : 720;
+    if (sourceWidth > maxW || sourceHeight > maxH || sourceWidth === 0) {
+      args.push('-sws_flags', 'fast_bilinear', '-vf', `scale='min(${maxW},iw)':-2`);
+    }
+    if (caps.h264Encoder === 'h264_mediacodec') {
+      args.push('-c:v', 'h264_mediacodec', '-b:v', IS_SERVERLESS ? '950k' : is4kSource ? '1400k' : '1800k', '-g', '24', '-pix_fmt', 'yuv420p');
+    } else if (caps.h264Encoder === 'libopenh264') {
+      args.push('-c:v', 'libopenh264', '-b:v', IS_SERVERLESS ? '950k' : is4kSource ? '1400k' : '1800k', '-g', '24', '-pix_fmt', 'yuv420p');
     } else {
-      const transcodeThreads = Math.max(1, Math.min(2, Math.floor(SERVER_CPU_COUNT / 2) || 1));
-      args.push('-threads', String(transcodeThreads));
-      const is4kSource = sourceWidth >= 2560 || sourceHeight >= 1440;
-      const maxW = IS_SERVERLESS ? 768 : is4kSource ? 960 : 1280;
-      const maxH = IS_SERVERLESS ? 432 : is4kSource ? 540 : 720;
-      if (sourceWidth > maxW || sourceHeight > maxH || sourceWidth === 0) {
-        args.push('-sws_flags', 'fast_bilinear', '-vf', `scale='min(${maxW},iw)':-2`);
-      }
-      if (caps.h264Encoder === 'libopenh264') {
-        args.push('-c:v', 'libopenh264', '-b:v', IS_SERVERLESS ? '950k' : is4kSource ? '1400k' : '1800k', '-g', '24', '-pix_fmt', 'yuv420p');
-      } else {
-        args.push(
-          '-c:v', 'libx264',
-          '-preset', 'ultrafast',
-          '-tune', 'zerolatency',
-          '-g', '24',
-          '-keyint_min', '24',
-          '-sc_threshold', '0',
-          '-crf', IS_SERVERLESS || is4kSource ? '28' : '25',
-          '-maxrate', IS_SERVERLESS ? '1100k' : is4kSource ? '1600k' : '2000k',
-          '-bufsize', IS_SERVERLESS ? '2200k' : is4kSource ? '3200k' : '4000k',
-          '-pix_fmt', 'yuv420p',
-          '-color_primaries', 'bt709',
-          '-color_trc', 'bt709',
-          '-colorspace', 'bt709',
-          '-profile:v', 'main',
-          '-level', '4.0'
-        );
-      }
+      args.push(
+        '-c:v', 'libx264',
+        '-preset', 'ultrafast',
+        '-tune', 'zerolatency',
+        '-g', '24',
+        '-keyint_min', '24',
+        '-sc_threshold', '0',
+        '-crf', IS_SERVERLESS || is4kSource ? '28' : '25',
+        '-maxrate', IS_SERVERLESS ? '1100k' : is4kSource ? '1600k' : '2000k',
+        '-bufsize', IS_SERVERLESS ? '2200k' : is4kSource ? '3200k' : '4000k',
+        '-pix_fmt', 'yuv420p',
+        '-color_primaries', 'bt709',
+        '-color_trc', 'bt709',
+        '-colorspace', 'bt709',
+        '-profile:v', 'main',
+        '-level', '4.0'
+      );
     }
   }
 

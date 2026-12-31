@@ -284,6 +284,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   const [usingTransmux, setUsingTransmux] = useState(false);
   const [forceProgressive, setForceProgressive] = useState(false);
   const [forceContinuousTransmux, setForceContinuousTransmux] = useState(false);
+  const [preferSegmentedHls, setPreferSegmentedHls] = useState(false);
   const [forceTranscodeVideo, setForceTranscodeVideo] = useState(false);
   const [probedAudioTracks, setProbedAudioTracks] = useState<
     Array<{ index: number; language: string; label: string; codec: string; channels?: number }>
@@ -774,8 +775,14 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   );
 
   useEffect(() => {
+    const nextSourceKey = sourceFallbackKey(stream);
+    const sameActiveSource = playbackManagerRef.current.getState().sourceKey === nextSourceKey;
+    // Never interrupt an already-playing stream mid-playback due to late async subtitle/device probes
+    if (sameActiveSource && hasPresentedFrameRef.current) {
+      return;
+    }
     const decision = playbackManagerRef.current.onNewSource({
-      sourceKey: sourceFallbackKey(stream),
+      sourceKey: nextSourceKey,
       mimeType: normalizeStreamVideoMimeType(stream, playableUrl),
       isHdr: detectHdrContent({ stream, playableUrl }),
       isAnime: detectAnimeContent({
@@ -845,7 +852,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       }
 
       if (serverCanTransmux && pdNeedsTransmux) {
-        const useSegmentedHls = isServerlessBackend || !forceContinuousTransmux;
+        const useSegmentedHls =
+          isServerlessBackend ||
+          (!forceContinuousTransmux && (pdForceVideo || preferSegmentedHls));
         return useSegmentedHls
           ? buildTransmuxHlsUrl(serverProxyUrl, {
               audioIndex: selectedTransmuxAudioIndex,
@@ -898,7 +907,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         enginePrefersLibmpvTransmux)
     ) {
       const useSegmentedHls =
-        isServerlessBackend || (!isMagnet && !forceContinuousTransmux);
+        isServerlessBackend ||
+        (!isMagnet && !forceContinuousTransmux && (effectiveForceVideo || preferSegmentedHls));
       return useSegmentedHls
         ? buildTransmuxHlsUrl(playableUrl, {
             audioIndex: selectedTransmuxAudioIndex,
@@ -968,6 +978,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     usingTransmux,
     forceProgressive,
     forceContinuousTransmux,
+    preferSegmentedHls,
     forceTranscodeVideo,
     transmuxStartOffset,
     pixeldrainMirrorIdx,
@@ -1188,6 +1199,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           setPlayerError(resolved.statusMessage || 'Pixeldrain file not found or removed.');
           stopBuffering();
         } else if (resolved.needsTransmux && resolved.canTransmux && !usingTransmux) {
+          const cur = videoRef.current?.currentTime || 0;
+          if (cur > 2) resumeAtRef.current = cur;
           setUsingTransmux(true);
         }
       })
@@ -1268,6 +1281,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     setUsingTransmux(false);
     setForceProgressive(false);
     setForceContinuousTransmux(false);
+    setPreferSegmentedHls(false);
     setForceTranscodeVideo(false);
     setProbedAudioTracks([]);
     setProbedSubtitleTracks([]);
@@ -1542,7 +1556,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         : null;
 
     const captureResumeTime = () => {
-      const pos = videoRef.current?.currentTime || 0;
+      const pos =
+        (effectiveMediaUrl.includes('/api/proxy/transmux?') ? transmuxStartOffset : 0) +
+        (videoRef.current?.currentTime || 0);
       if (pos > 2) resumeAtRef.current = pos;
     };
 
@@ -1749,10 +1765,14 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         }
 
         if (resumeAtRef.current > 2) {
-          try {
-            video.currentTime = resumeAtRef.current;
-          } catch {}
-          resumeAtRef.current = 0;
+          if (video.readyState >= 1 && Math.abs(video.currentTime - resumeAtRef.current) > 1.5) {
+            try {
+              video.currentTime = resumeAtRef.current;
+            } catch {}
+            resumeAtRef.current = 0;
+          } else if (video.readyState >= 1) {
+            resumeAtRef.current = 0;
+          }
         }
         video.volume = volume / 100;
         video.playbackRate = playbackRate;
@@ -1863,12 +1883,12 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         if (cancelled) return;
         const respStatus = Number((data as any)?.response?.code || (data as any)?.networkDetails?.status || 0);
 
-        // NuvioTVSmart fast-fail on 416 (Range Not Satisfiable): replay from 0 once before failing
+        // NuvioTVSmart fast-fail on 416 (Range Not Satisfiable): reload at current position (or 0 at startup) once before failing
         if (!data.fatal && respStatus === 416 && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
           if (!hls416RetryRef.current.retried) {
             hls416RetryRef.current.retried = true;
             try {
-              hls.startLoad(0);
+              hls.startLoad(video.currentTime > 2 ? -1 : 0);
               return;
             } catch {}
           }
@@ -1892,6 +1912,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           ) {
             transmuxModeFallbackTriedRef.current.toContinuous = true;
             setTransmuxStartOffset(Math.floor(resumeAtRef.current || 0));
+            setPreferSegmentedHls(false);
             setForceContinuousTransmux(true);
             hls.destroy();
             return;
@@ -1955,7 +1976,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               if (respStatus === 416 && !hls416RetryRef.current.retried) {
                 hls416RetryRef.current.retried = true;
                 try {
-                  hls.startLoad(0);
+                  hls.startLoad(video.currentTime > 2 ? -1 : 0);
                   return;
                 } catch {}
               }
@@ -2303,10 +2324,14 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             return;
           }
         } catch {}
-        if (!isServerlessBackend && forceContinuousTransmux && !transmuxModeFallbackTriedRef.current.toHls) {
+        if (!isServerlessBackend && !transmuxModeFallbackTriedRef.current.toHls) {
           // Fallback to segmented HLS transmux if continuous MP4 pipe fails on this source (try once per stream)
           transmuxModeFallbackTriedRef.current.toHls = true;
+          const liveCur =
+            transmuxStartOffset + (videoRef.current?.currentTime || 0);
+          if (liveCur > 2) resumeAtRef.current = liveCur;
           setForceContinuousTransmux(false);
+          setPreferSegmentedHls(true);
           startBuffering(true);
         } else if (!triggerCodecFailoverRef.current('Video playback decode error.')) {
           setPlayerError('Video playback error. Open VLC Codec Hub to decode in-browser with WASM FFmpeg.');
@@ -2778,11 +2803,17 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     if (appliedResumeKeyRef.current === routeResumeKey) return;
     appliedResumeKeyRef.current = routeResumeKey;
 
+    const video = videoRef.current;
+    const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
+    const livePos = (isCont ? transmuxStartOffset : 0) + (video?.currentTime || 0);
+    // If playback has already advanced past startup before the async progress response arrived, never pull playback backward
+    if (livePos >= 5) {
+      return;
+    }
+
     resumeAtRef.current = pos;
     setResumedFromSec(pos);
 
-    const video = videoRef.current;
-    const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
     if (isCont) {
       setTransmuxStartOffset(pos);
       resumeAtRef.current = 0;
@@ -2795,7 +2826,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
 
     const timer = setTimeout(() => setResumedFromSec(0), 12000);
     return () => clearTimeout(timer);
-  }, [initialPositionSeconds, mediaType, stream.imdbId, stream.tmdbId, mediaTitle, currentSeason, currentEpisode, effectiveMediaUrl]);
+  }, [initialPositionSeconds, mediaType, stream.imdbId, stream.tmdbId, mediaTitle, currentSeason, currentEpisode, effectiveMediaUrl, transmuxStartOffset]);
 
   // Cleanup any locally uploaded subtitle blob URLs on unmount
   useEffect(() => {
@@ -3842,10 +3873,12 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     setNativeAudioTracks(extracted);
                   }
                 }
-                if (resumeAtRef.current > 2 && video && video.currentTime < 1 && !effectiveMediaUrl.includes('/api/proxy/transmux?')) {
-                  try {
-                    video.currentTime = resumeAtRef.current;
-                  } catch {}
+                if (resumeAtRef.current > 2 && video && !effectiveMediaUrl.includes('/api/proxy/transmux?')) {
+                  if (video.currentTime < 1) {
+                    try {
+                      video.currentTime = resumeAtRef.current;
+                    } catch {}
+                  }
                   resumeAtRef.current = 0;
                 }
               }}
@@ -3881,6 +3914,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               onWaiting={() => startBuffering(false)}
               onPlaying={() => {
                 stopBuffering();
+                resumeAtRef.current = 0;
                 setIsPlaying(true);
                 setPlayerError(null);
                 setVisiblePlayerError(null);
@@ -3909,9 +3943,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   prematureEndRetryRef.current.count += 1;
                   resumeAtRef.current = pos;
                   if (serverCanTransmux && effectiveMediaUrl.includes('/api/proxy/transmux?')) {
-                    if (!isServerlessBackend && forceContinuousTransmux && !transmuxModeFallbackTriedRef.current.toHls) {
+                    if (!isServerlessBackend && !transmuxModeFallbackTriedRef.current.toHls) {
                       transmuxModeFallbackTriedRef.current.toHls = true;
                       setForceContinuousTransmux(false);
+                      setPreferSegmentedHls(true);
                     } else {
                       setTransmuxStartOffset(Math.floor(pos));
                     }
