@@ -926,7 +926,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         Boolean(resolvedMatch?.isMkv || resolvedMatch?.needsTransmux) ||
         classified.isTransmuxContainer ||
         pdCodecDecision.shouldTransmux ||
-        (!hasPdMp4Container && /\b(x265|hevc|h\.?265|10bit|10-bit)\b/i.test(metaText));
+        !hasPdMp4Container ||
+        /\b(x265|hevc|h\.?265|10bit|10-bit)\b/i.test(metaText);
       const pdForceVideo = forceTranscodeVideo || pdCodecDecision.forceVideoTranscode;
 
       if (pdId && (!resolvedMatch || resolvedMatch.isNotFound)) {
