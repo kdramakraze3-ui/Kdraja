@@ -25,3 +25,5 @@
 -keep class androidx.mediarouter.** { *; }
 -dontwarn com.google.android.exoplayer2.**
 
+# Keep embedded Node.js runtime plugin classes for single-app background server
+-keep class io.capawesome.capacitorjs.plugins.nodejs.** { *; }

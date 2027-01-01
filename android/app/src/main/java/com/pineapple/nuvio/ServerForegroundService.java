@@ -14,16 +14,16 @@ import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
 
 /**
- * Keeps the PINEAPPLE+ Server APK alive in the background (with WakeLock and ongoing notification)
- * so the separate PINEAPPLE+ Client APK and LAN browsers stay connected across app switches.
+ * Keeps the built-in PINEAPPLE+ local backend alive in the background (with WakeLock and ongoing notification)
+ * during native ExoPlayer playback or app switches.
  */
 public class ServerForegroundService extends Service {
 
     public static final String CHANNEL_ID = "pineapple_server_runtime";
     public static final int NOTIFICATION_ID = 4201;
 
-    public static final String ACTION_START = "com.pineapple.nuvio.server.START";
-    public static final String ACTION_STOP = "com.pineapple.nuvio.server.STOP";
+    public static final String ACTION_START = "com.pineapple.nuvio.SERVER_START";
+    public static final String ACTION_STOP = "com.pineapple.nuvio.SERVER_STOP";
     public static final String EXTRA_PORT = "port";
 
     private static volatile boolean running = false;

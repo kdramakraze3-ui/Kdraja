@@ -15,14 +15,6 @@ const PUBLIC_SEED_SECRET_FIELDS = new Set([
   'supabaseAnonKey',
 ]);
 
-const SERVER_RUNTIME_PACKAGES = [
-  'express',
-  'dotenv',
-  'ffmpeg-static',
-  'torrent-stream',
-  '@google/genai',
-];
-
 const SERVER_SAFE_DATA_FILES = [
   'collections.config.json',
   'verified_essentials_cache.json',
@@ -133,18 +125,6 @@ function refreshPublicEmbeddedSeed(distSeedJson, androidSeedJson, localDb, seedS
   fs.writeFileSync(distSeedJson, JSON.stringify(refreshedSeed), 'utf8');
 }
 
-function getServerRuntimeDependencies() {
-  const rootPkg = readJsonIfExists(path.resolve('package.json')) || {};
-  const rootDeps = rootPkg.dependencies || {};
-  const serverDeps = {};
-  for (const pkgName of SERVER_RUNTIME_PACKAGES) {
-    if (rootDeps[pkgName]) {
-      serverDeps[pkgName] = rootDeps[pkgName];
-    }
-  }
-  return { rootPkg, serverDeps };
-}
-
 function copySafeServerAssets(targetDir) {
   const lockSrc = path.resolve('server/collections.lock.json');
   if (fs.existsSync(lockSrc)) {
@@ -165,7 +145,6 @@ function copySafeServerAssets(targetDir) {
 
   const dataDest = path.join(targetDir, 'data');
   fs.mkdirSync(dataDest, { recursive: true });
-  fs.writeFileSync(path.join(dataDest, '.gitkeep'), '', 'utf8');
   for (const dataFile of SERVER_SAFE_DATA_FILES) {
     const src = path.resolve('data', dataFile);
     if (fs.existsSync(src)) {
@@ -175,12 +154,13 @@ function copySafeServerAssets(targetDir) {
 }
 
 async function buildClientApp() {
-  console.log('Building separate client app with Vite (dist/public)...');
+  console.log('Building unified web app with Vite (dist/public)...');
   await viteBuild();
 
-  // Guarantee no embedded Node.js runtime directory exists inside pure client build output
   fs.rmSync(path.resolve('dist/public/nodejs'), { recursive: true, force: true });
   fs.rmSync(path.resolve('dist/nodejs'), { recursive: true, force: true });
+  fs.rmSync(path.resolve('dist/server-app'), { recursive: true, force: true });
+  fs.rmSync(path.resolve('dist/server-apk-ui'), { recursive: true, force: true });
 
   const localDb = readJsonIfExists('data/local_db.json');
   const seedStamp = computeSeedStamp(localDb);
@@ -189,223 +169,16 @@ async function buildClientApp() {
   refreshPublicEmbeddedSeed(distSeedJson, androidSeedJson, localDb, seedStamp);
 
   console.log(
-    `Client app build completed (dist/public, seedStamp=${seedStamp}, addons=${Array.isArray(localDb?.installedAddons) ? localDb.installedAddons.length : 0}).`
+    `Web app build completed (dist/public, seedStamp=${seedStamp}, addons=${Array.isArray(localDb?.installedAddons) ? localDb.installedAddons.length : 0}).`
   );
 }
 
-function generateStandaloneServerAppPackage(serverAppDir) {
-  const { rootPkg, serverDeps } = getServerRuntimeDependencies();
-
-  fs.rmSync(serverAppDir, { recursive: true, force: true });
-  fs.mkdirSync(serverAppDir, { recursive: true });
-
-  // Copy compiled ESM server entrypoint
-  fs.copyFileSync(path.resolve('dist/server.mjs'), path.join(serverAppDir, 'server.mjs'));
-
-  // Copy full 1:1 web app static bundle into dist/server-app/public
-  const distPublicDir = path.resolve('dist/public');
-  if (fs.existsSync(path.join(distPublicDir, 'index.html'))) {
-    fs.cpSync(distPublicDir, path.join(serverAppDir, 'public'), {
-      recursive: true,
-      filter: srcPath => !srcPath.endsWith(`${path.sep}nodejs`) && !srcPath.includes(`${path.sep}nodejs${path.sep}`),
-    });
-  }
-
-  // Copy dedicated Server On/Off Console UI for /server-console
-  const serverUiSrc = path.resolve('server-ui');
-  if (fs.existsSync(path.join(serverUiSrc, 'index.html'))) {
-    fs.cpSync(serverUiSrc, path.join(serverAppDir, 'server-ui'), { recursive: true });
-  }
-
-  // Cross-platform starter wrapper running unified 1:1 web app + playback APIs
-  fs.writeFileSync(
-    path.join(serverAppDir, 'start.mjs'),
-    `process.env.NODE_ENV = process.env.NODE_ENV || 'production';\nawait import('./server.mjs');\n`,
-    'utf8'
-  );
-
-  // Clean server-only package.json (zero React/Vite/Capacitor bloat)
-  const serverPkg = {
-    name: 'pineapple-server-app',
-    version: rootPkg.version && rootPkg.version !== '0.0.0' ? rootPkg.version : '1.2.0',
-    private: true,
-    type: 'module',
-    description: 'Standalone PINEAPPLE+ Server App with full 1:1 Web App, Playback Proxy, Transmux, and Torrent APIs',
-    main: 'server.mjs',
-    engines: {
-      node: '>=20.0.0',
-    },
-    scripts: {
-      start: 'node start.mjs',
-      'start:api-only': 'PINEAPPLE_SERVER_ONLY=1 node start.mjs',
-    },
-    dependencies: serverDeps,
-  };
-  fs.writeFileSync(path.join(serverAppDir, 'package.json'), JSON.stringify(serverPkg, null, 2) + '\n', 'utf8');
-
-  // Server environment template
-  fs.writeFileSync(
-    path.join(serverAppDir, '.env.example'),
-    [
-      '# PINEAPPLE+ Standalone Server App Configuration',
-      'PORT=3000',
-      '',
-      '# Set PINEAPPLE_SERVER_ONLY=1 only if you want API-only mode without the 1:1 web UI',
-      '# PINEAPPLE_SERVER_ONLY=1',
-      '',
-      '# Security & Owner Vault Auth',
-      'SESSION_SECRET=',
-      'APP_OWNER_ID=owner',
-      'APP_OWNER_PASSWORD=',
-      '',
-      '# Metadata & Integrations',
-      'TMDB_API_KEY=',
-      'TMDB_READ_ACCESS_TOKEN=',
-      'TVDB_API_KEY=',
-      'MDBLIST_API_KEY=',
-      'GEMINI_API_KEY=',
-      'TRAKT_CLIENT_ID=',
-      'TRAKT_CLIENT_SECRET=',
-      'SIMKL_CLIENT_ID=',
-      'SIMKL_CLIENT_SECRET=',
-      'SUPABASE_URL=',
-      'SUPABASE_ANON_KEY=',
-      '',
-      '# Optional comma-separated extra client origins allowed via CORS',
-      'CORS_ALLOWED_ORIGINS=',
-      '',
-    ].join('\n'),
-    'utf8'
-  );
-
-  // Dockerfile & docker-compose.yml for containerized deployment
-  fs.writeFileSync(
-    path.join(serverAppDir, 'Dockerfile'),
-    [
-      'FROM node:22-alpine',
-      'RUN apk add --no-cache ffmpeg',
-      'WORKDIR /app',
-      'COPY package.json ./',
-      'RUN npm install --omit=dev --no-audit --no-fund',
-      'COPY . .',
-      'ENV NODE_ENV=production',
-      'ENV PORT=3000',
-      'EXPOSE 3000',
-      'VOLUME ["/app/data"]',
-      'CMD ["npm", "start"]',
-      '',
-    ].join('\n'),
-    'utf8'
-  );
-
-  fs.writeFileSync(
-    path.join(serverAppDir, 'docker-compose.yml'),
-    [
-      'services:',
-      '  pineapple-server:',
-      '    build: .',
-      '    container_name: pineapple-server-app',
-      '    restart: unless-stopped',
-      '    ports:',
-      '      - "${PORT:-3000}:3000"',
-      '    env_file:',
-      '      - path: .env',
-      '        required: false',
-      '    environment:',
-      '      - NODE_ENV=production',
-      '    volumes:',
-      '      - ./data:/app/data',
-      '',
-    ].join('\n'),
-    'utf8'
-  );
-
-  // One-click Unix/macOS/Termux launcher
-  const startShPath = path.join(serverAppDir, 'start.sh');
-  fs.writeFileSync(
-    startShPath,
-    [
-      '#!/usr/bin/env bash',
-      'set -euo pipefail',
-      'cd "$(dirname "$0")"',
-      '',
-      'if [ ! -f ".env" ] && [ -f ".env.example" ]; then',
-      '  cp .env.example .env',
-      '  echo "Created .env from .env.example"',
-      'fi',
-      '',
-      'if [ ! -d "node_modules" ]; then',
-      '  echo "Installing server runtime dependencies..."',
-      '  npm install --omit=dev --no-audit --no-fund',
-      'fi',
-      '',
-      'PORT_VAL="${PORT:-3000}"',
-      'LAN_IP=$(hostname -I 2>/dev/null | awk \'{print $1}\' || true)',
-      'echo "Starting PINEAPPLE+ Standalone Server App (1:1 Web App + Playback APIs) on port ${PORT_VAL}..."',
-      'echo "Local Web App: http://127.0.0.1:${PORT_VAL}"',
-      'if [ -n "${LAN_IP:-}" ]; then',
-      '  echo "Client APK / LAN Web App URL: http://${LAN_IP}:${PORT_VAL}"',
-      'fi',
-      'exec node start.mjs',
-      '',
-    ].join('\n'),
-    'utf8'
-  );
-  fs.chmodSync(startShPath, 0o755);
-
-  // One-click Windows launcher
-  fs.writeFileSync(
-    path.join(serverAppDir, 'start.bat'),
-    [
-      '@echo off',
-      'cd /d "%~dp0"',
-      'if not exist ".env" if exist ".env.example" copy ".env.example" ".env" >nul',
-      'if not exist "node_modules" (',
-      '  echo Installing server runtime dependencies...',
-      '  call npm install --omit=dev --no-audit --no-fund',
-      ')',
-      'echo Starting PINEAPPLE+ Standalone Server App (1:1 Web App + Playback APIs)...',
-      'node start.mjs',
-      '',
-    ].join('\r\n'),
-    'utf8'
-  );
-
-  // README
-  fs.writeFileSync(
-    path.join(serverAppDir, 'README.md'),
-    [
-      '# PINEAPPLE+ Standalone Server App',
-      '',
-      'Dedicated Node.js Server App bundling the complete **1:1 PINEAPPLE+ Web App** plus full **Playback, Stream Proxy, FFmpeg Transmux, Torrent, and Companion APIs**.',
-      '',
-      '## Quick Start (Node.js 20+)',
-      '1. Copy `.env.example` to `.env` and add your server API keys (optional).',
-      '2. Run `./start.sh` (Linux/macOS/Termux) or `start.bat` (Windows), or manually:',
-      '   ```bash',
-      '   npm install --omit=dev',
-      '   npm start',
-      '   ```',
-      '3. Open `http://localhost:3000` in any browser for the 1:1 Web App, and enter `http://<LAN-IP>:3000` in **Settings -> Separate Backend Server** on your PINEAPPLE+ Android Client APK.',
-      '',
-      '## Docker',
-      '```bash',
-      'docker compose up -d --build',
-      '```',
-      '',
-    ].join('\n'),
-    'utf8'
-  );
-
-  copySafeServerAssets(serverAppDir);
-}
-
-async function buildAndroidMobileServerAssets() {
+async function buildAndroidEmbeddedNodeAssets() {
   const nodejsDir = path.resolve('dist/public/nodejs');
   fs.rmSync(nodejsDir, { recursive: true, force: true });
   fs.mkdirSync(nodejsDir, { recursive: true });
 
-  console.log('Building Android Server APK Node runtime bundle (dist/public/nodejs/server.cjs)...');
+  console.log('Building unified Android APK embedded Node runtime (dist/public/nodejs/server.cjs)...');
   await esbuild.build({
     entryPoints: ['server.ts'],
     bundle: true,
@@ -447,9 +220,9 @@ async function buildAndroidMobileServerAssets() {
     sourcemap: false,
   });
 
-  const { rootPkg } = getServerRuntimeDependencies();
+  const rootPkg = readJsonIfExists(path.resolve('package.json')) || {};
   const mobileServerPkg = {
-    name: 'pineapple-android-server',
+    name: 'pineapple-android-embedded-server',
     version: rootPkg.version && rootPkg.version !== '0.0.0' ? rootPkg.version : '1.2.0',
     private: true,
     main: 'server.cjs',
@@ -459,31 +232,8 @@ async function buildAndroidMobileServerAssets() {
   };
   fs.writeFileSync(path.join(nodejsDir, 'package.json'), JSON.stringify(mobileServerPkg, null, 2) + '\n', 'utf8');
   copySafeServerAssets(nodejsDir);
-  // Android AssetManager strips dotfiles (.gitkeep) and fails copyAssetDirectory on empty directories
-  fs.rmSync(path.join(nodejsDir, 'data', '.gitkeep'), { force: true });
 
-  // Bundle the full 1:1 Web App inside nodejs/web so http://127.0.0.1:3000/ serves the complete 1:1 app
-  // while the Server APK Capacitor WebView opens the dedicated On/Off Server Console UI.
-  const distPublicDir = path.resolve('dist/public');
-  const nodejsWebDir = path.join(nodejsDir, 'web');
-  if (fs.existsSync(path.join(distPublicDir, 'index.html'))) {
-    fs.mkdirSync(nodejsWebDir, { recursive: true });
-    for (const entry of fs.readdirSync(distPublicDir)) {
-      if (entry === 'nodejs') continue;
-      fs.cpSync(path.join(distPublicDir, entry), path.join(nodejsWebDir, entry), { recursive: true });
-    }
-  }
-
-  // Stage dedicated Server On/Off UI for android-configure.mjs --with-nodejs
-  const serverUiSrc = path.resolve('server-ui');
-  const serverApkUiStage = path.resolve('dist/server-apk-ui');
-  fs.rmSync(serverApkUiStage, { recursive: true, force: true });
-  if (fs.existsSync(path.join(serverUiSrc, 'index.html'))) {
-    fs.cpSync(serverUiSrc, path.join(nodejsDir, 'server-ui'), { recursive: true });
-    fs.cpSync(serverUiSrc, serverApkUiStage, { recursive: true });
-  }
-
-  // Remove any dotfiles/empty directories in nodejsDir so Android copyAssetDirectory never hits empty dir errors
+  // Remove dotfiles/empty directories so Android AssetManager copyAssetDirectory never fails
   const pruneEmptyOrHidden = dirPath => {
     if (!fs.existsSync(dirPath)) return;
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -502,18 +252,11 @@ async function buildAndroidMobileServerAssets() {
   };
   pruneEmptyOrHidden(nodejsDir);
 
-  console.log('Android Server APK Node runtime + 1:1 web assets created (dist/public/nodejs/web + dist/server-apk-ui/).');
+  console.log('Embedded Node runtime ready (dist/public/nodejs/server.cjs).');
 }
 
-async function buildServerBundle(options = {}) {
-  const { includeAndroidServerCjs = false } = options;
-
-  // Always ensure dist/public exists so dist/server-app includes the full 1:1 web app copy
-  if (!fs.existsSync(path.resolve('dist/public/index.html'))) {
-    await buildClientApp();
-  }
-
-  console.log('Building standalone backend server with esbuild (dist/server.mjs)...');
+async function buildServerBundle() {
+  console.log('Building unified backend server with esbuild (dist/server.mjs)...');
   await esbuild.build({
     entryPoints: ['server.ts'],
     bundle: true,
@@ -539,27 +282,20 @@ async function buildServerBundle(options = {}) {
     ],
     sourcemap: true,
   });
-
-  const serverAppDir = path.resolve('dist/server-app');
-  generateStandaloneServerAppPackage(serverAppDir);
-  console.log('Standalone server app generated (dist/server.mjs + dist/server-app/ with 1:1 public/ web app).');
-
-  if (includeAndroidServerCjs) {
-    await buildAndroidMobileServerAssets();
-  }
+  console.log('Unified backend server ready (dist/server.mjs).');
 }
 
 async function main() {
   const args = new Set(process.argv.slice(2));
   const clientOnly = args.has('--client-only') || args.has('--app-only');
-  const serverOnly = args.has('--server-only');
-  const androidServerApk = args.has('--android-server-apk');
+  const withAndroidNode = args.has('--with-android-node') || args.has('--with-nodejs');
 
-  if (!serverOnly) {
-    await buildClientApp();
+  await buildClientApp();
+  if (!clientOnly) {
+    await buildServerBundle();
   }
-  if (!clientOnly || androidServerApk) {
-    await buildServerBundle({ includeAndroidServerCjs: androidServerApk });
+  if (withAndroidNode) {
+    await buildAndroidEmbeddedNodeAssets();
   }
 }
 

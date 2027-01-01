@@ -627,7 +627,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           ? { ok: true, text: `Connected to server (${check.url}, ${check.latencyMs}ms).` }
           : { ok: false, text: check.error || 'Returned to primary server mode.' }
       );
-      setSaveNotice(backendConn.configuredCustomUrl || backendConn.buildDefaultUrl ? 'Switched to separate server mode.' : 'Switched back to host server.');
+      setSaveNotice(backendConn.configuredCustomUrl || backendConn.buildDefaultUrl ? 'Switched to remote server override.' : 'Switched back to built-in server.');
     }
     setTimeout(() => setSaveNotice(null), 3500);
     onRefreshData();
@@ -1091,7 +1091,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base sm:text-lg font-bold font-display text-white">
-                      Separate Backend Server
+                      Built-in Server
                     </h2>
                     <span
                       className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
@@ -1109,8 +1109,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <p className="text-xs text-zinc-400 mt-0.5">
                     {backendConn.isNativeApp
-                      ? 'Connect this standalone APK to your separate Pineapple+ server URL, or run in Standalone Client mode.'
-                      : 'Connect this client app to a separate Pineapple+ Node.js server URL, or run in Standalone Client mode.'}
+                      ? 'Runs in Single App mode with the built-in Node.js + FFmpeg backend. Optionally enter a remote server URL to override.'
+                      : 'Runs in unified Single App mode using this server. Optionally enter a remote server URL to override.'}
                   </p>
                 </div>
               </div>
@@ -1137,7 +1137,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="flex flex-col gap-2">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs font-mono text-zinc-300">
-                <label htmlFor="self-hosted-backend-url">Separate Server URL (HTTPS or LAN HTTP)</label>
+                <label htmlFor="self-hosted-backend-url">Optional Remote Server Override (HTTPS or LAN HTTP)</label>
                 <span className="text-[11px] text-zinc-400 font-mono break-all">
                   Active: {backendConn.backendUrl || 'same-origin'}
                 </span>
@@ -1172,33 +1172,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {backendConn.latencyMs
                   ? `Last health check: ${backendConn.latencyMs}ms`
                   : backendConn.isNativeApp
-                  ? 'Enter your separate server URL, or leave blank for Standalone Client mode.'
-                  : 'Leave blank for same-origin Express server or Standalone Client mode.'}
+                  ? 'Leave blank to use the built-in local server inside this app.'
+                  : 'Leave blank to use this app server (same-origin).'}
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                {backendConn.isNativeApp && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const localUrl = 'http://127.0.0.1:3000';
-                      setRemoteServerUrlInput(localUrl);
-                      setCustomRemoteServerUrl(localUrl);
-                      setIsTestingBackend(true);
-                      const check = await testBackendConnection(localUrl);
-                      setIsTestingBackend(false);
-                      setBackendTestResult(
-                        check.ok
-                          ? { ok: true, text: `Connected to local Server App (${check.latencyMs}ms)` }
-                          : { ok: false, text: check.error || 'Local Server App not reachable on 127.0.0.1:3000.' }
-                      );
-                      if (check.ok) onRefreshData();
-                    }}
-                    disabled={isTestingBackend}
-                    className="px-3 py-1.5 rounded-lg bg-sky-300/15 hover:bg-sky-300/25 text-sky-200 border border-sky-300/35 cursor-pointer font-medium disabled:opacity-50"
-                  >
-                    Connect Local Server App
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={handleResetBackendDefault}

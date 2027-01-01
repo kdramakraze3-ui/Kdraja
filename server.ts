@@ -2,10 +2,9 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import fs from 'fs';
 import http from 'http';
-import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { Readable } from 'stream';
+import { Readable, Transform } from 'stream';
 import zlib from 'zlib';
 import { db } from './server/db.js';
 import { tmdb } from './server/tmdb.js';
@@ -71,6 +70,7 @@ import {
   hasFfmpegBinary,
   getServerCodecInventory
 } from './server/stream-transmux.js';
+import { memoryRangeCache, mirrorHealthTracker } from './server/stream-resolver-fast.js';
 import { isHubCloudUrl, resolveHubCloudStream } from './server/hubcloud.js';
 import { torrentEngine } from './server/torrent-engine.js';
 import { movieSeriesPagesService } from './server/movie-series-pages.js';
@@ -271,132 +271,6 @@ app.post('/api/owner-auth/reset-password', (req: Request, res: Response) => {
   res.status(result.status).json(result);
 });
 
-const SERVER_STARTED_AT = Date.now();
-let serverPowerOnline = true;
-let setMainServerPowerRef: ((online: boolean) => Promise<{ ok: boolean; running: boolean; port: number }>) | null = null;
-
-function getLanIpAddresses(): string[] {
-  const ips: string[] = [];
-  const linkLocal: string[] = [];
-  try {
-    const nets = os.networkInterfaces();
-    for (const entries of Object.values(nets)) {
-      for (const net of entries || []) {
-        if (!net || net.internal) continue;
-        if (net.family === 'IPv4' || (net.family as any) === 4) {
-          if (net.address.startsWith('169.254.')) {
-            linkLocal.push(net.address);
-          } else {
-            ips.push(net.address);
-          }
-        }
-      }
-    }
-  } catch {}
-  return Array.from(new Set(ips.length > 0 ? ips : linkLocal));
-}
-
-function resolveServerUiDir(): string | null {
-  const candidates = [
-    path.resolve(__dirname, 'server-ui'),
-    path.resolve(process.cwd(), 'server-ui'),
-    path.resolve(__dirname, '..', 'server-ui'),
-  ];
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, 'index.html'))) {
-      return dir;
-    }
-  }
-  return null;
-}
-
-// Standby gate when server power is toggled OFF from /server-console
-app.use('/api', (req: Request, res: Response, next) => {
-  if (serverPowerOnline) return next();
-  if (req.path.startsWith('/server-console')) return next();
-  if (req.path === '/health') {
-    return res.status(503).json({
-      status: 'stopped',
-      online: false,
-      timestamp: new Date().toISOString(),
-      service: 'Pineapple+ Server',
-    });
-  }
-  return res.status(503).json({
-    error: 'Server is currently turned off in Server Console.',
-    status: 'stopped',
-    online: false,
-  });
-});
-
-app.get(['/server-console', '/server-console/'], (_req: Request, res: Response) => {
-  const serverUiDir = resolveServerUiDir();
-  if (serverUiDir) {
-    return res.sendFile(path.join(serverUiDir, 'index.html'));
-  }
-  return res.status(404).send('Server console UI bundle not found.');
-});
-
-app.get('/api/server-console/info', async (_req: Request, res: Response) => {
-  const ffmpegReady = await hasFfmpegBinary().catch(() => false);
-  const staticDir = resolveStaticFrontendDir();
-  const hasStaticApp =
-    process.env.PINEAPPLE_SERVER_ONLY !== '1' &&
-    fs.existsSync(path.join(staticDir, 'index.html'));
-  const boundPort = Number((globalThis as any).__pineappleBoundPort || PORT);
-  const lanIps = getLanIpAddresses();
-  res.json({
-    ok: true,
-    online: serverPowerOnline,
-    status: serverPowerOnline ? 'online' : 'stopped',
-    service: 'PINEAPPLE+ Server',
-    port: boundPort,
-    lanIps,
-    urls: {
-      local: `http://127.0.0.1:${boundPort}`,
-      webApp: `http://127.0.0.1:${boundPort}/`,
-      console: `http://127.0.0.1:${boundPort}/server-console`,
-      lan: lanIps.map(ip => `http://${ip}:${boundPort}`),
-    },
-    startedAt: new Date(SERVER_STARTED_AT).toISOString(),
-    uptimeSec: Math.max(0, Math.floor((Date.now() - SERVER_STARTED_AT) / 1000)),
-    architecture: hasStaticApp ? 'unified' : 'standalone-server',
-    clientServed: hasStaticApp,
-    mobileNode: process.env.PINEAPPLE_MOBILE_NODE === '1',
-    platform: process.platform,
-    arch: process.arch,
-    nodeVersion: process.version,
-    capabilities: {
-      ffmpeg: ffmpegReady,
-      transmux: ffmpegReady,
-      proxy: true,
-      torrent: true,
-      multiAudioProbe: true,
-    },
-  });
-});
-
-app.post('/api/server-console/power', async (req: Request, res: Response) => {
-  const action = String(req.body?.action || '').toLowerCase();
-  const targetOnline = action === 'stop' ? false : action === 'start' ? true : !serverPowerOnline;
-  serverPowerOnline = targetOnline;
-  if (setMainServerPowerRef && process.env.PINEAPPLE_MOBILE_NODE === '1') {
-    const out = await setMainServerPowerRef(targetOnline);
-    return res.json({
-      ok: out.ok,
-      online: out.running,
-      status: out.running ? 'online' : 'stopped',
-      port: out.port,
-    });
-  }
-  return res.json({
-    ok: true,
-    online: serverPowerOnline,
-    status: serverPowerOnline ? 'online' : 'stopped',
-    port: Number((globalThis as any).__pineappleBoundPort || PORT),
-  });
-});
-
 // 1. Health & Status
 app.get('/api/health', async (_req: Request, res: Response) => {
   const [nuvioStatus, ffmpegReady] = await Promise.all([
@@ -404,14 +278,12 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     hasFfmpegBinary().catch(() => false)
   ]);
   const staticDir = resolveStaticFrontendDir();
-  const hasStaticApp =
-    process.env.PINEAPPLE_SERVER_ONLY !== '1' &&
-    fs.existsSync(path.join(staticDir, 'index.html'));
+  const hasStaticApp = fs.existsSync(path.join(staticDir, 'index.html'));
   res.json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
-    service: hasStaticApp ? 'Nuvio Companion Backend' : 'Pineapple+ Standalone Server',
-    architecture: hasStaticApp ? 'unified' : 'standalone-server',
+    service: 'Nuvio Companion Backend',
+    architecture: 'unified',
     clientServed: hasStaticApp,
     capabilities: {
       ffmpeg: ffmpegReady,
@@ -5238,6 +5110,11 @@ app.get('/api/streams/embed-servers', (_req: Request, res: Response) => {
   res.json({ servers: getEmbedServersCatalog() });
 });
 
+app.get('/api/addons/resolver-stats', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(addonService.getResolverStats());
+});
+
 app.get('/api/addons/streams', async (req: Request, res: Response) => {
   try {
     const type = (req.query.type as string) || (req.query.mediaType as string) || 'movie';
@@ -6692,7 +6569,39 @@ app.get('/api/proxy/stream', async (req: Request, res: Response) => {
     let lastStatus = 502;
     let lastError = 'Streaming proxy failed';
 
-    for (const fetchUrl of safe.candidates) {
+    const orderedCandidates = mirrorHealthTracker.orderByHealth(
+      safe.candidates,
+      (candidate) => candidate
+    );
+    const canUseRamCache =
+      req.method === 'GET' && !isDashManifestUrl && (isHlsSegment || Boolean(boundedRange));
+
+    for (const fetchUrl of orderedCandidates) {
+      const ramKey = canUseRamCache ? `${fetchUrl}|${boundedRange || 'full'}` : '';
+      if (ramKey) {
+        const cached = memoryRangeCache.get(ramKey);
+        if (cached) {
+          clearTimeout(timeout);
+          res.status(cached.status);
+          for (const [k, v] of Object.entries(cached.headers)) {
+            res.setHeader(k, v);
+          }
+          if (!res.getHeader('accept-ranges')) {
+            res.setHeader('Accept-Ranges', 'bytes');
+          }
+          res.setHeader('Cache-Control', isHlsSegment ? 'private, max-age=60' : 'no-store');
+          res.setHeader('X-Accel-Buffering', 'no');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Authorization');
+          res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+          res.setHeader('X-Cache', 'RAM-HIT');
+          res.end(cached.body);
+          return;
+        }
+      }
+
+      const attemptStart = Date.now();
       try {
         const forwardHeaders: Record<string, string> = {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
@@ -6863,11 +6772,13 @@ app.get('/api/proxy/stream', async (req: Request, res: Response) => {
           upstreamCt.includes('text/html')
         ) {
           lastStatus = upstream.status === 428 ? 403 : (upstream.status || 502);
+          mirrorHealthTracker.recordFailure(fetchUrl);
           if (!bodyConsumed) {
             try { await upstream.body?.cancel(); } catch {}
           }
           continue;
         }
+        mirrorHealthTracker.recordSuccess(fetchUrl, Date.now() - attemptStart);
 
         const finalUpstreamUrl = upstream.url || fetchUrl;
         const lowerFinalUrl = finalUpstreamUrl.toLowerCase();
@@ -6932,7 +6843,7 @@ app.get('/api/proxy/stream', async (req: Request, res: Response) => {
           res.setHeader('Content-Type', 'application/dash+xml');
         }
 
-        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Cache-Control', isHlsSegment ? 'private, max-age=60' : 'no-store');
         res.setHeader('X-Accel-Buffering', 'no');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
@@ -6953,6 +6864,55 @@ app.get('/api/proxy/stream', async (req: Request, res: Response) => {
               try { nodeStream.destroy(); } catch {}
             }
           });
+          const upstreamLen = parseInt(upstream.headers.get('content-length') || '', 10);
+          const shouldCacheInRam =
+            Boolean(ramKey) &&
+            (upstream.status === 206 || (isHlsSegment && upstream.status === 200)) &&
+            Number.isFinite(upstreamLen) &&
+            upstreamLen > 0 &&
+            upstreamLen <= 4 * 1024 * 1024;
+          if (shouldCacheInRam) {
+            const copiedHeaders: Record<string, string> = {};
+            for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+              const val = res.getHeader(h);
+              if (val !== undefined) copiedHeaders[h] = String(val);
+            }
+            const chunks: Buffer[] = [];
+            let bufferedBytes = 0;
+            let overflowed = false;
+            const tee = new Transform({
+              transform(chunk, _enc, cb) {
+                if (!overflowed) {
+                  const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                  bufferedBytes += buf.length;
+                  if (bufferedBytes <= 4 * 1024 * 1024) {
+                    chunks.push(buf);
+                  } else {
+                    overflowed = true;
+                    chunks.length = 0;
+                  }
+                }
+                cb(null, chunk);
+              },
+              flush(cb) {
+                if (
+                  !overflowed &&
+                  !controller.signal.aborted &&
+                  chunks.length > 0 &&
+                  bufferedBytes === upstreamLen &&
+                  bufferedBytes <= 4 * 1024 * 1024
+                ) {
+                  memoryRangeCache.set(ramKey, Buffer.concat(chunks, bufferedBytes), upstream.status, copiedHeaders);
+                }
+                cb();
+              }
+            });
+            tee.on('error', () => {
+              if (!res.writableEnded) res.end();
+            });
+            nodeStream.pipe(tee).pipe(res);
+            return;
+          }
           nodeStream.pipe(res);
           return;
         } else {
@@ -6960,6 +6920,7 @@ app.get('/api/proxy/stream', async (req: Request, res: Response) => {
           return res.send(Buffer.from(arrayBuffer));
         }
       } catch (innerErr: any) {
+        mirrorHealthTracker.recordFailure(fetchUrl);
         lastError = innerErr?.message || lastError;
       }
     }
@@ -7428,7 +7389,6 @@ registerEditorialRoutes(app);
 // Vite Middleware for Development / Static file serving for Compiled & Production Builds
 function resolveStaticFrontendDir(): string {
   const candidates = [
-    path.resolve(__dirname, 'web'),
     path.resolve(__dirname, 'public'),
     path.resolve(process.cwd(), 'dist', 'public'),
     path.resolve(__dirname, 'dist', 'public'),
@@ -7445,27 +7405,23 @@ function resolveStaticFrontendDir(): string {
 
 async function startServer() {
   const isMobileNode = process.env.PINEAPPLE_MOBILE_NODE === '1';
-  const isServerOnlyEnv = process.env.PINEAPPLE_SERVER_ONLY === '1';
   const isCompiledServer =
     isMobileNode ||
-    isServerOnlyEnv ||
     __filename.endsWith('.mjs') ||
     __filename.endsWith('.cjs') ||
     __filename.endsWith('.js');
   const shouldServeCompiledApp = isProd || isCompiledServer;
 
-  let servingStaticClient = false;
-  if (!shouldServeCompiledApp && !isServerOnlyEnv) {
+  if (!shouldServeCompiledApp) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa'
     });
     app.use(vite.middlewares);
-    servingStaticClient = true;
   } else {
     const staticDir = resolveStaticFrontendDir();
-    if (!isServerOnlyEnv && fs.existsSync(path.join(staticDir, 'index.html'))) {
+    if (fs.existsSync(path.join(staticDir, 'index.html'))) {
       app.use('/nodejs', (_req: Request, res: Response) => {
         res.status(404).end();
       });
@@ -7473,25 +7429,11 @@ async function startServer() {
       app.get('*', (_req: Request, res: Response) => {
         res.sendFile(path.join(staticDir, 'index.html'));
       });
-      servingStaticClient = true;
-    } else {
-      app.get('/', (_req: Request, res: Response) => {
-        res.json({
-          service: 'Pineapple+ Standalone Server',
-          status: 'running',
-          architecture: 'standalone-server',
-          healthEndpoint: '/api/health',
-          port: Number((globalThis as any).__pineappleBoundPort || PORT),
-          message: 'Connect your Pineapple+ Client app or Android APK to this server URL.'
-        });
-      });
     }
   }
 
   const bindHost = process.env.HOST || '0.0.0.0';
-  const modeLabel = !servingStaticClient
-    ? 'standalone-server'
-    : isMobileNode
+  const modeLabel = isMobileNode
     ? 'mobile-apk-node'
     : shouldServeCompiledApp
     ? 'compiled'
@@ -7499,15 +7441,12 @@ async function startServer() {
 
   const notifyReady = (boundPort: number) => {
     (globalThis as any).__pineappleBoundPort = boundPort;
-    const prefix = servingStaticClient ? '[Nuvio Companion] Unified server+app' : '[Pineapple Server] Standalone API server';
-    console.log(`${prefix} (${modeLabel}) running on http://${bindHost}:${boundPort}`);
+    console.log(`[Nuvio Companion] Unified app+server (${modeLabel}) running on http://${bindHost}:${boundPort}`);
     const readyHook = (globalThis as any).__pineappleMobileServerReady;
     if (typeof readyHook === 'function') {
       readyHook(boundPort);
     }
   };
-
-  let activeHttpServer: http.Server | null = null;
 
   const configureHttpTimeouts = (srv: http.Server) => {
     // Disable Node's default 5-minute requestTimeout so continuous video streams never drop mid-playback,
@@ -7518,136 +7457,49 @@ async function startServer() {
     srv.headersTimeout = 66_000;
   };
 
-  const bindMainServer = (): Promise<number> => {
-    if (activeHttpServer && activeHttpServer.listening) {
-      const addr = activeHttpServer.address();
-      const p = addr && typeof addr === 'object' ? addr.port : Number(PORT);
-      return Promise.resolve(p);
-    }
-    return new Promise(resolve => {
-      const srv = app.listen(Number(PORT), bindHost, () => {
-        activeHttpServer = srv;
-        const addr = srv.address();
-        const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
-        notifyReady(actualPort);
-        resolve(actualPort);
-      });
-      configureHttpTimeouts(srv);
+  await new Promise<number>(resolve => {
+    const srv = app.listen(Number(PORT), bindHost, () => {
+      const addr = srv.address();
+      const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
+      notifyReady(actualPort);
+      resolve(actualPort);
+    });
+    configureHttpTimeouts(srv);
 
-      srv.on('error', async (err: any) => {
-        if (isMobileNode && err?.code === 'EADDRINUSE') {
-          try {
-            const probe = await fetch(`http://127.0.0.1:${Number(PORT)}/api/health`, {
-              signal: AbortSignal.timeout(1500)
-            });
-            if (probe.ok) {
-              notifyReady(Number(PORT));
-              resolve(Number(PORT));
-              return;
-            }
-          } catch {}
-
-          const fallbackServer = app.listen(0, '127.0.0.1', () => {
-            activeHttpServer = fallbackServer;
-            const addr = fallbackServer.address();
-            const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
-            notifyReady(actualPort);
-            resolve(actualPort);
+    srv.on('error', async (err: any) => {
+      if (isMobileNode && err?.code === 'EADDRINUSE') {
+        try {
+          const probe = await fetch(`http://127.0.0.1:${Number(PORT)}/api/health`, {
+            signal: AbortSignal.timeout(1500)
           });
-          configureHttpTimeouts(fallbackServer);
-          fallbackServer.on('error', fallbackErr => {
-            console.error('[Nuvio Companion] Mobile fallback bind failed:', fallbackErr);
-            const errorHook = (globalThis as any).__pineappleMobileServerError;
-            if (typeof errorHook === 'function') errorHook(fallbackErr, 'listen-fallback');
+          if (probe.ok) {
+            notifyReady(Number(PORT));
             resolve(Number(PORT));
-          });
-          return;
-        }
-        console.error('[Nuvio Companion] Server listen error:', err);
-        const errorHook = (globalThis as any).__pineappleMobileServerError;
-        if (typeof errorHook === 'function') errorHook(err, 'listen');
-        resolve(Number(PORT));
-      });
-    });
-  };
-
-  setMainServerPowerRef = async (online: boolean) => {
-    serverPowerOnline = online;
-    if (!online) {
-      if (activeHttpServer) {
-        const toClose = activeHttpServer;
-        activeHttpServer = null;
-        await new Promise<void>(resolve => {
-          try {
-            (toClose as any).closeAllConnections?.();
-            toClose.close(() => resolve());
-            setTimeout(resolve, 600);
-          } catch {
-            resolve();
+            return;
           }
+        } catch {}
+
+        const fallbackServer = app.listen(0, '127.0.0.1', () => {
+          const addr = fallbackServer.address();
+          const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
+          notifyReady(actualPort);
+          resolve(actualPort);
         });
-      }
-      return { ok: true, running: false, port: Number((globalThis as any).__pineappleBoundPort || PORT) };
-    }
-    const bound = await bindMainServer();
-    return { ok: true, running: true, port: bound };
-  };
-
-  if (isMobileNode) {
-    const controlPort = Number(process.env.PINEAPPLE_CONTROL_PORT || 3399);
-    const controlServer = http.createServer((req, res) => {
-      const origin = String(req.headers.origin || '*');
-      res.setHeader('Access-Control-Allow-Origin', origin || '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-      res.setHeader('Content-Type', 'application/json');
-
-      if (req.method === 'OPTIONS') {
-        res.writeHead(204);
-        res.end();
-        return;
-      }
-
-      if (req.method === 'GET' && req.url === '/status') {
-        res.writeHead(200);
-        res.end(
-          JSON.stringify({
-            booted: true,
-            running: Boolean(activeHttpServer && activeHttpServer.listening && serverPowerOnline),
-            port: Number((globalThis as any).__pineappleBoundPort || PORT),
-          })
-        );
-        return;
-      }
-
-      if (req.method === 'POST' && req.url === '/power') {
-        let body = '';
-        req.on('data', chunk => {
-          body += chunk.toString('utf8');
-        });
-        req.on('end', async () => {
-          try {
-            const parsed = body ? JSON.parse(body) : {};
-            const action = String(parsed.action || '').toLowerCase();
-            const wantOnline = action === 'stop' ? false : true;
-            const out = await setMainServerPowerRef!(wantOnline);
-            res.writeHead(200);
-            res.end(JSON.stringify(out));
-          } catch (err: any) {
-            res.writeHead(500);
-            res.end(JSON.stringify({ ok: false, error: err?.message || 'Control error' }));
-          }
+        configureHttpTimeouts(fallbackServer);
+        fallbackServer.on('error', fallbackErr => {
+          console.error('[Nuvio Companion] Mobile fallback bind failed:', fallbackErr);
+          const errorHook = (globalThis as any).__pineappleMobileServerError;
+          if (typeof errorHook === 'function') errorHook(fallbackErr, 'listen-fallback');
+          resolve(Number(PORT));
         });
         return;
       }
-
-      res.writeHead(404);
-      res.end(JSON.stringify({ error: 'Not found' }));
+      console.error('[Nuvio Companion] Server listen error:', err);
+      const errorHook = (globalThis as any).__pineappleMobileServerError;
+      if (typeof errorHook === 'function') errorHook(err, 'listen');
+      resolve(Number(PORT));
     });
-    controlServer.listen(controlPort, '127.0.0.1');
-  }
-
-  await bindMainServer();
+  });
 }
 
 if (!process.env.VERCEL) {

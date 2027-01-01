@@ -1,4 +1,4 @@
-name: Build Android Client APK
+name: Build Android APK
 
 on:
   push:
@@ -31,7 +31,7 @@ on:
         default: 'arm64-v8a'
         type: string
       server_url:
-        description: 'Optional default standalone backend server URL (e.g. https://pineapple.yourdomain.com)'
+        description: 'Optional remote backend server override URL (leave blank for built-in single-app server)'
         required: false
         default: ''
         type: string
@@ -67,12 +67,19 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22
 
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Ensure Android NDK & CMake are installed for embedded Node.js plugin
+        run: |
+          SDKMANAGER=$(find "${ANDROID_HOME}" -name sdkmanager 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --install "ndk;26.3.11579264" "cmake;3.22.1" >/dev/null 2>&1 || true
+          fi
 
       - name: Restore persistent Android debug keystore
         id: debug_keystore_cache
@@ -108,7 +115,7 @@ jobs:
             -storepass android \
             -alias androiddebugkey | grep -E "Alias name:|SHA256:|Valid from:" || true
 
-      - name: Configure safe client-side backend URL only (no private API keys)
+      - name: Configure optional remote server override (no private API keys)
         env:
           INPUT_SERVER_URL: ${{ github.event.inputs.server_url }}
           FALLBACK_SERVER_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
@@ -116,24 +123,55 @@ jobs:
           SERVER_URL="${INPUT_SERVER_URL:-$FALLBACK_SERVER_URL}"
           if [ -n "$SERVER_URL" ]; then
             echo "VITE_API_BASE_URL=${SERVER_URL}" >> .env
-            echo "Configured default remote server URL for client APK."
+            echo "Configured optional default remote server override URL."
           else
-            echo "No default VITE_API_BASE_URL set; APK will start in Standalone Client mode until configured in Settings."
+            echo "No remote override set; APK will run in unified Single App mode with built-in Node.js + FFmpeg."
           fi
 
-      - name: Install dependencies and build separate client web bundle
+      - name: Install dependencies and build unified app + embedded Node.js runtime
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
-          npm run build:app
+          npm install --no-save --legacy-peer-deps @capawesome/capacitor-nodejs@^0.4.0
+          node scripts/build.mjs --with-android-node
           rm -rf ~/.npm
           test -f dist/public/index.html
-          test ! -d dist/public/nodejs
+          test -f dist/public/nodejs/server.cjs
 
-      - name: Sync Android Capacitor project (client-only assets)
+      - name: Sync Android Capacitor project (unified single-app assets + embedded Node.js)
         run: |
-          rm -rf android/app/src/main/jniLibs
-          node scripts/android-configure.mjs
-          test ! -d android/app/src/main/assets/public/nodejs
+          node scripts/android-configure.mjs --with-nodejs
+          test -f android/app/src/main/assets/public/index.html
+          test -f android/app/src/main/assets/public/nodejs/server.cjs
+          grep -q "io.capawesome.capacitorjs.plugins.nodejs.NodejsPlugin" android/app/src/main/assets/capacitor.plugins.json
+          grep -q "capawesome-capacitor-nodejs" android/capacitor.settings.gradle
+          grep -q '"startMode": "manual"' android/app/src/main/assets/capacitor.config.json
+          grep -q '"appId": "com.pineapple.nuvio"' android/app/src/main/assets/capacitor.config.json
+
+      - name: Bundle Android native FFmpeg binary + codecs into unified APK jniLibs
+        env:
+          ABI_SPLITS: ${{ github.event.inputs.abi_splits || 'false' }}
+          REQUESTED_ABIS: ${{ github.event.inputs.abi_filters || 'arm64-v8a' }}
+        run: |
+          if [ "$ABI_SPLITS" = "true" ]; then
+            REQUESTED_ABIS="arm64-v8a,armeabi-v7a,x86_64"
+          fi
+          FFMPEG_RELEASE="https://github.com/husen-hn/ffmpeg-android-binary/releases/download/v2.0.0"
+          IFS=',' read -ra ABIS <<< "$REQUESTED_ABIS"
+          for RAW_ABI in "${ABIS[@]}"; do
+            ABI="$(echo "$RAW_ABI" | xargs)"
+            [ -n "$ABI" ] || continue
+            [ "$ABI" = "x86" ] && continue
+            TMP_FF="/tmp/ffmpeg-android-${ABI}"
+            rm -rf "$TMP_FF" && mkdir -p "$TMP_FF" "android/app/src/main/jniLibs/${ABI}"
+            curl -fsSL "${FFMPEG_RELEASE}/${ABI}.zip" -o "${TMP_FF}/ffmpeg.zip"
+            unzip -q -o "${TMP_FF}/ffmpeg.zip" -d "${TMP_FF}/out"
+            cp "${TMP_FF}/out/${ABI}/bin/ffmpeg" "android/app/src/main/jniLibs/${ABI}/libffmpeg.so"
+            chmod 755 "android/app/src/main/jniLibs/${ABI}/libffmpeg.so"
+            cp "${TMP_FF}/out/${ABI}/lib/"*.so "android/app/src/main/jniLibs/${ABI}/"
+            chmod 755 "android/app/src/main/jniLibs/${ABI}/"*.so
+            ls -lh "android/app/src/main/jniLibs/${ABI}/"
+            rm -rf "$TMP_FF"
+          done
 
       - name: Bundle optional native libass/libmpv binaries into APK jniLibs
         continue-on-error: true
@@ -253,7 +291,7 @@ jobs:
           done
           echo "Pruned ${PRUNED} previous workflow artifact(s)."
 
-      - name: Publish APK release assets to GitHub Releases (Separate Client APK)
+      - name: Publish unified APK release assets to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_CHANNEL: ${{ github.event.inputs.release_channel || 'stable' }}
@@ -281,21 +319,20 @@ jobs:
           if [ "$BUILD_TYPE" = "release" ]; then
             PKG_ID="com.pineapple.nuvio"
           fi
-          TITLE="PINEAPPLE+ ${CHANNEL_LABEL} Client APK v${VERSION_NAME} (Build #${{ github.run_number }})"
+          TITLE="PINEAPPLE+ ${CHANNEL_LABEL} Unified APK v${VERSION_NAME} (Build #${{ github.run_number }})"
           CERT_SHA256=$(grep -m1 "certificate SHA-256 digest:" /tmp/apksigner.txt 2>/dev/null | sed 's/.*digest: //' || echo "unknown")
           CHECKSUMS=$(cat "${STAGE_DIR}/SHA256SUMS.txt" 2>/dev/null || echo "unavailable")
           NOTES=$(printf '%s\n' \
-            "**PINEAPPLE+ Separate Android Client APK** · Channel: \`${CHANNEL_LABEL}\` · Build: \`#${{ github.run_number }}\` · Commit: \`${GITHUB_SHA::7}\`" \
+            "**PINEAPPLE+ Unified Android APK (Single App Mode)** · Channel: \`${CHANNEL_LABEL}\` · Build: \`#${{ github.run_number }}\` · Commit: \`${GITHUB_SHA::7}\`" \
             "Package: \`${PKG_ID}\` · Variant: \`${BUILD_TYPE}\` · ABIs: \`${ABI_SUMMARY}\` · Cert SHA-256: \`${CERT_SHA256}\`" \
             "" \
             "### Architecture" \
-            "- Thin pure-client APK (no embedded Node.js runtime). Connect to your standalone PINEAPPLE+ server URL in Settings or run in Standalone Client mode." \
+            "- Single unified APK containing the full PINEAPPLE+ app, built-in Node.js backend, native Android FFmpeg codecs, proxy, torrent engine, and native ExoPlayer hardware fallback." \
             "" \
             "### Which APK should I install?" \
             "- **arm64-v8a** *(Recommended)* — Modern 64-bit Android phones, tablets, Nvidia Shield & Android TV" \
             "- **armeabi-v7a** — Older 32-bit ARM phones, Fire TV sticks & budget TV boxes" \
             "- **x86_64** — 64-bit emulators, Chromebooks & Intel/AMD hardware" \
-            "- **x86** — Legacy 32-bit Intel emulators" \
             "- **universal** — All architectures bundled in one APK" \
             "" \
             "### SHA-256 Checksums" \
@@ -318,7 +355,7 @@ jobs:
               --target "${GITHUB_REF_NAME:-main}"
           fi
           RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
-          echo "### Android Client APK Published (${CHANNEL_LABEL})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Unified Android APK Published (${CHANNEL_LABEL})" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release page: ${RELEASE_URL}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Package: \`${PKG_ID}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- ABIs: \`${ABI_SUMMARY}\`" >> "$GITHUB_STEP_SUMMARY"

@@ -16,6 +16,12 @@ import { animeTvdbMapper } from './anime-tvdb-mapper.js';
 import { resolver } from './resolver.js';
 import { isHubCloudUrl, resolveHubCloudStream } from './hubcloud.js';
 import { IS_SERVERLESS } from './stream-transmux.js';
+import {
+  TwoTierSwrCache,
+  fanOutWithSoftGrace,
+  mirrorHealthTracker,
+  memoryRangeCache
+} from './stream-resolver-fast.js';
 import { clearStreailerCache, STREAILER_ADDON_ID, STREAILER_MANIFEST_URL } from './streailer.js';
 import {
   ASIAN_DRAMA_ADDON_ID,
@@ -2929,10 +2935,26 @@ function sanitizeAddonUrl(raw: string): string {
 class AddonService {
   private installedAddons: InstalledAddon[] = [];
   private initialized = false;
-  private streamResolveCache = new Map<string, { items: AddonStreamItem[]; expiry: number }>();
+  private streamResolveCache = new TwoTierSwrCache<AddonStreamItem[]>({
+    name: 'stream_resolve_cache',
+    freshTtlMs: 30 * 1000,
+    staleTtlMs: 10 * 60 * 1000,
+    maxRamEntries: 250,
+    maxDiskEntries: 500,
+    debounceWriteMs: 2_000,
+    isExpired: (items) => !Array.isArray(items) || items.length === 0 || areServerStreamItemsExpired(items)
+  });
   private inFlightResolveMap = new Map<string, Promise<AddonStreamItem[]>>();
   private catalogCache = new Map<string, { items: any[]; expiry: number }>();
   private animeIdCache = new Map<string, { malId?: number; kitsuId?: number; anilistId?: number; expiry: number }>();
+
+  getResolverStats() {
+    return {
+      cache: this.streamResolveCache.getStats(),
+      mirrors: mirrorHealthTracker.getSnapshot(20),
+      ramRangeCache: memoryRangeCache.getStats()
+    };
+  }
 
   private async resolveAnimeExternalIds(
     tmdbId: number | undefined,
@@ -4613,12 +4635,27 @@ class AddonService {
 
     const cacheKey = `${mediaType}:${effectiveTmdbId || imdbId || id}:${season}:${episode}:${selectedAudio}`;
     if (!forceRefresh) {
-      const cachedStreams = this.streamResolveCache.get(cacheKey);
-      if (cachedStreams && cachedStreams.expiry > Date.now() && !areServerStreamItemsExpired(cachedStreams.items)) {
-        return cachedStreams.items;
+      const lookup = this.streamResolveCache.lookup(cacheKey);
+      if (lookup.state === 'fresh' && lookup.value) {
+        return lookup.value;
       }
-      if (cachedStreams) {
-        this.streamResolveCache.delete(cacheKey);
+      if (lookup.state === 'stale' && lookup.value) {
+        // Stale-While-Revalidate: return cached list immediately and refresh in background
+        this.streamResolveCache.triggerBackgroundRevalidate(cacheKey, async () => {
+          await this.resolveStreams(
+            mediaTypeInput,
+            id,
+            seasonNumberInput,
+            episodeNumberInput,
+            titleInput,
+            tmdbIdInput,
+            tvdbIdInput,
+            imdbIdInput,
+            audioInput,
+            true
+          );
+        });
+        return lookup.value;
       }
     } else {
       this.streamResolveCache.delete(cacheKey);
@@ -4737,7 +4774,6 @@ class AddonService {
 
     if (externalStreamAddons.length > 0) {
       try {
-        const collectedExternal: AddonStreamItem[] = [];
         const animeIds = await this.resolveAnimeExternalIds(tmdbId, imdbId, mediaType, season).catch(() => ({
           malId: undefined,
           kitsuId: undefined,
@@ -4745,34 +4781,40 @@ class AddonService {
         }));
         const overallDeadlineMs = IS_SERVERLESS ? 22000 : 35000;
         const remainingForExternalMs = Math.max(8000, overallDeadlineMs - (Date.now() - resolveStartMs));
+        const softGraceMs = IS_SERVERLESS ? 2200 : 2800;
 
-        const queryPromises = externalStreamAddons.map(addon =>
-          this.fetchAddonStreams(addon, mediaType, {
-            tmdbId,
-            tvdbId,
-            imdbId,
-            malId: animeIds.malId,
-            kitsuId: animeIds.kitsuId,
-            anilistId: animeIds.anilistId,
-            season,
-            episode,
-            title
-          })
-            .then(items => {
-              if (Array.isArray(items) && items.length > 0) {
-                collectedExternal.push(...items);
+        const fanOut = await fanOutWithSoftGrace(
+          externalStreamAddons.map(addon => ({
+            id: addon.manifestUrl || addon.id,
+            run: () =>
+              this.fetchAddonStreams(addon, mediaType, {
+                tmdbId,
+                tvdbId,
+                imdbId,
+                malId: animeIds.malId,
+                kitsuId: animeIds.kitsuId,
+                anilistId: animeIds.anilistId,
+                season,
+                episode,
+                title
+              })
+          })),
+          {
+            softGraceMs,
+            hardDeadlineMs: remainingForExternalMs,
+            minResultsForGrace: 1,
+            onTaskSettled: (taskId, outcome) => {
+              if (outcome.ok && outcome.count > 0) {
+                mirrorHealthTracker.recordSuccess(taskId, outcome.latencyMs);
+              } else if (!outcome.ok) {
+                mirrorHealthTracker.recordFailure(taskId);
               }
-            })
-            .catch(() => {})
+            }
+          }
         );
 
-        await Promise.race([
-          Promise.allSettled(queryPromises),
-          new Promise<void>(resolve => setTimeout(resolve, remainingForExternalMs))
-        ]);
-
-        if (collectedExternal.length > 0) {
-          streams.push(...collectedExternal);
+        if (fanOut.items.length > 0) {
+          streams.push(...fanOut.items);
         }
       } catch (err) {
         console.warn('[Addons] Error querying external addon streams:', err);
@@ -4899,12 +4941,16 @@ class AddonService {
           lowerRaw.includes('.workers.dev') ||
           metaLower.includes('hdhub') ||
           metaLower.includes('hubcdn');
+        const verifyStart = Date.now();
         const alive = await verifyDirectMediaUrlLive(
           rawUrl,
           Math.min(hcDeadlineMs, IS_SERVERLESS ? 5500 : 8000),
           { ignoreQuotaStatuses }
         );
-        if (!alive) {
+        if (alive) {
+          mirrorHealthTracker.recordSuccess(rawUrl, Date.now() - verifyStart);
+        } else {
+          mirrorHealthTracker.recordFailure(rawUrl);
           deadStreamIndices.add(idx);
         }
       });
@@ -5081,7 +5127,13 @@ class AddonService {
     const candidates = Array.from(byCanonicalUrl.values()).sort((a, b) => {
       const rDiff = rankStream(a) - rankStream(b);
       if (rDiff !== 0) return rDiff;
-      // Within same rank, prefer fresher signed URLs
+      // Within same rank, prefer healthier/faster mirrors before falling back to expiry
+      const healthA = mirrorHealthTracker.getHealthScore(a.directUrl || a.url || '');
+      const healthB = mirrorHealthTracker.getHealthScore(b.directUrl || b.url || '');
+      if (healthA !== healthB && (healthA !== 0 || healthB !== 0)) {
+        return healthB - healthA;
+      }
+      // Then prefer fresher signed URLs
       const expA = getStreamItemExpiryMs(a) ?? Number.MAX_SAFE_INTEGER;
       const expB = getStreamItemExpiryMs(b) ?? Number.MAX_SAFE_INTEGER;
       return expB - expA;
@@ -5131,15 +5183,16 @@ class AddonService {
     }
 
     if (deduped.length > 0 && !areServerStreamItemsExpired(deduped)) {
+      const now = Date.now();
       const earliestUrlExp = getEarliestStreamExpiryMs(deduped);
-      const cacheExpiry =
-        earliestUrlExp !== null
-          ? Math.min(Date.now() + 30 * 1000, earliestUrlExp - 120_000)
-          : Date.now() + 30 * 1000;
-      if (cacheExpiry > Date.now() + 5_000) {
-        this.streamResolveCache.set(cacheKey, {
-          items: deduped,
-          expiry: cacheExpiry
+      const maxUrlBound = earliestUrlExp !== null ? earliestUrlExp - 120_000 : Infinity;
+      const freshUntil = Math.min(now + 30 * 1000, maxUrlBound);
+      const staleUntil = Math.min(now + 10 * 60 * 1000, maxUrlBound);
+      if (staleUntil > now + 5_000) {
+        this.streamResolveCache.set(cacheKey, deduped, {
+          now,
+          freshUntil: Math.max(now + 1_000, freshUntil),
+          staleUntil
         });
       }
     }

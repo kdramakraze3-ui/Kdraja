@@ -8,6 +8,7 @@ import path from 'path';
 import { createRequire } from 'module';
 import { Request, Response } from 'express';
 import { invalidateHubCloudCache, isHubCloudUrl, resolveHubCloudStream } from './hubcloud.js';
+import { memoryRangeCache, mirrorHealthTracker } from './stream-resolver-fast.js';
 
 const nodeRequire = createRequire(
   typeof import.meta?.url === 'string' && import.meta.url
@@ -2455,8 +2456,37 @@ async function directProxyStreamFallback(
     forwardHeaders.Range = rangeHeader;
   }
 
+  const orderedCandidates = mirrorHealthTracker.orderByHealth(
+    resolved.candidates,
+    (candidate) => candidate
+  );
+  const canUseRamCache = req.method === 'GET' && Boolean(rangeHeader);
+
   let lastStatus = 502;
-  for (const candidate of resolved.candidates) {
+  for (const candidate of orderedCandidates) {
+    const ramKey = canUseRamCache ? `${candidate}|${rangeHeader}` : '';
+    if (ramKey) {
+      const cached = memoryRangeCache.get(ramKey);
+      if (cached) {
+        res.status(cached.status);
+        for (const [k, v] of Object.entries(cached.headers)) {
+          res.setHeader(k, v);
+        }
+        if (!res.getHeader('accept-ranges')) {
+          res.setHeader('Accept-Ranges', 'bytes');
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, Content-Type');
+        res.setHeader('X-Stream-Engine', 'direct-range-proxy');
+        res.setHeader('X-Cache', 'RAM-HIT');
+        res.end(cached.body);
+        return;
+      }
+    }
+
+    const attemptStart = Date.now();
     try {
       const candidateHeaders = { ...forwardHeaders };
       try {
@@ -2486,9 +2516,11 @@ async function directProxyStreamFallback(
       }
       if (!upstream.ok && upstream.status !== 206) {
         lastStatus = upstream.status || 502;
+        mirrorHealthTracker.recordFailure(candidate);
         try { await upstream.body?.cancel(); } catch {}
         continue;
       }
+      mirrorHealthTracker.recordSuccess(candidate, Date.now() - attemptStart);
       res.status(upstream.status);
       const copyHeaders = [
         'content-type',
@@ -2498,9 +2530,13 @@ async function directProxyStreamFallback(
         'etag',
         'last-modified'
       ];
+      const copiedHeaderMap: Record<string, string> = {};
       for (const h of copyHeaders) {
         const val = upstream.headers.get(h);
-        if (val) res.setHeader(h, val);
+        if (val) {
+          res.setHeader(h, val);
+          copiedHeaderMap[h] = val;
+        }
       }
       if (!upstream.headers.get('accept-ranges')) {
         res.setHeader('Accept-Ranges', 'bytes');
@@ -2515,6 +2551,55 @@ async function directProxyStreamFallback(
         res.end();
         return;
       }
+      const contentLen = parseInt(upstream.headers.get('content-length') || '', 10);
+      const shouldCacheChunk =
+        Boolean(ramKey) &&
+        upstream.status === 206 &&
+        Number.isFinite(contentLen) &&
+        contentLen > 0 &&
+        contentLen <= 4 * 1024 * 1024;
+      if (shouldCacheChunk) {
+        const chunks: Buffer[] = [];
+        let bufferedBytes = 0;
+        let overflowed = false;
+        const { Readable, Transform } = await import('stream');
+        const nodeStream = Readable.fromWeb(upstream.body as any);
+        const tee = new Transform({
+          transform(chunk, _enc, cb) {
+            if (!overflowed) {
+              const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+              bufferedBytes += buf.length;
+              if (bufferedBytes <= 4 * 1024 * 1024) {
+                chunks.push(buf);
+              } else {
+                overflowed = true;
+                chunks.length = 0;
+              }
+            }
+            cb(null, chunk);
+          },
+          flush(cb) {
+            if (
+              !overflowed &&
+              !controller.signal.aborted &&
+              chunks.length > 0 &&
+              bufferedBytes === contentLen &&
+              bufferedBytes <= 4 * 1024 * 1024
+            ) {
+              memoryRangeCache.set(ramKey, Buffer.concat(chunks, bufferedBytes), upstream.status, copiedHeaderMap);
+            }
+            cb();
+          }
+        });
+        nodeStream.on('error', () => {
+          if (!res.writableEnded) res.end();
+        });
+        tee.on('error', () => {
+          if (!res.writableEnded) res.end();
+        });
+        nodeStream.pipe(tee).pipe(res);
+        return;
+      }
       const { Readable } = await import('stream');
       const nodeStream = Readable.fromWeb(upstream.body as any);
       nodeStream.on('error', () => {
@@ -2523,6 +2608,7 @@ async function directProxyStreamFallback(
       nodeStream.pipe(res);
       return;
     } catch {
+      mirrorHealthTracker.recordFailure(candidate);
       // try next candidate
     }
   }
@@ -2812,10 +2898,12 @@ export async function streamTransmuxedMp4(
       const isServerless = Boolean(process.env.VERCEL);
       const isMobileNode = process.env.PINEAPPLE_MOBILE_NODE === '1';
       const cpuCount = Math.max(1, os.cpus()?.length || 2);
-      const transcodeThreads = Math.max(1, Math.min(2, Math.floor(cpuCount / 2) || 1));
+      const transcodeThreads = isServerless || isMobileNode
+        ? Math.max(1, Math.min(2, Math.floor(cpuCount / 2) || 1))
+        : Math.max(2, Math.min(4, cpuCount - 1 || 2));
       args.push('-threads', String(transcodeThreads));
       if (probe.width > 1280 || probe.height > 720) {
-        args.push('-vf', "scale='min(1280,iw)':-2");
+        args.push('-sws_flags', 'fast_bilinear', '-vf', "scale='min(1280,iw)':-2");
       }
       if (caps.h264Encoder === 'h264_mediacodec') {
         args.push(
@@ -3535,7 +3623,10 @@ async function runHlsSegmentEncode(
   // past frames backward at segment boundaries. Always decode & re-encode with accurate_seek so every segment
   // begins at exact startSec; pure H.264 stream-copy uses continuous /api/proxy/transmux? instead.
   if (hasVideo) {
-    const transcodeThreads = Math.max(1, Math.min(2, Math.floor(SERVER_CPU_COUNT / 2) || 1));
+    const isMobileNode = process.env.PINEAPPLE_MOBILE_NODE === '1';
+    const transcodeThreads = IS_SERVERLESS || isMobileNode
+      ? Math.max(1, Math.min(2, Math.floor(SERVER_CPU_COUNT / 2) || 1))
+      : Math.max(2, Math.min(4, SERVER_CPU_COUNT - 1 || 2));
     args.push('-threads', String(transcodeThreads));
     const is4kSource = sourceWidth >= 2560 || sourceHeight >= 1440;
     const maxW = IS_SERVERLESS ? 768 : is4kSource ? 960 : 1280;

@@ -146,19 +146,13 @@ function main() {
   const capConfig = JSON.parse(fs.readFileSync(path.resolve(rootDir, 'capacitor.config.json'), 'utf8'));
   const syncedCapConfig = JSON.parse(JSON.stringify(capConfig));
   if (includeNodejs) {
-    syncedCapConfig.appId = process.env.PINEAPPLE_APP_ID || 'com.pineapple.nuvio.server';
-    syncedCapConfig.appName = process.env.PINEAPPLE_APP_NAME || 'PINEAPPLE+ Server';
     syncedCapConfig.plugins = {
       ...(syncedCapConfig.plugins || {}),
       Nodejs: { nodeDir: 'nodejs', startMode: 'manual' },
     };
   }
-  const webDirRel = includeNodejs ? 'dist/server-apk-ui' : (capConfig.webDir || 'dist/public');
-  const webDirAbs = includeNodejs
-    ? (fs.existsSync(path.resolve(rootDir, 'dist/server-apk-ui/index.html'))
-        ? path.resolve(rootDir, 'dist/server-apk-ui')
-        : path.resolve(rootDir, 'server-ui'))
-    : path.resolve(rootDir, webDirRel);
+  const webDirRel = capConfig.webDir || 'dist/public';
+  const webDirAbs = path.resolve(rootDir, webDirRel);
   const referencedAiStudioAssets = collectReferencedAiStudioAssets();
 
   fs.mkdirSync(androidAssetsDir, { recursive: true });
@@ -187,15 +181,8 @@ function main() {
       }
     });
 
-    if (includeNodejs) {
-      const nodejsSrc = path.resolve(rootDir, 'dist/public/nodejs');
-      if (fs.existsSync(nodejsSrc)) {
-        fs.cpSync(nodejsSrc, path.join(androidPublicDir, 'nodejs'), { recursive: true });
-      }
-    }
-
     console.log(
-      `[Android Configure] Synced web assets: ${includeNodejs ? 'server-ui + nodejs(web+runtime)' : webDirRel} -> android/app/src/main/assets/public (nodejs=${includeNodejs ? 'included' : 'excluded'})`
+      `[Android Configure] Synced unified web assets: ${webDirRel} -> android/app/src/main/assets/public (nodejs=${includeNodejs ? 'included' : 'excluded'})`
     );
   } else {
     console.warn(`[Android Configure] Warning: ${webDirRel} does not exist yet. Run "npm run build" before packaging APK/AAB.`);

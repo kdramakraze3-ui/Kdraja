@@ -142,6 +142,29 @@
   "watchHistory": [],
   "continueWatching": [
     {
+      "mediaId": "tt13918446",
+      "title": "Harry Potter",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt13918446?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/d3f8x2dBuKu771enttzDMT5PyfE.jpg",
+      "stillUrl": "https://image.tmdb.org/t/p/w780/ttmNx6dxCA0hIuQwPWuRsTDR2sf.jpg",
+      "mediaType": "tv",
+      "season": 1,
+      "episode": 1,
+      "currentSeason": 1,
+      "currentEpisode": 1,
+      "episodeTitle": "The Boy Who Lived",
+      "currentEpisodeTitle": "The Boy Who Lived",
+      "progress": 1,
+      "progressPercent": 1,
+      "duration": 3690,
+      "totalDurationSeconds": 3690,
+      "playbackSeconds": 20,
+      "completedEpisode": false,
+      "isCatchUp": false,
+      "updatedAt": "2027-01-01T14:05:31.055Z",
+      "lastWatchedAt": "2027-01-01T14:05:31.055Z"
+    },
+    {
       "mediaId": "tmdb-tv-5920",
       "title": "The Mentalist",
       "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt1196946?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
@@ -3012,25 +3035,23 @@
                 "options": [
                   "Drama",
                   "Comedy",
-                  "Adventure",
-                  "Fantasy",
                   "Action",
-                  "Sci-Fi",
                   "Crime",
-                  "Mystery",
+                  "Sci-Fi",
                   "Thriller",
+                  "Adventure",
                   "Animation",
+                  "Fantasy",
+                  "Mystery",
+                  "Documentary",
+                  "Game-Show",
                   "History",
                   "Romance",
-                  "Documentary",
                   "Horror",
                   "Sport",
-                  "Family",
                   "Biography",
-                  "Game-Show",
-                  "Music",
-                  "Musical",
-                  "War"
+                  "Family",
+                  "Western"
                 ],
                 "optionsLimit": 1
               },
@@ -3052,8 +3073,8 @@
                 "name": "skip"
               }
             ],
-            "id": "aicat_because_watched_home_series_v14877924",
-            "name": "Because you watched The Mentalist",
+            "id": "aicat_because_watched_home_series_v14885224",
+            "name": "Because you watched Harry Potter",
             "pageSize": 50,
             "showInHome": true,
             "type": "series"
@@ -3070,6 +3091,19 @@
             "pageSize": 50,
             "showInHome": true,
             "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_because_watched_home_series_v14885225",
+            "name": "Because you watched The Mentalist",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
           },
           {
             "extra": [

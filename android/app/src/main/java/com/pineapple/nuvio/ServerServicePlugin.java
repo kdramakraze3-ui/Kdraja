@@ -11,8 +11,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
- * Capacitor plugin used by the PINEAPPLE+ Server APK UI to toggle the Android
- * background foreground service and launch the 1:1 Web App in an external browser.
+ * Capacitor plugin used by the unified PINEAPPLE+ app to keep the built-in Node.js
+ * backend alive in the background and expose nativeLibraryDir for FFmpeg.
  */
 @CapacitorPlugin(name = "ServerService")
 public class ServerServicePlugin extends Plugin {

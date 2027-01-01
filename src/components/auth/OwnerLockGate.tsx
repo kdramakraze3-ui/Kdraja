@@ -379,7 +379,7 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
           </div>
         </form>
 
-        {/* Compact Expandable Dedicated Backend Server Configuration */}
+        {/* Compact Expandable Server Connection Configuration */}
         <div className="rounded-2xl bg-white/[0.03] border border-white/10 overflow-hidden">
           <button
             type="button"
@@ -388,7 +388,7 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
           >
             <span className="flex items-center gap-2 font-semibold">
               <Server className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>Dedicated Backend Server</span>
+              <span>Server Connection</span>
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
                   isOffline
@@ -417,7 +417,7 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
           {showServerConfig && (
             <div className="px-3.5 pb-3.5 pt-1 flex flex-col gap-2.5 border-t border-white/5">
               <p className="text-[11px] text-stone-400 leading-relaxed">
-                Point this client app to your separate PINEAPPLE+ server (HTTPS or LAN HTTP). Leave blank for default or Standalone Client mode.
+                Leave blank to use the built-in app server, or enter a remote PINEAPPLE+ server URL to override.
               </p>
               <input
                 type="url"

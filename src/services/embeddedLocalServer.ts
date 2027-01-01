@@ -4421,23 +4421,51 @@ function getCapacitorNodejsPlugin(): any {
   }
 }
 
-async function bootServerApkNodeIfAvailable(): Promise<void> {
+async function bootEmbeddedNodeIfAvailable(): Promise<void> {
   if (localNodeBootPromise) return localNodeBootPromise;
   const nodejs = getCapacitorNodejsPlugin();
   if (!nodejs || !isNativeCapacitorApp()) return;
 
   localNodeBootPromise = (async () => {
+    const win = typeof window !== 'undefined' ? (window as any) : null;
+    const serverService = win?.Capacitor?.Plugins?.ServerService || null;
+    let nativeLibraryDir = '';
+    try {
+      if (serverService && typeof serverService.getRuntimeInfo === 'function') {
+        const info = await serverService.getRuntimeInfo();
+        if (typeof info?.nativeLibraryDir === 'string') {
+          nativeLibraryDir = info.nativeLibraryDir.trim().replace(/\/+$/, '');
+        }
+      }
+    } catch {
+      // Ignore if ServerService plugin is unavailable
+    }
+
+    try {
+      if (serverService && typeof serverService.start === 'function') {
+        await serverService.start({ port: 3000 }).catch(() => {});
+      }
+    } catch {
+      // Ignore if foreground service cannot start right now
+    }
+
+    const env: Record<string, string> = {
+      PINEAPPLE_MOBILE_NODE: '1',
+      NODE_ENV: 'production',
+      PORT: '3000',
+    };
+    if (nativeLibraryDir) {
+      env.PINEAPPLE_NATIVE_LIB_DIR = nativeLibraryDir;
+      env.FFMPEG_PATH = `${nativeLibraryDir}/libffmpeg.so`;
+    }
+
     try {
       if (typeof nodejs.start === 'function') {
         await nodejs
           .start({
             script: 'server.cjs',
             args: [],
-            env: {
-              PINEAPPLE_MOBILE_NODE: '1',
-              NODE_ENV: 'production',
-              PORT: '3000',
-            },
+            env,
           })
           .catch(() => {});
       }
@@ -4461,11 +4489,11 @@ export async function probeMobileNodeHealth(): Promise<boolean> {
     return true;
   }
 
-  // If this is the Separate Android Server APK, boot its Node engine first
-  await bootServerApkNodeIfAvailable();
+  // Boot the built-in Node.js runtime bundled inside the unified APK
+  await bootEmbeddedNodeIfAvailable();
 
-  // Check if local Pineapple Server APK or Termux/localhost server is listening on 127.0.0.1:3000
-  const maxAttempts = getCapacitorNodejsPlugin() ? 10 : 1;
+  // Check if the built-in Node.js server (or localhost override) is listening on 127.0.0.1:3000
+  const maxAttempts = getCapacitorNodejsPlugin() ? 15 : 1;
   const originalFetch = getNativeFetch();
   for (let i = 0; i < maxAttempts; i++) {
     try {
@@ -4553,9 +4581,9 @@ function buildBackendOfflineResponse(apiPath: string, backendUrl: string, err?: 
 
 /**
  * Smart fetch wrapper for `/api/*` calls:
- * - If a standalone backend (`pineapple_remote_server_url` or `VITE_API_BASE_URL`) is configured,
- *   routes `/api/*` directly to that separate server.
- * - On native Android APK without a remote server configured, runs in standalone client mode cleanly.
+ * - If an optional remote server (`pineapple_remote_server_url` or `VITE_API_BASE_URL`) is set,
+ *   routes `/api/*` to that server; otherwise inside the unified Android APK it routes to the
+ *   built-in Node.js server on `127.0.0.1:3000` (with standalone fallback if unavailable).
  * - On Web served by Express (`npm run dev` or `node dist/server.mjs`), routes to same-origin Express.
  */
 export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -4636,7 +4664,8 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 }
 
 /**
- * Initializes client-side API routing cleanly without booting any on-device Node process.
+ * Initializes client-side API routing and boots the built-in Node.js runtime when present
+ * inside the unified Android APK.
  */
 export function installEmbeddedLocalServer() {
   if (installed || typeof window === 'undefined') return;
