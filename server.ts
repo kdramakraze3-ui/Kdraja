@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import fs from 'fs';
+import http from 'http';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { Readable } from 'stream';
@@ -267,6 +269,132 @@ app.post('/api/owner-auth/reset-password', (req: Request, res: Response) => {
   const { newOwnerId, newPassword } = req.body || {};
   const result = resetOwnerCredentials(newOwnerId, newPassword, req, res);
   res.status(result.status).json(result);
+});
+
+const SERVER_STARTED_AT = Date.now();
+let serverPowerOnline = true;
+let setMainServerPowerRef: ((online: boolean) => Promise<{ ok: boolean; running: boolean; port: number }>) | null = null;
+
+function getLanIpAddresses(): string[] {
+  const ips: string[] = [];
+  const linkLocal: string[] = [];
+  try {
+    const nets = os.networkInterfaces();
+    for (const entries of Object.values(nets)) {
+      for (const net of entries || []) {
+        if (!net || net.internal) continue;
+        if (net.family === 'IPv4' || (net.family as any) === 4) {
+          if (net.address.startsWith('169.254.')) {
+            linkLocal.push(net.address);
+          } else {
+            ips.push(net.address);
+          }
+        }
+      }
+    }
+  } catch {}
+  return Array.from(new Set(ips.length > 0 ? ips : linkLocal));
+}
+
+function resolveServerUiDir(): string | null {
+  const candidates = [
+    path.resolve(__dirname, 'server-ui'),
+    path.resolve(process.cwd(), 'server-ui'),
+    path.resolve(__dirname, '..', 'server-ui'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+// Standby gate when server power is toggled OFF from /server-console
+app.use('/api', (req: Request, res: Response, next) => {
+  if (serverPowerOnline) return next();
+  if (req.path.startsWith('/server-console')) return next();
+  if (req.path === '/health') {
+    return res.status(503).json({
+      status: 'stopped',
+      online: false,
+      timestamp: new Date().toISOString(),
+      service: 'Pineapple+ Server',
+    });
+  }
+  return res.status(503).json({
+    error: 'Server is currently turned off in Server Console.',
+    status: 'stopped',
+    online: false,
+  });
+});
+
+app.get(['/server-console', '/server-console/'], (_req: Request, res: Response) => {
+  const serverUiDir = resolveServerUiDir();
+  if (serverUiDir) {
+    return res.sendFile(path.join(serverUiDir, 'index.html'));
+  }
+  return res.status(404).send('Server console UI bundle not found.');
+});
+
+app.get('/api/server-console/info', async (_req: Request, res: Response) => {
+  const ffmpegReady = await hasFfmpegBinary().catch(() => false);
+  const staticDir = resolveStaticFrontendDir();
+  const hasStaticApp =
+    process.env.PINEAPPLE_SERVER_ONLY !== '1' &&
+    fs.existsSync(path.join(staticDir, 'index.html'));
+  const boundPort = Number((globalThis as any).__pineappleBoundPort || PORT);
+  const lanIps = getLanIpAddresses();
+  res.json({
+    ok: true,
+    online: serverPowerOnline,
+    status: serverPowerOnline ? 'online' : 'stopped',
+    service: 'PINEAPPLE+ Server',
+    port: boundPort,
+    lanIps,
+    urls: {
+      local: `http://127.0.0.1:${boundPort}`,
+      webApp: `http://127.0.0.1:${boundPort}/`,
+      console: `http://127.0.0.1:${boundPort}/server-console`,
+      lan: lanIps.map(ip => `http://${ip}:${boundPort}`),
+    },
+    startedAt: new Date(SERVER_STARTED_AT).toISOString(),
+    uptimeSec: Math.max(0, Math.floor((Date.now() - SERVER_STARTED_AT) / 1000)),
+    architecture: hasStaticApp ? 'unified' : 'standalone-server',
+    clientServed: hasStaticApp,
+    mobileNode: process.env.PINEAPPLE_MOBILE_NODE === '1',
+    platform: process.platform,
+    arch: process.arch,
+    nodeVersion: process.version,
+    capabilities: {
+      ffmpeg: ffmpegReady,
+      transmux: ffmpegReady,
+      proxy: true,
+      torrent: true,
+      multiAudioProbe: true,
+    },
+  });
+});
+
+app.post('/api/server-console/power', async (req: Request, res: Response) => {
+  const action = String(req.body?.action || '').toLowerCase();
+  const targetOnline = action === 'stop' ? false : action === 'start' ? true : !serverPowerOnline;
+  serverPowerOnline = targetOnline;
+  if (setMainServerPowerRef && process.env.PINEAPPLE_MOBILE_NODE === '1') {
+    const out = await setMainServerPowerRef(targetOnline);
+    return res.json({
+      ok: out.ok,
+      online: out.running,
+      status: out.running ? 'online' : 'stopped',
+      port: out.port,
+    });
+  }
+  return res.json({
+    ok: true,
+    online: serverPowerOnline,
+    status: serverPowerOnline ? 'online' : 'stopped',
+    port: Number((globalThis as any).__pineappleBoundPort || PORT),
+  });
 });
 
 // 1. Health & Status
@@ -7300,6 +7428,7 @@ registerEditorialRoutes(app);
 // Vite Middleware for Development / Static file serving for Compiled & Production Builds
 function resolveStaticFrontendDir(): string {
   const candidates = [
+    path.resolve(__dirname, 'web'),
     path.resolve(__dirname, 'public'),
     path.resolve(process.cwd(), 'dist', 'public'),
     path.resolve(__dirname, 'dist', 'public'),
@@ -7378,52 +7507,147 @@ async function startServer() {
     }
   };
 
-  const server = app.listen(Number(PORT), bindHost, () => {
-    const addr = server.address();
-    const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
-    notifyReady(actualPort);
-  });
-  // Disable Node's default 5-minute requestTimeout so continuous video streams never drop mid-playback,
-  // and raise keepAliveTimeout above Android WebView's socket pool idle window to avoid ECONNRESET hangs.
-  server.requestTimeout = 0;
-  server.timeout = 0;
-  server.keepAliveTimeout = 65_000;
-  server.headersTimeout = 66_000;
+  let activeHttpServer: http.Server | null = null;
 
-  server.on('error', async (err: any) => {
-    if (isMobileNode && err?.code === 'EADDRINUSE') {
-      // Check if a previous embedded Node instance on this port is already serving /api/health
-      try {
-        const probe = await fetch(`http://127.0.0.1:${Number(PORT)}/api/health`, {
-          signal: AbortSignal.timeout(1500)
-        });
-        if (probe.ok) {
-          notifyReady(Number(PORT));
-          return;
-        }
-      } catch {}
+  const configureHttpTimeouts = (srv: http.Server) => {
+    // Disable Node's default 5-minute requestTimeout so continuous video streams never drop mid-playback,
+    // and raise keepAliveTimeout above Android WebView's socket pool idle window to avoid ECONNRESET hangs.
+    srv.requestTimeout = 0;
+    srv.timeout = 0;
+    srv.keepAliveTimeout = 65_000;
+    srv.headersTimeout = 66_000;
+  };
 
-      // Port occupied by unrelated process — bind an ephemeral loopback port and broadcast it
-      const fallbackServer = app.listen(0, '127.0.0.1', () => {
-        const addr = fallbackServer.address();
+  const bindMainServer = (): Promise<number> => {
+    if (activeHttpServer && activeHttpServer.listening) {
+      const addr = activeHttpServer.address();
+      const p = addr && typeof addr === 'object' ? addr.port : Number(PORT);
+      return Promise.resolve(p);
+    }
+    return new Promise(resolve => {
+      const srv = app.listen(Number(PORT), bindHost, () => {
+        activeHttpServer = srv;
+        const addr = srv.address();
         const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
         notifyReady(actualPort);
+        resolve(actualPort);
       });
-      fallbackServer.requestTimeout = 0;
-      fallbackServer.timeout = 0;
-      fallbackServer.keepAliveTimeout = 65_000;
-      fallbackServer.headersTimeout = 66_000;
-      fallbackServer.on('error', fallbackErr => {
-        console.error('[Nuvio Companion] Mobile fallback bind failed:', fallbackErr);
+      configureHttpTimeouts(srv);
+
+      srv.on('error', async (err: any) => {
+        if (isMobileNode && err?.code === 'EADDRINUSE') {
+          try {
+            const probe = await fetch(`http://127.0.0.1:${Number(PORT)}/api/health`, {
+              signal: AbortSignal.timeout(1500)
+            });
+            if (probe.ok) {
+              notifyReady(Number(PORT));
+              resolve(Number(PORT));
+              return;
+            }
+          } catch {}
+
+          const fallbackServer = app.listen(0, '127.0.0.1', () => {
+            activeHttpServer = fallbackServer;
+            const addr = fallbackServer.address();
+            const actualPort = addr && typeof addr === 'object' ? addr.port : Number(PORT);
+            notifyReady(actualPort);
+            resolve(actualPort);
+          });
+          configureHttpTimeouts(fallbackServer);
+          fallbackServer.on('error', fallbackErr => {
+            console.error('[Nuvio Companion] Mobile fallback bind failed:', fallbackErr);
+            const errorHook = (globalThis as any).__pineappleMobileServerError;
+            if (typeof errorHook === 'function') errorHook(fallbackErr, 'listen-fallback');
+            resolve(Number(PORT));
+          });
+          return;
+        }
+        console.error('[Nuvio Companion] Server listen error:', err);
         const errorHook = (globalThis as any).__pineappleMobileServerError;
-        if (typeof errorHook === 'function') errorHook(fallbackErr, 'listen-fallback');
+        if (typeof errorHook === 'function') errorHook(err, 'listen');
+        resolve(Number(PORT));
       });
-      return;
+    });
+  };
+
+  setMainServerPowerRef = async (online: boolean) => {
+    serverPowerOnline = online;
+    if (!online) {
+      if (activeHttpServer) {
+        const toClose = activeHttpServer;
+        activeHttpServer = null;
+        await new Promise<void>(resolve => {
+          try {
+            (toClose as any).closeAllConnections?.();
+            toClose.close(() => resolve());
+            setTimeout(resolve, 600);
+          } catch {
+            resolve();
+          }
+        });
+      }
+      return { ok: true, running: false, port: Number((globalThis as any).__pineappleBoundPort || PORT) };
     }
-    console.error('[Nuvio Companion] Server listen error:', err);
-    const errorHook = (globalThis as any).__pineappleMobileServerError;
-    if (typeof errorHook === 'function') errorHook(err, 'listen');
-  });
+    const bound = await bindMainServer();
+    return { ok: true, running: true, port: bound };
+  };
+
+  if (isMobileNode) {
+    const controlPort = Number(process.env.PINEAPPLE_CONTROL_PORT || 3399);
+    const controlServer = http.createServer((req, res) => {
+      const origin = String(req.headers.origin || '*');
+      res.setHeader('Access-Control-Allow-Origin', origin || '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Content-Type', 'application/json');
+
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (req.method === 'GET' && req.url === '/status') {
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            booted: true,
+            running: Boolean(activeHttpServer && activeHttpServer.listening && serverPowerOnline),
+            port: Number((globalThis as any).__pineappleBoundPort || PORT),
+          })
+        );
+        return;
+      }
+
+      if (req.method === 'POST' && req.url === '/power') {
+        let body = '';
+        req.on('data', chunk => {
+          body += chunk.toString('utf8');
+        });
+        req.on('end', async () => {
+          try {
+            const parsed = body ? JSON.parse(body) : {};
+            const action = String(parsed.action || '').toLowerCase();
+            const wantOnline = action === 'stop' ? false : true;
+            const out = await setMainServerPowerRef!(wantOnline);
+            res.writeHead(200);
+            res.end(JSON.stringify(out));
+          } catch (err: any) {
+            res.writeHead(500);
+            res.end(JSON.stringify({ ok: false, error: err?.message || 'Control error' }));
+          }
+        });
+        return;
+      }
+
+      res.writeHead(404);
+      res.end(JSON.stringify({ error: 'Not found' }));
+    });
+    controlServer.listen(controlPort, '127.0.0.1');
+  }
+
+  await bindMainServer();
 }
 
 if (!process.env.VERCEL) {

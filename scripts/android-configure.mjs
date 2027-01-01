@@ -147,8 +147,12 @@ function main() {
       Nodejs: { nodeDir: 'nodejs' },
     };
   }
-  const webDirRel = capConfig.webDir || 'dist/public';
-  const webDirAbs = path.resolve(rootDir, webDirRel);
+  const webDirRel = includeNodejs ? 'dist/server-apk-ui' : (capConfig.webDir || 'dist/public');
+  const webDirAbs = includeNodejs
+    ? (fs.existsSync(path.resolve(rootDir, 'dist/server-apk-ui/index.html'))
+        ? path.resolve(rootDir, 'dist/server-apk-ui')
+        : path.resolve(rootDir, 'server-ui'))
+    : path.resolve(rootDir, webDirRel);
   const referencedAiStudioAssets = collectReferencedAiStudioAssets();
 
   fs.mkdirSync(androidAssetsDir, { recursive: true });
@@ -176,7 +180,17 @@ function main() {
         return true;
       }
     });
-    console.log(`[Android Configure] Synced web assets: ${webDirRel} -> android/app/src/main/assets/public (nodejs=${includeNodejs ? 'included' : 'excluded'})`);
+
+    if (includeNodejs) {
+      const nodejsSrc = path.resolve(rootDir, 'dist/public/nodejs');
+      if (fs.existsSync(nodejsSrc)) {
+        fs.cpSync(nodejsSrc, path.join(androidPublicDir, 'nodejs'), { recursive: true });
+      }
+    }
+
+    console.log(
+      `[Android Configure] Synced web assets: ${includeNodejs ? 'server-ui + nodejs(web+runtime)' : webDirRel} -> android/app/src/main/assets/public (nodejs=${includeNodejs ? 'included' : 'excluded'})`
+    );
   } else {
     console.warn(`[Android Configure] Warning: ${webDirRel} does not exist yet. Run "npm run build" before packaging APK/AAB.`);
   }

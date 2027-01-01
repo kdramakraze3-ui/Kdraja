@@ -36,6 +36,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AssSubtitlePlugin.class);
         registerPlugin(BluRayPlugin.class);
         registerPlugin(NntpUsenetPlugin.class);
+        registerPlugin(ServerServicePlugin.class);
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
         if (getSupportActionBar() != null) {

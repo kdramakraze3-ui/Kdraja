@@ -211,6 +211,12 @@ function generateStandaloneServerAppPackage(serverAppDir) {
     });
   }
 
+  // Copy dedicated Server On/Off Console UI for /server-console
+  const serverUiSrc = path.resolve('server-ui');
+  if (fs.existsSync(path.join(serverUiSrc, 'index.html'))) {
+    fs.cpSync(serverUiSrc, path.join(serverAppDir, 'server-ui'), { recursive: true });
+  }
+
   // Cross-platform starter wrapper running unified 1:1 web app + playback APIs
   fs.writeFileSync(
     path.join(serverAppDir, 'start.mjs'),
@@ -448,7 +454,29 @@ async function buildAndroidMobileServerAssets() {
   };
   fs.writeFileSync(path.join(nodejsDir, 'package.json'), JSON.stringify(mobileServerPkg, null, 2) + '\n', 'utf8');
   copySafeServerAssets(nodejsDir);
-  console.log('Android Server APK Node runtime assets created (dist/public/nodejs/).');
+
+  // Bundle the full 1:1 Web App inside nodejs/web so http://127.0.0.1:3000/ serves the complete 1:1 app
+  // while the Server APK Capacitor WebView opens the dedicated On/Off Server Console UI.
+  const distPublicDir = path.resolve('dist/public');
+  const nodejsWebDir = path.join(nodejsDir, 'web');
+  if (fs.existsSync(path.join(distPublicDir, 'index.html'))) {
+    fs.mkdirSync(nodejsWebDir, { recursive: true });
+    for (const entry of fs.readdirSync(distPublicDir)) {
+      if (entry === 'nodejs') continue;
+      fs.cpSync(path.join(distPublicDir, entry), path.join(nodejsWebDir, entry), { recursive: true });
+    }
+  }
+
+  // Stage dedicated Server On/Off UI for android-configure.mjs --with-nodejs
+  const serverUiSrc = path.resolve('server-ui');
+  const serverApkUiStage = path.resolve('dist/server-apk-ui');
+  fs.rmSync(serverApkUiStage, { recursive: true, force: true });
+  if (fs.existsSync(path.join(serverUiSrc, 'index.html'))) {
+    fs.cpSync(serverUiSrc, path.join(nodejsDir, 'server-ui'), { recursive: true });
+    fs.cpSync(serverUiSrc, serverApkUiStage, { recursive: true });
+  }
+
+  console.log('Android Server APK Node runtime + 1:1 web assets created (dist/public/nodejs/web + dist/server-apk-ui/).');
 }
 
 async function buildServerBundle(options = {}) {

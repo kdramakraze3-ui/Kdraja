@@ -65,6 +65,7 @@ test('dist/server-app contains a self-contained server with full 1:1 web app and
     'start.mjs',
     'public/index.html',
     'public/embedded-seed.json',
+    'server-ui/index.html',
     'package.json',
     '.env.example',
     'Dockerfile',
@@ -139,6 +140,37 @@ test('dist/server-app boots cleanly and serves both 1:1 web app and playback/hea
     assert.equal(healthJson.architecture, 'unified');
     assert.equal(healthJson.clientServed, true);
     assert.equal(typeof healthJson.capabilities?.transmux, 'boolean');
+
+    const consoleRes = await fetch(`http://127.0.0.1:${port}/server-console`);
+    assert.equal(consoleRes.status, 200);
+    const consoleHtml = await consoleRes.text();
+    assert.match(consoleHtml, /PINEAPPLE\+ SERVER/);
+    assert.match(consoleHtml, /Toggle server power/i);
+
+    const infoRes = await fetch(`http://127.0.0.1:${port}/api/server-console/info`);
+    assert.equal(infoRes.status, 200);
+    const infoJson = await infoRes.json();
+    assert.equal(infoJson.ok, true);
+    assert.equal(infoJson.online, true);
+    assert.ok(infoJson.urls?.webApp?.endsWith('/'));
+
+    const stopRes = await fetch(`http://127.0.0.1:${port}/api/server-console/power`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'stop' }),
+    });
+    assert.equal(stopRes.status, 200);
+    const stoppedHealth = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(stoppedHealth.status, 503);
+
+    const startRes = await fetch(`http://127.0.0.1:${port}/api/server-console/power`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start' }),
+    });
+    assert.equal(startRes.status, 200);
+    const restartedHealth = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(restartedHealth.status, 200);
   } finally {
     child.kill('SIGTERM');
     await new Promise<void>(resolve => {
@@ -148,17 +180,41 @@ test('dist/server-app boots cleanly and serves both 1:1 web app and playback/hea
   }
 });
 
-test('Android Server APK CJS Node bundle builds cleanly with safe import.meta.url banner', () => {
+test('Android Server APK bundles dedicated On/Off UI at Capacitor root and 1:1 web app inside nodejs/web', () => {
   execSync('node scripts/build.mjs --android-server-apk', { cwd: ROOT, stdio: 'pipe' });
   const cjsPath = path.join(ROOT, 'dist/public/nodejs/server.cjs');
   const pkgPath = path.join(ROOT, 'dist/public/nodejs/package.json');
+  const webAppPath = path.join(ROOT, 'dist/public/nodejs/web/index.html');
   assert.equal(fs.existsSync(cjsPath), true);
   assert.equal(fs.existsSync(pkgPath), true);
+  assert.equal(fs.existsSync(webAppPath), true);
 
   const bannerHead = fs.readFileSync(cjsPath, 'utf8').slice(0, 600);
   assert.match(bannerHead, /__pineappleImportMetaUrl/);
   assert.match(bannerHead, /PINEAPPLE_MOBILE_NODE/);
 
-  // Clean up dist/public/nodejs afterward and re-sync pure client assets
-  fs.rmSync(path.join(ROOT, 'dist/public/nodejs'), { recursive: true, force: true });
+  // Verify Android configure --with-nodejs puts Server On/Off UI at assets/public/index.html
+  // and keeps full 1:1 Web App at assets/public/nodejs/web/index.html
+  execSync('node scripts/android-configure.mjs --with-nodejs', { cwd: ROOT, stdio: 'pipe' });
+  try {
+    const serverApkIndex = fs.readFileSync(
+      path.join(ROOT, 'android/app/src/main/assets/public/index.html'),
+      'utf8'
+    );
+    assert.match(serverApkIndex, /PINEAPPLE\+ SERVER/);
+    assert.equal(
+      fs.existsSync(path.join(ROOT, 'android/app/src/main/assets/public/nodejs/web/index.html')),
+      true
+    );
+    const serverCapConfig = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'android/app/src/main/assets/capacitor.config.json'), 'utf8')
+    );
+    assert.equal(serverCapConfig.appId, 'com.pineapple.nuvio.server');
+    assert.equal(serverCapConfig.appName, 'PINEAPPLE+ Server');
+  } finally {
+    // Clean up dist/public/nodejs + dist/server-apk-ui and re-sync pure client assets
+    fs.rmSync(path.join(ROOT, 'dist/public/nodejs'), { recursive: true, force: true });
+    fs.rmSync(path.join(ROOT, 'dist/server-apk-ui'), { recursive: true, force: true });
+    execSync('node scripts/android-configure.mjs', { cwd: ROOT, stdio: 'pipe' });
+  }
 });
