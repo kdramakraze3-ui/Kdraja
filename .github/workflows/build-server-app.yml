@@ -156,9 +156,8 @@ jobs:
       - name: Build Server APK assets (Dedicated Server On/Off UI + Node.js backend + 1:1 web UI)
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
-          npm install --no-save --legacy-peer-deps @capawesome/capacitor-nodejs@^0.3.1
+          npm install --no-save --legacy-peer-deps @capawesome/capacitor-nodejs@^0.4.0
           node scripts/build.mjs --android-server-apk
-          (cd dist/public/nodejs && npm install --omit=dev --no-audit --no-fund)
           node scripts/android-configure.mjs --with-nodejs
           sed -i 's/<string name="app_name">PINEAPPLE+<\/string>/<string name="app_name">PINEAPPLE+ Server<\/string>/' android/app/src/main/res/values/strings.xml
           sed -i 's/<string name="title_activity_main">PINEAPPLE+<\/string>/<string name="title_activity_main">PINEAPPLE+ Server<\/string>/' android/app/src/main/res/values/strings.xml
@@ -167,6 +166,9 @@ jobs:
           grep -q "PINEAPPLE+ SERVER" android/app/src/main/assets/public/index.html
           test -f android/app/src/main/assets/public/nodejs/server.cjs
           test -f android/app/src/main/assets/public/nodejs/web/index.html
+          grep -q "io.capawesome.capacitorjs.plugins.nodejs.NodejsPlugin" android/app/src/main/assets/capacitor.plugins.json
+          grep -q "capawesome-capacitor-nodejs" android/capacitor.settings.gradle
+          grep -q '"startMode": "manual"' android/app/src/main/assets/capacitor.config.json
 
       - name: Build Separate Server Android APK
         working-directory: android

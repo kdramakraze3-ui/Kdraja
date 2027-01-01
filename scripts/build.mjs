@@ -419,17 +419,22 @@ async function buildAndroidMobileServerAssets() {
         'process.env.NODE_ENV = process.env.NODE_ENV || "production";',
         'const __pineappleCjsPath = typeof __filename === "string" ? __filename : require("path").resolve(process.cwd(), "server.cjs");',
         'const __pineappleImportMetaUrl = require("url").pathToFileURL(__pineappleCjsPath).href;',
+        'try { process.chdir(require("path").dirname(__pineappleCjsPath)); } catch {}',
+        'let __pineappleBridge = null;',
+        'try { __pineappleBridge = require("bridge"); } catch {}',
+        'globalThis.__pineappleMobileServerReady = function(port) {',
+        '  try { __pineappleBridge && __pineappleBridge.channel && __pineappleBridge.channel.post("server-log", { type: "ready", port: port }); } catch {}',
+        '};',
+        'globalThis.__pineappleMobileServerError = function(err, stage) {',
+        '  try { __pineappleBridge && __pineappleBridge.channel && __pineappleBridge.channel.post("server-log", { type: "error", stage: stage || "boot", message: String(err && err.message || err || "Unknown server error") }); } catch {}',
+        '};',
       ].join('\n'),
     },
     define: {
       'import.meta.url': '__pineappleImportMetaUrl',
     },
     external: [
-      'express',
-      'dotenv',
-      'torrent-stream',
       'ffmpeg-static',
-      '@google/genai',
       'dashjs',
       'hls.js',
       'mpegts.js',
@@ -437,11 +442,12 @@ async function buildAndroidMobileServerAssets() {
       'vite',
       '@vitejs/devtools/config',
       'lightningcss',
+      'bridge',
     ],
     sourcemap: false,
   });
 
-  const { rootPkg, serverDeps } = getServerRuntimeDependencies();
+  const { rootPkg } = getServerRuntimeDependencies();
   const mobileServerPkg = {
     name: 'pineapple-android-server',
     version: rootPkg.version && rootPkg.version !== '0.0.0' ? rootPkg.version : '1.2.0',
@@ -450,10 +456,11 @@ async function buildAndroidMobileServerAssets() {
     scripts: {
       start: 'node server.cjs',
     },
-    dependencies: serverDeps,
   };
   fs.writeFileSync(path.join(nodejsDir, 'package.json'), JSON.stringify(mobileServerPkg, null, 2) + '\n', 'utf8');
   copySafeServerAssets(nodejsDir);
+  // Android AssetManager strips dotfiles (.gitkeep) and fails copyAssetDirectory on empty directories
+  fs.rmSync(path.join(nodejsDir, 'data', '.gitkeep'), { force: true });
 
   // Bundle the full 1:1 Web App inside nodejs/web so http://127.0.0.1:3000/ serves the complete 1:1 app
   // while the Server APK Capacitor WebView opens the dedicated On/Off Server Console UI.
@@ -475,6 +482,25 @@ async function buildAndroidMobileServerAssets() {
     fs.cpSync(serverUiSrc, path.join(nodejsDir, 'server-ui'), { recursive: true });
     fs.cpSync(serverUiSrc, serverApkUiStage, { recursive: true });
   }
+
+  // Remove any dotfiles/empty directories in nodejsDir so Android copyAssetDirectory never hits empty dir errors
+  const pruneEmptyOrHidden = dirPath => {
+    if (!fs.existsSync(dirPath)) return;
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      const full = path.join(dirPath, entry.name);
+      if (entry.name.startsWith('.')) {
+        fs.rmSync(full, { recursive: true, force: true });
+        continue;
+      }
+      if (entry.isDirectory()) {
+        pruneEmptyOrHidden(full);
+        if (fs.readdirSync(full).length === 0) {
+          fs.rmdirSync(full);
+        }
+      }
+    }
+  };
+  pruneEmptyOrHidden(nodejsDir);
 
   console.log('Android Server APK Node runtime + 1:1 web assets created (dist/public/nodejs/web + dist/server-apk-ui/).');
 }

@@ -20,6 +20,10 @@ let cachedFastFactory: TorrentStreamFactory | null = null;
  */
 function getFastTorrentStreamFactory(): TorrentStreamFactory {
   if (cachedFastFactory) return cachedFastFactory;
+  if (process.env.PINEAPPLE_MOBILE_NODE === '1') {
+    cachedFastFactory = torrentStream;
+    return cachedFastFactory;
+  }
 
   try {
     if (typeof import.meta?.url !== 'string' || !import.meta.url) {

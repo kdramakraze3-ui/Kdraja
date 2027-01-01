@@ -37,9 +37,15 @@ function discoverCapacitorPlugins(pkgJson, { includeNodejs = false } = {}) {
     ...(pkgJson.dependencies || {}),
     ...(pkgJson.devDependencies || {}),
   };
+  const pkgNames = new Set(Object.keys(deps));
+  if (includeNodejs) {
+    pkgNames.add('@capawesome/capacitor-nodejs');
+  } else {
+    pkgNames.delete('@capawesome/capacitor-nodejs');
+  }
   const plugins = [];
 
-  for (const pkgName of Object.keys(deps)) {
+  for (const pkgName of pkgNames) {
     if (pkgName === '@capawesome/capacitor-nodejs' && !includeNodejs) continue;
     const pkgRoot = path.resolve(rootDir, 'node_modules', pkgName);
     const pluginPkgPath = path.join(pkgRoot, 'package.json');
@@ -144,7 +150,7 @@ function main() {
     syncedCapConfig.appName = process.env.PINEAPPLE_APP_NAME || 'PINEAPPLE+ Server';
     syncedCapConfig.plugins = {
       ...(syncedCapConfig.plugins || {}),
-      Nodejs: { nodeDir: 'nodejs' },
+      Nodejs: { nodeDir: 'nodejs', startMode: 'manual' },
     };
   }
   const webDirRel = includeNodejs ? 'dist/server-apk-ui' : (capConfig.webDir || 'dist/public');

@@ -752,6 +752,22 @@
         return false;
       }
 
+      if (nodejsPlugin && typeof nodejsPlugin.addListener === 'function') {
+        try {
+          nodejsPlugin.addListener('message', function (ev) {
+            const name = ev?.eventName || '';
+            const payload = Array.isArray(ev?.args) ? ev.args[0] : null;
+            if (name === 'server-log' && payload) {
+              if (payload.type === 'error') {
+                appendLog('Node boot error [' + (payload.stage || 'runtime') + ']: ' + (payload.message || 'Unknown error'));
+              } else if (payload.type === 'ready') {
+                appendLog('Node HTTP listener ready on port ' + payload.port);
+              }
+            }
+          });
+        } catch {}
+      }
+
       async function startServer() {
         if (state.busy) return;
         state.busy = true;
@@ -765,6 +781,9 @@
           }
 
           if (isNative) {
+            if (!nodejsPlugin || typeof nodejsPlugin.start !== 'function') {
+              throw new Error('Embedded Nodejs plugin is missing from this Server APK build.');
+            }
             const ctrl = await probeMobileControl();
             if (ctrl) {
               await fetchJsonWithTimeout(
@@ -776,17 +795,38 @@
                 },
                 3500
               );
-            } else if (nodejsPlugin && typeof nodejsPlugin.start === 'function') {
+            } else {
               appendLog('Booting on-device Node.js runtime (nodejs/server.cjs)...');
-              await nodejsPlugin.start({
-                script: 'server.cjs',
-                env: {
-                  PINEAPPLE_MOBILE_NODE: '1',
-                  NODE_ENV: 'production',
-                  PORT: String(SERVER_PORT),
-                },
-              });
-              state.nodeBooted = true;
+              try {
+                await nodejsPlugin.start({
+                  script: 'server.cjs',
+                  args: [],
+                  env: {
+                    PINEAPPLE_MOBILE_NODE: '1',
+                    NODE_ENV: 'production',
+                    PORT: String(SERVER_PORT),
+                  },
+                });
+                state.nodeBooted = true;
+              } catch (startErr) {
+                const msg = String(startErr?.message || startErr || '');
+                const code = String(startErr?.code || '');
+                if (code === 'NODE_ALREADY_RUNNING' || /already running/i.test(msg)) {
+                  state.nodeBooted = true;
+                  appendLog('Node runtime already running; waking port ' + SERVER_PORT + '...');
+                  await fetchJsonWithTimeout(
+                    `http://127.0.0.1:${CONTROL_PORT}/power`,
+                    {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'start' }),
+                    },
+                    3500
+                  ).catch(() => {});
+                } else {
+                  throw startErr;
+                }
+              }
             }
           } else {
             await fetchJsonWithTimeout(
@@ -801,7 +841,7 @@
           }
 
           let ready = false;
-          for (let i = 0; i < 20; i++) {
+          for (let i = 0; i < 36; i++) {
             await new Promise(r => setTimeout(r, 350));
             const ok = await refreshStatus();
             if (ok && state.phase === 'online') {
@@ -814,14 +854,14 @@
             appendLog(`Server online at ${getPrimaryDisplayUrl()}`);
           } else {
             state.phase = 'error';
-            el.statusSub.textContent = 'Server did not respond on port 3000. Tap Retry to boot again.';
-            appendLog('Timed out waiting for server health check.');
+            el.statusSub.textContent = 'Server did not respond on port 3000. Open LAN & Details to view boot log.';
+            appendLog('Timed out waiting for server health check on port ' + SERVER_PORT + '.');
             render();
           }
         } catch (err) {
           state.phase = 'error';
           el.statusSub.textContent = err?.message || 'Failed to start server.';
-          appendLog('Start error: ' + (err?.message || err));
+          appendLog('Start error: ' + (err?.code ? '[' + err.code + '] ' : '') + (err?.message || err));
           render();
         } finally {
           state.busy = false;

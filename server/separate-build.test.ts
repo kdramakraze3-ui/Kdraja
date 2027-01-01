@@ -206,11 +206,21 @@ test('Android Server APK bundles dedicated On/Off UI at Capacitor root and 1:1 w
       fs.existsSync(path.join(ROOT, 'android/app/src/main/assets/public/nodejs/web/index.html')),
       true
     );
+    assert.equal(
+      fs.existsSync(path.join(ROOT, 'android/app/src/main/assets/public/nodejs/node_modules')),
+      false
+    );
+    assert.equal(
+      fs.existsSync(path.join(ROOT, 'android/app/src/main/assets/public/nodejs/data/.gitkeep')),
+      false
+    );
     const serverCapConfig = JSON.parse(
       fs.readFileSync(path.join(ROOT, 'android/app/src/main/assets/capacitor.config.json'), 'utf8')
     );
     assert.equal(serverCapConfig.appId, 'com.pineapple.nuvio.server');
     assert.equal(serverCapConfig.appName, 'PINEAPPLE+ Server');
+    assert.equal(serverCapConfig.plugins?.Nodejs?.nodeDir, 'nodejs');
+    assert.equal(serverCapConfig.plugins?.Nodejs?.startMode, 'manual');
   } finally {
     // Clean up dist/public/nodejs + dist/server-apk-ui and re-sync pure client assets
     fs.rmSync(path.join(ROOT, 'dist/public/nodejs'), { recursive: true, force: true });
