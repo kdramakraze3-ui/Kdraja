@@ -77,10 +77,12 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({
   const longPressTimerRef = useRef<number | null>(null);
   const isLongPressTriggered = useRef(false);
 
-  // Compute numeric ID for TMDB lookups if needed
+  // Compute lookup IDs without stripping IMDb (tt...) or TVDB (tvdb-...) prefixes into bogus TMDB IDs
+  const seasonLookupId = useMemo(() => String(item.mediaId || '').trim(), [item.mediaId]);
   const numericId = useMemo(() => {
-    const raw = String(item.mediaId || '');
-    const m = raw.match(/(\d+)$/);
+    const raw = String(item.mediaId || '').trim();
+    if (/^(tt|tvdb-|tvmaze-|kitsu:|mal:|anilist:)/i.test(raw)) return '';
+    const m = raw.match(/^(?:tmdb(?:-(?:movie|tv))?[:-])?(\d+)$/i);
     return m ? m[1] : '';
   }, [item.mediaId]);
 
@@ -92,10 +94,10 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({
 
   // Fetch episode still if missing for series / anime
   useEffect(() => {
-    if (isMovie || resolvedStill || (useNextTarget && item.nextEpisode?.stillUrl) || !numericId) return;
+    if (isMovie || resolvedStill || (useNextTarget && item.nextEpisode?.stillUrl) || !seasonLookupId) return;
     let active = true;
 
-    apiFetch(`/api/tmdb/tv/${numericId}/season/${seasonNum}`)
+    apiFetch(`/api/tmdb/tv/${encodeURIComponent(seasonLookupId)}/season/${seasonNum}`)
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (!active || !data) return;
@@ -113,7 +115,7 @@ export const ContinueCard: React.FC<ContinueCardProps> = ({
     return () => {
       active = false;
     };
-  }, [isMovie, item.mediaId, numericId, seasonNum, episodeNum, resolvedStill, useNextTarget, item.nextEpisode?.stillUrl]);
+  }, [isMovie, item.mediaId, seasonLookupId, seasonNum, episodeNum, resolvedStill, useNextTarget, item.nextEpisode?.stillUrl]);
 
   // Fetch clearlogo if missing
   useEffect(() => {

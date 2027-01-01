@@ -267,10 +267,11 @@ export interface FanOutTask<T> {
   run: () => Promise<T[]>;
 }
 
-export interface FanOutOptions {
+export interface FanOutOptions<T = unknown> {
   softGraceMs: number;
   hardDeadlineMs: number;
   minResultsForGrace?: number;
+  shouldStartGrace?: (collected: T[]) => boolean;
   onTaskSettled?: (taskId: string, outcome: { ok: boolean; count: number; latencyMs: number }) => void;
 }
 
@@ -285,12 +286,12 @@ export interface FanOutResult<T> {
 
 /**
  * Runs provider/addon lookups concurrently.
- * Once at least `minResultsForGrace` items have arrived, opens a short soft-grace window
- * so fast siblings can join without letting a single slow/dead addon stall the response.
+ * Once at least `minResultsForGrace` items have arrived (and `shouldStartGrace` passes if provided),
+ * opens a soft-grace window so sibling addons can join without letting a single dead addon stall the response.
  */
 export async function fanOutWithSoftGrace<T>(
   tasks: FanOutTask<T>[],
-  options: FanOutOptions
+  options: FanOutOptions<T>
 ): Promise<FanOutResult<T>> {
   const startMs = Date.now();
   const totalTasks = tasks.length;
@@ -351,7 +352,8 @@ export async function fanOutWithSoftGrace<T>(
           options.onTaskSettled?.(task.id, { ok: true, count: list.length, latencyMs });
           if (!settled && list.length > 0) {
             collected.push(...list);
-            if (!graceTimer && collected.length >= minResultsForGrace && completedTasks + 1 < totalTasks) {
+            const graceAllowed = options.shouldStartGrace ? options.shouldStartGrace(collected) : true;
+            if (!graceTimer && graceAllowed && collected.length >= minResultsForGrace && completedTasks + 1 < totalTasks) {
               graceTimer = setTimeout(() => {
                 finish(true, false);
               }, softGraceMs);

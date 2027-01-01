@@ -137,6 +137,29 @@
       ],
       "createdAt": "2027-01-01T10:30:34.096Z",
       "updatedAt": "2027-01-01T10:30:34.096Z"
+    },
+    {
+      "mediaId": "tt13918446",
+      "mediaType": "tv",
+      "title": "Harry Potter",
+      "status": "watching",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/tv/224377?u=1840ee2f-1707-40dd-9373-e52b0b569c01&live=1&rv=9faae8d8e0",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/wqN3ZqCQfVYuLFowJ0vBFijcpQH.jpg",
+      "year": 2026,
+      "genres": [
+        "Adventure",
+        "Drama",
+        "Fantasy",
+        "Family"
+      ],
+      "createdAt": "2027-01-01T16:18:13.850Z",
+      "updatedAt": "2027-01-01T16:21:24.027Z",
+      "lastWatchedSeason": 1,
+      "lastWatchedEpisode": 1,
+      "lastWatchedEpisodeTitle": "The Boy Who Lived",
+      "progressPercent": 1,
+      "playbackSeconds": 5,
+      "totalDurationSeconds": 3690
     }
   ],
   "watchHistory": [],
@@ -158,11 +181,11 @@
       "progressPercent": 1,
       "duration": 3690,
       "totalDurationSeconds": 3690,
-      "playbackSeconds": 20,
+      "playbackSeconds": 5,
       "completedEpisode": false,
       "isCatchUp": false,
-      "updatedAt": "2027-01-01T14:05:31.055Z",
-      "lastWatchedAt": "2027-01-01T14:05:31.055Z"
+      "updatedAt": "2027-01-01T16:21:24.027Z",
+      "lastWatchedAt": "2027-01-01T16:21:24.027Z"
     },
     {
       "mediaId": "tmdb-tv-5920",
@@ -971,6 +994,11 @@
       "value": "{\"line\":null,\"type\":\"none\"}",
       "method": "none",
       "updatedAt": "2027-01-01T08:44:58.314Z"
+    },
+    "event-quote-24h-v32:tv-79744-the-rookie": {
+      "value": "{\"timestamp\":1798820106106,\"quote\":{\"text\":\"Never off duty.\",\"source\":\"tagline\"}}",
+      "method": "event-quote-24h",
+      "updatedAt": "2027-01-01T16:15:06.106Z"
     }
   },
   "installedAddons": [

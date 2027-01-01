@@ -590,12 +590,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     let active = true;
     Promise.all(
       activeSeries.map(async rec => {
-        const numericIdMatch = rec.mediaId.match(/(\d+)$/);
-        if (!numericIdMatch) return null;
-        const tmdbId = Number(numericIdMatch[1]);
+        const lookupId = String(rec.mediaId || '').trim();
+        if (!lookupId) return null;
         const { seasonNum, lastEp, watchedSet } = rec;
         try {
-          const seasonData = await api.getSeason(tmdbId, seasonNum);
+          const seasonData = await api.getSeason(lookupId, seasonNum);
           const eps = Array.isArray(seasonData?.episodes)
             ? [...seasonData.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber)
             : [];
@@ -612,7 +611,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           // If at the end of the current season, check Season + 1 Episode 1
           if (!nextEp && lastEp > 0) {
             try {
-              const nextSeasonData = await api.getSeason(tmdbId, seasonNum + 1);
+              const nextSeasonData = await api.getSeason(lookupId, seasonNum + 1);
               const nextEps = Array.isArray(nextSeasonData?.episodes)
                 ? [...nextSeasonData.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber)
                 : [];

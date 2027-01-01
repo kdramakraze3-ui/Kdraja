@@ -1,9 +1,39 @@
 {
-  "discoveredAt": "2027-01-01T07:52:10.399Z",
-  "expiresAt": 1798811530399,
+  "discoveredAt": "2027-01-01T16:15:05.535Z",
+  "expiresAt": 1798841705535,
   "region": "US",
   "refIso": "2027-01-01",
   "events": [
+    {
+      "id": "tv-79744-the-rookie",
+      "title": "The Rookie",
+      "subtitle": "ABC · Season 9 Premiere · Jan 6, 2027",
+      "tag": "Season 9 Premiere",
+      "category": "tv",
+      "status": "upcoming",
+      "releaseDate": "2027-01-06",
+      "region": "GLOBAL",
+      "daysUntil": 5,
+      "countdownLabel": "5 Days Until Premiere",
+      "paletteId": "crimson-pulse",
+      "paletteName": "Crimson Pulse",
+      "accentColor": "#fb7185",
+      "posterUrl": "https://image.tmdb.org/t/p/original/70kTz0OmjjZe7zHvIDrq2iKW7PJ.jpg",
+      "officialPosterUrl": "https://image.tmdb.org/t/p/original/70kTz0OmjjZe7zHvIDrq2iKW7PJ.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/6iNWfGVCEfASDdlNb05TP5nG0ll.jpg",
+      "logoUrl": "https://image.tmdb.org/t/p/original/uXuEj4EgaE2mdeRODJoqw0k712I.png",
+      "mediaType": "tv",
+      "tmdbId": 79744,
+      "popularity": 262.4951,
+      "overview": "Starting over isn't easy, especially for small-town guy John Nolan who, after a life-altering incident, is pursuing his dream of being an LAPD officer. As the force's oldest rookie, he's met with skepticism from some higher-ups who see him as just a walking midlife crisis.",
+      "tagline": "Never off duty.",
+      "genres": [
+        "Crime",
+        "Drama",
+        "Comedy"
+      ],
+      "nextEpisodeLabel": "Season 9 Premiere"
+    },
     {
       "id": "movie-1440769-the-beekeeper-2",
       "title": "The Beekeeper 2",
@@ -503,8 +533,8 @@
     },
     {
       "id": "live-trending",
-      "title": "Live #1: Avengers: Doomsday",
-      "subtitle": "Global Daily Trending #1 · Emerald Spotlight",
+      "title": "Live #1: The Twin",
+      "subtitle": "Global Daily Trending #1 · Crimson Pulse",
       "tag": "Trending #1 Live",
       "category": "trending",
       "status": "live",
@@ -512,20 +542,19 @@
       "region": "GLOBAL",
       "daysUntil": null,
       "countdownLabel": "Trending #1 Today",
-      "paletteId": "latverian-emerald",
-      "paletteName": "Emerald Spotlight",
-      "accentColor": "#10b981",
-      "posterUrl": "https://image.tmdb.org/t/p/w500/3DSrNTHvf7Kiaz6yCqx1665pm9T.jpg",
-      "officialPosterUrl": "https://image.tmdb.org/t/p/w500/3DSrNTHvf7Kiaz6yCqx1665pm9T.jpg",
-      "backdropUrl": "https://image.tmdb.org/t/p/w1280/9N21RJNwDuYJP5M0Of3mN4xG3IA.jpg",
-      "mediaType": "movie",
-      "tmdbId": 1003596,
+      "paletteId": "crimson-pulse",
+      "paletteName": "Crimson Pulse",
+      "accentColor": "#fb7185",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/7efTKzY9TpGFWMWIEpYLZSsrR3r.jpg",
+      "officialPosterUrl": "https://image.tmdb.org/t/p/w500/7efTKzY9TpGFWMWIEpYLZSsrR3r.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/jVngpjvlTHJBCIejlGCPjkRZGA4.jpg",
+      "mediaType": "tv",
+      "tmdbId": 249037,
       "popularity": 999,
-      "overview": "Beloved heroes from three distinct universes are set on a deadly collision course and face an existential threat unlike anything they've ever encountered.",
+      "overview": "Suffocating in a loveless marriage to Adam, Nicola's life takes a dramatic turn when Adam's long-estranged identical twin brother Lee comes crashing back into her life, and their tangled romantic past threatens to destroy the present. A split-second decision and a terrible accident drives Nicola to protect her children, and over the course of one week, Lee and Nicola are forced together, struggling to maintain a web of secrets and lies. Though they can’t ignore their feelings for each other, they both know they're living on borrowed time.",
       "genres": [
-        "Sci-Fi",
-        "Action",
-        "Adventure"
+        "Crime",
+        "Drama"
       ]
     }
   ]

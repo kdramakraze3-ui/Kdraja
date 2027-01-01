@@ -4772,6 +4772,7 @@ class AddonService {
       return true;
     });
 
+    let fanOutExitedEarly = false;
     if (externalStreamAddons.length > 0) {
       try {
         const animeIds = await this.resolveAnimeExternalIds(tmdbId, imdbId, mediaType, season).catch(() => ({
@@ -4781,7 +4782,7 @@ class AddonService {
         }));
         const overallDeadlineMs = IS_SERVERLESS ? 22000 : 35000;
         const remainingForExternalMs = Math.max(8000, overallDeadlineMs - (Date.now() - resolveStartMs));
-        const softGraceMs = IS_SERVERLESS ? 2200 : 2800;
+        const softGraceMs = IS_SERVERLESS ? 6500 : 13000;
 
         const fanOut = await fanOutWithSoftGrace(
           externalStreamAddons.map(addon => ({
@@ -4803,6 +4804,17 @@ class AddonService {
             softGraceMs,
             hardDeadlineMs: remainingForExternalMs,
             minResultsForGrace: 1,
+            shouldStartGrace: (collected) =>
+              collected.some(item => {
+                const raw = String(item.directUrl || item.url || '').trim().toLowerCase();
+                return (
+                  item.sourceType !== 'torrent' &&
+                  item.sourceType !== 'embed' &&
+                  !raw.startsWith('magnet:') &&
+                  item.format !== 'magnet' &&
+                  item.format !== 'iframe'
+                );
+              }),
             onTaskSettled: (taskId, outcome) => {
               if (outcome.ok && outcome.count > 0) {
                 mirrorHealthTracker.recordSuccess(taskId, outcome.latencyMs);
@@ -4813,6 +4825,7 @@ class AddonService {
           }
         );
 
+        fanOutExitedEarly = fanOut.exitedEarlyByGrace || fanOut.timedOut;
         if (fanOut.items.length > 0) {
           streams.push(...fanOut.items);
         }
@@ -5186,8 +5199,10 @@ class AddonService {
       const now = Date.now();
       const earliestUrlExp = getEarliestStreamExpiryMs(deduped);
       const maxUrlBound = earliestUrlExp !== null ? earliestUrlExp - 120_000 : Infinity;
-      const freshUntil = Math.min(now + 30 * 1000, maxUrlBound);
-      const staleUntil = Math.min(now + 10 * 60 * 1000, maxUrlBound);
+      const freshTtlMs = fanOutExitedEarly ? 5 * 1000 : 30 * 1000;
+      const staleTtlMs = fanOutExitedEarly ? 15 * 1000 : 10 * 60 * 1000;
+      const freshUntil = Math.min(now + freshTtlMs, maxUrlBound);
+      const staleUntil = Math.min(now + staleTtlMs, maxUrlBound);
       if (staleUntil > now + 5_000) {
         this.streamResolveCache.set(cacheKey, deduped, {
           now,

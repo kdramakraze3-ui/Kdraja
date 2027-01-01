@@ -106,6 +106,46 @@ test('fanOutWithSoftGrace returns fast results after soft grace without waiting 
   assert.ok(result.elapsedMs < 600, `Expected early exit under 600ms, got ${result.elapsedMs}ms`);
 });
 
+test('fanOutWithSoftGrace delays grace window until shouldStartGrace accepts collected items', async () => {
+  const result = await fanOutWithSoftGrace(
+    [
+      {
+        id: 'fast-magnet',
+        run: async () => {
+          await new Promise((r) => setTimeout(r, 15));
+          return [{ kind: 'magnet' }];
+        },
+      },
+      {
+        id: 'direct-http',
+        run: async () => {
+          await new Promise((r) => setTimeout(r, 160));
+          return [{ kind: 'direct' }];
+        },
+      },
+      {
+        id: 'hung',
+        run: async () => {
+          await new Promise((r) => setTimeout(r, 2_000));
+          return [{ kind: 'late' }];
+        },
+      },
+    ],
+    {
+      softGraceMs: 60,
+      hardDeadlineMs: 1_500,
+      minResultsForGrace: 1,
+      shouldStartGrace: (collected) => collected.some((item) => item.kind === 'direct'),
+    }
+  );
+
+  assert.equal(result.exitedEarlyByGrace, true);
+  assert.deepEqual(
+    result.items.map((x) => x.kind).sort(),
+    ['direct', 'magnet']
+  );
+});
+
 test('withHedgedRetry launches secondary attempt when primary stalls and resolves fastest useful result', async () => {
   const attempts: number[] = [];
   const value = await withHedgedRetry(

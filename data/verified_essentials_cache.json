@@ -147,5 +147,26 @@
     ],
     "rejectedIds": [],
     "reason": "Deterministic franchise & collection verification"
+  },
+  "tv-79744-the-rookie": {
+    "verifiedAt": "2027-01-01T16:15:06.104Z",
+    "eventId": "tv-79744-the-rookie",
+    "eventTitle": "The Rookie",
+    "allowedIds": [
+      "tmdb-tv-201992",
+      "tmdb-movie-6723",
+      "tmdb-tv-322079",
+      "tmdb-movie-14635",
+      "tmdb-tv-7583",
+      "tmdb-movie-208650",
+      "tmdb-movie-236489",
+      "tmdb-tv-338744",
+      "tmdb-movie-223813",
+      "tmdb-movie-1191666",
+      "tmdb-movie-329947",
+      "tmdb-movie-947983"
+    ],
+    "rejectedIds": [],
+    "reason": "Deterministic franchise & collection verification"
   }
 }
