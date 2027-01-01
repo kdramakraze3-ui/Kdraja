@@ -823,8 +823,8 @@ export const NuvioModernControls: React.FC<NuvioModernControlsProps> = React.mem
                   remaining: true,
                   duration,
                   playbackSpeed: playbackRate
-                })} / ${formatPlayerTime(duration)}`
-              : `${formatPlayerTime(currentTime)} / ${formatPlayerTime(duration)}`}
+                })} / ${duration > 0 ? formatPlayerTime(duration) : '--:--'}`
+              : `${formatPlayerTime(currentTime)} / ${duration > 0 ? formatPlayerTime(duration) : '--:--'}`}
           </button>
         </div>
       </div>

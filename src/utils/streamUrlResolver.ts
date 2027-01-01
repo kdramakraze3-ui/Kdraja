@@ -694,3 +694,43 @@ export function shouldPreTransmuxForCodecs(
     forceVideoTranscode: false
   };
 }
+
+export function shouldPixeldrainStreamTransmux(opts: {
+  usingTransmux: boolean;
+  isMkvMeta: boolean;
+  needsTransmuxMeta: boolean;
+  isTransmuxContainer: boolean;
+  codecDecisionShouldTransmux: boolean;
+  filename?: string;
+  mimeType?: string;
+  metaText: string;
+}): boolean {
+  if (
+    opts.usingTransmux ||
+    opts.isMkvMeta ||
+    opts.needsTransmuxMeta ||
+    opts.isTransmuxContainer ||
+    opts.codecDecisionShouldTransmux
+  ) {
+    return true;
+  }
+
+  const hasMp4OrWebmContainer =
+    /\.(mp4|m4v|webm)(?:$|[?#&/])/i.test(opts.filename || '') ||
+    /^video\/(mp4|webm)$/i.test(opts.mimeType || '');
+  const hasKnownMetadata = Boolean((opts.filename || '').trim() || (opts.mimeType || '').trim());
+
+  // Only force container transmux when metadata explicitly identifies a non-MP4/WebM container
+  // (e.g. .mkv, video/x-matroska, octet-stream on MKV); if metadata is absent, let /api/proxy/probe
+  // inspect actual container bytes rather than forcing unnecessary empty_moov transmuxing.
+  if (hasKnownMetadata && !hasMp4OrWebmContainer) {
+    return true;
+  }
+
+  if (/\b(x265|hevc|h\.?265|10bit|10-bit)\b/i.test(opts.metaText)) {
+    return true;
+  }
+
+  return false;
+}
+

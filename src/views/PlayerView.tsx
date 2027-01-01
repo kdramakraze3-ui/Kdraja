@@ -396,7 +396,8 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     title: mediaDetails?.title || mediaDetails?.name,
     genres: mediaDetails?.genres,
     originalLanguage: mediaDetails?.originalLanguage || mediaDetails?.original_language,
-    originCountry: mediaDetails?.originCountry || mediaDetails?.origin_country
+    originCountry: mediaDetails?.originCountry || mediaDetails?.origin_country,
+    runtime: episodeDetails?.runtime || mediaDetails?.runtime
   }), [
     mediaDetails?.year,
     episodeDetails?.overview,
@@ -411,7 +412,9 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     mediaDetails?.originalLanguage,
     mediaDetails?.original_language,
     mediaDetails?.originCountry,
-    mediaDetails?.origin_country
+    mediaDetails?.origin_country,
+    episodeDetails?.runtime,
+    mediaDetails?.runtime
   ]);
 
   const memoizedSeasons = useMemo(() => mediaDetails?.seasons || [], [mediaDetails?.seasons]);

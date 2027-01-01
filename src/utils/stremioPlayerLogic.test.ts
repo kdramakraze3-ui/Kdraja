@@ -472,3 +472,128 @@ test('Nuvio Modern helpers build chapters, active chapter index, stream badges, 
   assert.equal(tabletMetrics.tier, 'tablet');
   assert.ok(tabletMetrics.playButtonSizePx > phoneMetrics.playButtonSizePx);
 });
+
+test('resolveEffectivePlaybackMetrics never locks continuous transmux timeline to buffered fragment edge (00:02 / 06:06)', () => {
+  // Before server probe completes, video.duration reports only the first 2.1s moof chunk
+  const earlyFrag = resolveEffectivePlaybackMetrics({
+    rawCurrentTime: 2,
+    rawDuration: 2.1,
+    rawBufferedEnd: 2.1,
+    transmuxStartOffset: 0,
+    probedDuration: 0,
+    knownDuration: 0,
+    isContinuousTransmux: true,
+    readyState: 4
+  });
+  assert.equal(earlyFrag.duration, 0);
+  assert.equal(earlyFrag.isAuthoritativeDuration, false);
+  assert.equal(earlyFrag.currentTime, 2);
+
+  // Soft fallback from episode runtime provides a usable timeline without clamping or marking authoritative
+  const withRuntimeFallback = resolveEffectivePlaybackMetrics({
+    rawCurrentTime: 366,
+    rawDuration: 366.2,
+    rawBufferedEnd: 372,
+    transmuxStartOffset: 0,
+    probedDuration: 0,
+    knownDuration: 0,
+    expectedDuration: 3420,
+    isContinuousTransmux: true,
+    readyState: 4
+  });
+  assert.equal(withRuntimeFallback.duration, 3420);
+  assert.equal(withRuntimeFallback.isAuthoritativeDuration, false);
+  assert.equal(withRuntimeFallback.currentTime, 366);
+  assert.equal(withRuntimeFallback.bufferedEnd, 372);
+
+  // Once probe finishes, probedDuration overrides soft runtime fallback authoritatively
+  const withProbe = resolveEffectivePlaybackMetrics({
+    rawCurrentTime: 366,
+    rawDuration: 366.2,
+    rawBufferedEnd: 372,
+    transmuxStartOffset: 0,
+    probedDuration: 3580,
+    knownDuration: 0,
+    expectedDuration: 3420,
+    isContinuousTransmux: true,
+    readyState: 4
+  });
+  assert.equal(withProbe.duration, 3580);
+  assert.equal(withProbe.isAuthoritativeDuration, true);
+
+  // Direct/proxied fragmented MP4 reporting tiny 2s duration is overridden by full probedDuration
+  const directFrag = resolveEffectivePlaybackMetrics({
+    rawCurrentTime: 2,
+    rawDuration: 2,
+    rawBufferedEnd: 2,
+    transmuxStartOffset: 0,
+    probedDuration: 3600,
+    knownDuration: 0,
+    isContinuousTransmux: false,
+    readyState: 4
+  });
+  assert.equal(directFrag.duration, 3600);
+  assert.equal(directFrag.isAuthoritativeDuration, true);
+  assert.equal(directFrag.currentTime, 2);
+});
+
+test('shouldPixeldrainStreamTransmux transmuxes MKV/HEVC/non-MP4 metadata without forcing unknown metadata blindly', async () => {
+  const { shouldPixeldrainStreamTransmux } = await import('./streamUrlResolver.js');
+
+  assert.equal(
+    shouldPixeldrainStreamTransmux({
+      usingTransmux: false,
+      isMkvMeta: true,
+      needsTransmuxMeta: true,
+      isTransmuxContainer: false,
+      codecDecisionShouldTransmux: false,
+      filename: 'Harry.Potter.S01E01.mkv',
+      mimeType: 'video/x-matroska',
+      metaText: 'harry potter mkv'
+    }),
+    true
+  );
+
+  assert.equal(
+    shouldPixeldrainStreamTransmux({
+      usingTransmux: false,
+      isMkvMeta: false,
+      needsTransmuxMeta: false,
+      isTransmuxContainer: false,
+      codecDecisionShouldTransmux: false,
+      filename: 'Harry.Potter.S01E01.mp4',
+      mimeType: 'video/mp4',
+      metaText: 'harry potter 1080p avc aac'
+    }),
+    false
+  );
+
+  assert.equal(
+    shouldPixeldrainStreamTransmux({
+      usingTransmux: false,
+      isMkvMeta: false,
+      needsTransmuxMeta: false,
+      isTransmuxContainer: false,
+      codecDecisionShouldTransmux: false,
+      filename: 'unknown_blob',
+      mimeType: 'application/octet-stream',
+      metaText: 'unknown_blob'
+    }),
+    true
+  );
+
+  assert.equal(
+    shouldPixeldrainStreamTransmux({
+      usingTransmux: false,
+      isMkvMeta: false,
+      needsTransmuxMeta: false,
+      isTransmuxContainer: false,
+      codecDecisionShouldTransmux: false,
+      filename: undefined,
+      mimeType: undefined,
+      metaText: 'harry potter 1080p avc aac'
+    }),
+    false
+  );
+});
+

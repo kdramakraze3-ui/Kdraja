@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  isRawAudioMisprobe,
   parseMp4BufferMetadata,
   registerHlsTransmuxTarget,
   resolveHlsTransmuxTarget,
@@ -133,3 +134,12 @@ test('sanitizeUrlForLog truncates oversized encrypted PenguPlay path tokens', ()
   assert.ok(sanitized.includes('?[signed/query]'));
   assert.ok(sanitized.length < 180);
 });
+
+test('isRawAudioMisprobe rejects inflated raw elementary audio durations when no video stream is detected', () => {
+  assert.equal(isRawAudioMisprobe('eac3', undefined, 46120.43), true);
+  assert.equal(isRawAudioMisprobe('ac3', undefined, 30000), true);
+  assert.equal(isRawAudioMisprobe('eac3', 0, 46120.43), false);
+  assert.equal(isRawAudioMisprobe('matroska,webm', undefined, 46120.43), false);
+  assert.equal(isRawAudioMisprobe('eac3', undefined, 3600), false);
+});
+

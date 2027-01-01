@@ -389,13 +389,15 @@ export const StremioSeekBar: React.FC<StremioSeekBarProps> = ({
         aria-label={showRemaining ? 'Show total duration' : 'Show remaining time'}
         className="text-xs sm:text-[13px] font-medium text-zinc-300 hover:text-white tabular-nums shrink-0 min-w-[54px] min-h-[36px] flex items-center justify-end cursor-pointer transition-colors"
       >
-        {showRemaining
+        {showRemaining && safeDuration > 0
           ? formatPlayerTime(displayedTime, {
               remaining: true,
               duration: safeDuration,
               playbackSpeed: playbackRate
             })
-          : formatPlayerTime(safeDuration)}
+          : safeDuration > 0
+            ? formatPlayerTime(safeDuration)
+            : '--:--'}
       </button>
     </div>
   );

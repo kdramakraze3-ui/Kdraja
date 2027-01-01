@@ -496,6 +496,7 @@ export function resolveEffectivePlaybackMetrics(opts: {
   transmuxStartOffset: number;
   probedDuration: number;
   knownDuration?: number;
+  expectedDuration?: number;
   isContinuousTransmux: boolean;
   isHls?: boolean;
   readyState: number;
@@ -503,6 +504,7 @@ export function resolveEffectivePlaybackMetrics(opts: {
   currentTime: number;
   duration: number;
   bufferedEnd: number;
+  isAuthoritativeDuration: boolean;
 } {
   const offset = opts.isContinuousTransmux && opts.transmuxStartOffset > 0 ? opts.transmuxStartOffset : 0;
   const safeRawCur = Number.isFinite(opts.rawCurrentTime) && opts.rawCurrentTime >= 0 ? opts.rawCurrentTime : 0;
@@ -512,43 +514,64 @@ export function resolveEffectivePlaybackMetrics(opts: {
     typeof opts.knownDuration === 'number' && Number.isFinite(opts.knownDuration) && opts.knownDuration > 0
       ? opts.knownDuration
       : 0;
+  const safeExpectedDur =
+    typeof opts.expectedDuration === 'number' && Number.isFinite(opts.expectedDuration) && opts.expectedDuration > 0
+      ? opts.expectedDuration
+      : 0;
   const safeRawBuf = Number.isFinite(opts.rawBufferedEnd) && opts.rawBufferedEnd >= 0 ? opts.rawBufferedEnd : 0;
-
-  let duration = 0;
-  if (opts.isContinuousTransmux) {
-    // Fragmented MP4 (/api/proxy/transmux?) often reports only the first buffered moof chunk (~8s)
-    // as video.duration before/without totalduration; always prefer probed/known full duration.
-    const authoritativeDur = safeProbedDur > 0 ? safeProbedDur : safeKnownDur;
-    if (authoritativeDur > 0) {
-      duration = authoritativeDur;
-    } else if (safeRawDur > 0 && offset > 0 && safeRawDur <= offset) {
-      // Never shrink known timeline below the active seek offset when a fragment reports partial duration
-      duration = Math.max(offset + safeRawDur, safeKnownDur);
-    } else {
-      duration = safeRawDur;
-    }
-  } else if (opts.isHls && safeKnownDur > 60 && safeRawDur > 0 && safeRawDur < safeKnownDur * 0.5) {
-    // Guard against transient 1-segment MediaSource duration (~8s) during HLS seek/recovery
-    duration = safeKnownDur;
-  } else {
-    duration = safeRawDur > 0 ? safeRawDur : (safeProbedDur || safeKnownDur);
-  }
 
   const currentTime =
     opts.isContinuousTransmux && opts.readyState < 1 && safeRawCur < 0.05 && offset > 0
       ? offset
       : offset + safeRawCur;
 
-  const bufferedEnd =
-    offset + (safeRawBuf > 0 ? safeRawBuf : 0);
+  const bufferedEnd = offset + (safeRawBuf > 0 ? safeRawBuf : 0);
 
-  const canClampToDuration =
-    duration > 0 && (!opts.isContinuousTransmux || safeProbedDur > 0 || safeKnownDur > 0 || duration > offset + 1);
+  let duration = 0;
+  let isAuthoritativeDuration = false;
+
+  if (opts.isContinuousTransmux) {
+    // Fragmented MP4 (/api/proxy/transmux? with empty_moov) reports only the buffered moof chunk (~2s / 06:06)
+    // as video.duration. Never promote that fragment edge into knownDuration or clamp currentTime to it.
+    const authoritativeDur = safeProbedDur > 0 ? safeProbedDur : safeKnownDur;
+    if (authoritativeDur > 0) {
+      duration = authoritativeDur;
+      isAuthoritativeDuration = true;
+    } else if (safeExpectedDur > 0) {
+      // Soft fallback from episode/movie runtime while server probe finishes; never marked authoritative
+      // so probe.duration immediately replaces it when available.
+      duration = Math.max(safeExpectedDur, currentTime);
+      isAuthoritativeDuration = false;
+    } else {
+      duration = 0;
+      isAuthoritativeDuration = false;
+    }
+  } else if (opts.isHls && safeKnownDur > 60 && safeRawDur > 0 && safeRawDur < safeKnownDur * 0.5) {
+    // Guard against transient 1-segment MediaSource duration (~8s) during HLS seek/recovery
+    duration = safeKnownDur;
+    isAuthoritativeDuration = true;
+  } else if (safeProbedDur > 60 && safeRawDur > 0 && safeRawDur < safeProbedDur * 0.2) {
+    // Guard against direct/proxied fragmented MP4s reporting a tiny buffered edge (e.g. 00:02) instead of full length
+    duration = safeProbedDur;
+    isAuthoritativeDuration = true;
+  } else if (safeRawDur > 0) {
+    duration = safeRawDur;
+    isAuthoritativeDuration = true;
+  } else if (safeProbedDur > 0 || safeKnownDur > 0) {
+    duration = safeProbedDur || safeKnownDur;
+    isAuthoritativeDuration = true;
+  } else if (safeExpectedDur > 0) {
+    duration = Math.max(safeExpectedDur, currentTime);
+    isAuthoritativeDuration = false;
+  }
+
+  const canClampToDuration = isAuthoritativeDuration && duration > 0;
 
   return {
     currentTime: canClampToDuration ? Math.min(duration, currentTime) : currentTime,
     duration,
-    bufferedEnd: canClampToDuration ? Math.min(duration, bufferedEnd) : bufferedEnd
+    bufferedEnd: canClampToDuration ? Math.min(duration, bufferedEnd) : bufferedEnd,
+    isAuthoritativeDuration
   };
 }
 

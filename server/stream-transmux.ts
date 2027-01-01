@@ -1533,6 +1533,22 @@ function parseChannelsFromText(desc: string): number {
   return 2;
 }
 
+const RAW_ELEMENTARY_AUDIO_FORMATS = new Set(['eac3', 'ac3', 'aac', 'mp3', 'dts', 'truehd', 'mlp', 'flac']);
+
+export function isRawAudioMisprobe(
+  formatName: string,
+  videoStreamIndex: number | undefined,
+  durationSec: number
+): boolean {
+  if (videoStreamIndex !== undefined) return false;
+  if (!Number.isFinite(durationSec) || durationSec <= 0) return false;
+  const primary = String(formatName || '').split(',')[0].trim().toLowerCase();
+  if (!RAW_ELEMENTARY_AUDIO_FORMATS.has(primary)) return false;
+  // Raw elementary audio headers parsed by FFmpeg without a container often produce wildly inflated
+  // bitrate-estimated durations (e.g. 46120s / 12h48m for a 4.4 GB MKV/MP4 episode).
+  return durationSec > 6 * 3600;
+}
+
 function parseFfmpegProbeStderr(stderr: string, upstreamSize = 0): any | null {
   if (!stderr || !/Input\s+#0,\s+/i.test(stderr)) return null;
 
@@ -2209,7 +2225,7 @@ async function probeResolvedTarget(
       const streams: any[] = json.streams;
       const format = json.format || {};
       const formatName = String(format.format_name || '').toLowerCase();
-      const duration = parseFloat(format.duration) || 0;
+      const rawDuration = parseFloat(format.duration) || 0;
       const size = parseInt(format.size, 10) || upstreamSize || 0;
 
       // Prefer real video stream (exclude attached_pic cover art)
@@ -2219,6 +2235,7 @@ async function probeResolvedTarget(
       const videoCodec = String(videoStream?.codec_name || '').toLowerCase();
       const videoProfile = String(videoStream?.profile || '');
       const videoStreamIndex = videoStream && Number.isFinite(Number(videoStream.index)) ? Number(videoStream.index) : undefined;
+      const duration = isRawAudioMisprobe(formatName, videoStreamIndex, rawDuration) ? 0 : rawDuration;
       const width = Number(videoStream?.width || 0);
       const height = Number(videoStream?.height || 0);
 

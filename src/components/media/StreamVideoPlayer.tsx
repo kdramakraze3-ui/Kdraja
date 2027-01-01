@@ -39,7 +39,8 @@ import {
   inspectStreamCodecHints,
   isDolbyAudioCodecString,
   isDolbyVisionCodecString,
-  shouldPreTransmuxForCodecs
+  shouldPreTransmuxForCodecs,
+  shouldPixeldrainStreamTransmux
 } from '../../utils/streamUrlResolver.js';
 import { probeBrowserDolbySupport } from '../../utils/mediaCapabilities.js';
 import { createHlsChunkLoaderClass } from '../../utils/hlsChunkLoader.js';
@@ -207,6 +208,7 @@ interface StreamVideoPlayerProps {
     genres?: Array<string | { name?: string }>;
     originalLanguage?: string;
     originCountry?: string[];
+    runtime?: number;
   };
   seasons?: StremioSeasonSummary[];
   selectedSeason?: number;
@@ -348,6 +350,10 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   const knownDurationRef = useRef<number>(0);
   const hlsTotalDurationRef = useRef<number>(0);
   const pendingSeekRef = useRef<{ targetSec: number; setAtMs: number } | null>(null);
+  const expectedDurationSec = useMemo(() => {
+    const mins = Number(mediaDetails?.runtime || 0);
+    return Number.isFinite(mins) && mins > 0 && mins < 600 ? Math.round(mins * 60) : 0;
+  }, [mediaDetails?.runtime]);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedInfo, setCopiedInfo] = useState(false);
   const [showControls, setShowControls] = useState(true);
@@ -921,13 +927,16 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         playableUrl
       );
       const pdCodecDecision = shouldPreTransmuxForCodecs(pdHints, browserDolbySupport, hasPdMp4Container);
-      const pdNeedsTransmux =
-        usingTransmux ||
-        Boolean(resolvedMatch?.isMkv || resolvedMatch?.needsTransmux) ||
-        classified.isTransmuxContainer ||
-        pdCodecDecision.shouldTransmux ||
-        !hasPdMp4Container ||
-        /\b(x265|hevc|h\.?265|10bit|10-bit)\b/i.test(metaText);
+      const pdNeedsTransmux = shouldPixeldrainStreamTransmux({
+        usingTransmux,
+        isMkvMeta: Boolean(resolvedMatch?.isMkv),
+        needsTransmuxMeta: Boolean(resolvedMatch?.needsTransmux),
+        isTransmuxContainer: classified.isTransmuxContainer,
+        codecDecisionShouldTransmux: pdCodecDecision.shouldTransmux,
+        filename: resolvedMatch?.filename,
+        mimeType: resolvedMatch?.mimeType,
+        metaText
+      });
       const pdForceVideo = forceTranscodeVideo || pdCodecDecision.forceVideoTranscode;
 
       if (pdId && (!resolvedMatch || resolvedMatch.isNotFound)) {
@@ -1499,117 +1508,138 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     lastProbedUrlRef.current = probeTarget;
 
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const headersParam = buildProxyHeadersParam(stream);
     const probeEndpoint = resolveApiUrl(`/api/proxy/probe?url=${encodeURIComponent(probeTarget)}${headersParam}`);
 
-    const probeDelayTimer = setTimeout(() => {
+    const runProbe = (attempt: number) => {
       if (cancelled) return;
       apiFetch(probeEndpoint)
         .then(r => (r.ok ? r.json() : null))
         .then(probe => {
-        if (cancelled || !probe) return;
-        if (
-          typeof probe.upstreamUrl === 'string' &&
-          probe.upstreamUrl.toLowerCase().includes('no-streams.mp4')
-        ) {
-          setPlayerError(
-            'This source returned an empty placeholder clip (no stream available). Switch to another source.'
-          );
-          stopBuffering();
-          return;
-        }
-        if (Array.isArray(probe.audioTracks) && probe.audioTracks.length > 0) {
-          setProbedAudioTracks(
-            probe.audioTracks.map((t: any, idx: number) => ({
-              index: typeof t.index === 'number' ? t.index : idx,
-              language: t.language || 'und',
-              label: t.label || `Audio ${idx + 1}`,
-              codec: String(t.codec || '').toLowerCase(),
-              channels: t.channels
-            }))
-          );
-        }
-
-        if (Array.isArray(probe.subtitleTracks) && probe.subtitleTracks.length > 0) {
-          setProbedSubtitleTracks(
-            probe.subtitleTracks.map((t: any, idx: number) => {
-              const subIdx = typeof t.index === 'number' ? t.index : idx;
-              return {
-                id: `embedded-probe-sub-${subIdx}`,
-                index: subIdx,
-                language: t.language || 'und',
-                label: t.label || `Embedded Subtitle ${subIdx + 1}`,
-                codec: String(t.codec || '').toLowerCase(),
-                url: `/api/proxy/embedded-subtitle?url=${encodeURIComponent(probeTarget)}&sub=${subIdx}`
-              };
-            })
-          );
-        }
-
-        if (Number.isFinite(probe.duration) && probe.duration > 0) {
-          knownDurationRef.current = Math.max(knownDurationRef.current, probe.duration);
-          setProbedDuration(probe.duration);
-          setDuration(prev =>
-            Number.isFinite(prev) && prev > probe.duration * 0.5 ? prev : probe.duration
-          );
-        }
-
-        const captureCurForTransmuxSwitch = () => {
-          const cur = resolveResumePositionSeconds({
-            rawCurrentTime: videoRef.current?.currentTime || 0,
-            transmuxStartOffset,
-            isContinuousTransmux: effectiveMediaUrl.includes('/api/proxy/transmux?'),
-            pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
-            pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
-            lastUiTimeSec: lastUiTickRef.current.time
-          });
-          if (cur > 2) {
-            resumeAtRef.current = cur;
-            if (!isServerlessBackend && !preferSegmentedHls) {
-              setTransmuxStartOffset(Math.floor(cur));
+          if (cancelled) return;
+          if (!probe) {
+            if (attempt < 1) {
+              retryTimer = setTimeout(() => runProbe(attempt + 1), 3000);
             }
+            return;
           }
-        };
-
-        if (probe.isDolbyVision && !browserDolbySupport.dolbyVision) {
-          captureCurForTransmuxSwitch();
-          setForceTranscodeVideo(true);
-          setDolbyTransmuxReason('Dolby Vision -> 8-bit BT.709 H.264/AAC');
-          setUsingTransmux(true);
-          return;
-        }
-
-        const primaryAudio = Array.isArray(probe.audioTracks)
-          ? probe.audioTracks[selectedTransmuxAudioIndex] || probe.audioTracks[0]
-          : null;
-        const primaryCodec = String(primaryAudio?.codec || '').toLowerCase();
-        const isPrimaryAudioSupported =
-          primaryCodec === 'ac3'
-            ? browserDolbySupport.ac3
-            : primaryCodec === 'eac3'
-            ? browserDolbySupport.eac3
-            : primaryCodec === 'truehd' || primaryCodec === 'mlp'
-            ? browserDolbySupport.truehd
-            : primaryCodec === 'dts'
-            ? browserDolbySupport.dts
-            : !probe.hasUnsafeAudio;
-
-        if ((probe.hasUnsafeAudio || probe.isUnsupportedContainer) && !isPrimaryAudioSupported) {
-          captureCurForTransmuxSwitch();
-          if (isDolbyAudioCodecString(primaryCodec)) {
-            setDolbyTransmuxReason(`${primaryCodec.toUpperCase()} -> Stereo AAC`);
+          if (
+            typeof probe.upstreamUrl === 'string' &&
+            probe.upstreamUrl.toLowerCase().includes('no-streams.mp4')
+          ) {
+            setPlayerError(
+              'This source returned an empty placeholder clip (no stream available). Switch to another source.'
+            );
+            stopBuffering();
+            return;
           }
-          setUsingTransmux(true);
-        }
-      })
-      .catch(() => {});
-    }, 250);
+          if (Array.isArray(probe.audioTracks) && probe.audioTracks.length > 0) {
+            setProbedAudioTracks(
+              probe.audioTracks.map((t: any, idx: number) => ({
+                index: typeof t.index === 'number' ? t.index : idx,
+                language: t.language || 'und',
+                label: t.label || `Audio ${idx + 1}`,
+                codec: String(t.codec || '').toLowerCase(),
+                channels: t.channels
+              }))
+            );
+          }
+
+          if (Array.isArray(probe.subtitleTracks) && probe.subtitleTracks.length > 0) {
+            setProbedSubtitleTracks(
+              probe.subtitleTracks.map((t: any, idx: number) => {
+                const subIdx = typeof t.index === 'number' ? t.index : idx;
+                return {
+                  id: `embedded-probe-sub-${subIdx}`,
+                  index: subIdx,
+                  language: t.language || 'und',
+                  label: t.label || `Embedded Subtitle ${subIdx + 1}`,
+                  codec: String(t.codec || '').toLowerCase(),
+                  url: `/api/proxy/embedded-subtitle?url=${encodeURIComponent(probeTarget)}&sub=${subIdx}`
+                };
+              })
+            );
+          }
+
+          const rawProbedDur = Number(probe.duration);
+          const isPlausibleProbeDur =
+            Number.isFinite(rawProbedDur) &&
+            rawProbedDur > 0 &&
+            (expectedDurationSec <= 0 || rawProbedDur <= Math.max(expectedDurationSec * 4, 6 * 3600));
+          if (isPlausibleProbeDur) {
+            knownDurationRef.current = Math.max(knownDurationRef.current, rawProbedDur);
+            setProbedDuration(rawProbedDur);
+            setDuration(rawProbedDur);
+          } else if (attempt < 1 && (!Number.isFinite(rawProbedDur) || rawProbedDur <= 0)) {
+            retryTimer = setTimeout(() => runProbe(attempt + 1), 3500);
+          }
+
+          const captureCurForTransmuxSwitch = () => {
+            const cur = resolveResumePositionSeconds({
+              rawCurrentTime: videoRef.current?.currentTime || 0,
+              transmuxStartOffset,
+              isContinuousTransmux: effectiveMediaUrl.includes('/api/proxy/transmux?'),
+              pendingSeekTargetSec: pendingSeekRef.current?.targetSec,
+              pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
+              lastUiTimeSec: lastUiTickRef.current.time
+            });
+            if (cur > 2) {
+              resumeAtRef.current = cur;
+              if (!isServerlessBackend && !preferSegmentedHls) {
+                setTransmuxStartOffset(Math.floor(cur));
+              }
+            }
+          };
+
+          if (probe.isDolbyVision && !browserDolbySupport.dolbyVision) {
+            captureCurForTransmuxSwitch();
+            setForceTranscodeVideo(true);
+            setDolbyTransmuxReason('Dolby Vision -> 8-bit BT.709 H.264/AAC');
+            setUsingTransmux(true);
+            return;
+          }
+
+          const primaryAudio = Array.isArray(probe.audioTracks)
+            ? probe.audioTracks[selectedTransmuxAudioIndex] || probe.audioTracks[0]
+            : null;
+          const primaryCodec = String(primaryAudio?.codec || '').toLowerCase();
+          const isPrimaryAudioSupported =
+            primaryCodec === 'ac3'
+              ? browserDolbySupport.ac3
+              : primaryCodec === 'eac3'
+              ? browserDolbySupport.eac3
+              : primaryCodec === 'truehd' || primaryCodec === 'mlp'
+              ? browserDolbySupport.truehd
+              : primaryCodec === 'dts'
+              ? browserDolbySupport.dts
+              : !probe.hasUnsafeAudio;
+
+          if ((probe.hasUnsafeAudio || probe.isUnsupportedContainer) && !isPrimaryAudioSupported) {
+            captureCurForTransmuxSwitch();
+            if (isDolbyAudioCodecString(primaryCodec)) {
+              setDolbyTransmuxReason(`${primaryCodec.toUpperCase()} -> Stereo AAC`);
+            }
+            setUsingTransmux(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled && attempt < 1) {
+            retryTimer = setTimeout(() => runProbe(attempt + 1), 3000);
+          }
+        });
+    };
+
+    const probeDelayMs =
+      classified.isPixeldrain || classified.isTransmuxContainer || isMkv || usingTransmux ? 0 : 250;
+    const probeDelayTimer = setTimeout(() => runProbe(0), probeDelayMs);
 
     return () => {
       cancelled = true;
       clearTimeout(probeDelayTimer);
+      if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [playableUrl, isDirectVideo, serverCanTransmux, isEmbed, isDash, isMagnet, torrentStatus?.ready, stream, browserDolbySupport, pixeldrainResolved?.isNotFound]);
+  }, [playableUrl, isDirectVideo, serverCanTransmux, isEmbed, isDash, isMagnet, torrentStatus?.ready, stream, browserDolbySupport, pixeldrainResolved?.isNotFound, expectedDurationSec]);
 
   // Prepare & poll server-side P2P torrent stream if needed
   useEffect(() => {
@@ -2445,8 +2475,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       effectiveMediaUrl.includes('/api/proxy/transmux-hls');
     const bestKnownDuration = Math.max(
       knownDurationRef.current,
-      hlsTotalDurationRef.current,
-      Number.isFinite(duration) && duration > 0 ? duration : 0
+      hlsTotalDurationRef.current
     );
     const metrics = resolveEffectivePlaybackMetrics({
       rawCurrentTime: video.currentTime,
@@ -2455,12 +2484,13 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       transmuxStartOffset,
       probedDuration,
       knownDuration: bestKnownDuration,
+      expectedDuration: expectedDurationSec,
       isContinuousTransmux: isContinuous,
       isHls: isHlsActive,
       readyState: video.readyState
     });
 
-    if (metrics.duration > 0) {
+    if (metrics.isAuthoritativeDuration && metrics.duration > 0) {
       knownDurationRef.current = Math.max(knownDurationRef.current, metrics.duration);
     }
     if (
@@ -2477,7 +2507,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       loadSegmentedHlsSubtitlesAround(metrics.currentTime);
     }
 
-    const durationChanged = Math.abs(metrics.duration - lastUiTickRef.current.duration) >= 1;
+    const prevUiDuration = lastUiTickRef.current.duration;
+    const durationChanged = Math.abs(metrics.duration - prevUiDuration) >= 1;
     if (
       shouldUpdatePlayerUiTick({
         prevTime: lastUiTickRef.current.time,
@@ -2493,7 +2524,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
         duration: metrics.duration
       };
       setCurrentTime(metrics.currentTime);
-      if (durationChanged || lastUiTickRef.current.duration === 0) {
+      if (durationChanged || prevUiDuration === 0) {
         setDuration(metrics.duration);
       }
       if (rawBufEnd > 0 || isContinuous) {
@@ -2501,7 +2532,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       }
     }
 
-    emitProgressIfAllowed(metrics.currentTime, metrics.duration, false);
+    if (metrics.isAuthoritativeDuration && metrics.duration > 0) {
+      emitProgressIfAllowed(metrics.currentTime, metrics.duration, false);
+    }
   };
 
   const handleVideoError = () => {
@@ -4584,6 +4617,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   : {})
               }}
               onTimeUpdate={handleTimeUpdate}
+              onDurationChange={handleTimeUpdate}
               onLoadedMetadata={() => {
                 stopBuffering();
                 const video = videoRef.current;
@@ -4613,15 +4647,17 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     probedDuration,
                     knownDuration: Math.max(
                       knownDurationRef.current,
-                      hlsTotalDurationRef.current,
-                      Number.isFinite(duration) && duration > 0 ? duration : 0
+                      hlsTotalDurationRef.current
                     ),
+                    expectedDuration: expectedDurationSec,
                     isContinuousTransmux: isContinuous,
                     isHls: isHlsActive,
                     readyState: video.readyState
                   });
-                  if (metrics.duration > 0) {
+                  if (metrics.isAuthoritativeDuration && metrics.duration > 0) {
                     knownDurationRef.current = Math.max(knownDurationRef.current, metrics.duration);
+                  }
+                  if (metrics.duration > 0) {
                     setDuration(metrics.duration);
                   }
                   const nativeList = (video as any).audioTracks;
@@ -4668,14 +4704,14 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     probedDuration,
                     knownDuration: Math.max(
                       knownDurationRef.current,
-                      hlsTotalDurationRef.current,
-                      Number.isFinite(duration) && duration > 0 ? duration : 0
+                      hlsTotalDurationRef.current
                     ),
+                    expectedDuration: expectedDurationSec,
                     isContinuousTransmux: isCont,
                     isHls: isHlsActive,
                     readyState: v.readyState
                   });
-                  if (metrics.duration > 0) {
+                  if (metrics.isAuthoritativeDuration && metrics.duration > 0) {
                     knownDurationRef.current = Math.max(knownDurationRef.current, metrics.duration);
                   }
                   if (
@@ -4724,14 +4760,14 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     probedDuration,
                     knownDuration: Math.max(
                       knownDurationRef.current,
-                      hlsTotalDurationRef.current,
-                      Number.isFinite(duration) && duration > 0 ? duration : 0
+                      hlsTotalDurationRef.current
                     ),
+                    expectedDuration: expectedDurationSec,
                     isContinuousTransmux: isCont,
                     isHls: isHlsActive,
                     readyState: v.readyState
                   });
-                  if (metrics.duration > 0 && metrics.currentTime > 2) {
+                  if (metrics.isAuthoritativeDuration && metrics.duration > 0 && metrics.currentTime > 2) {
                     emitProgressIfAllowed(metrics.currentTime, metrics.duration, true);
                   }
                 }
@@ -4751,9 +4787,9 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   probedDuration,
                   knownDuration: Math.max(
                     knownDurationRef.current,
-                    hlsTotalDurationRef.current,
-                    Number.isFinite(duration) && duration > 0 ? duration : 0
+                    hlsTotalDurationRef.current
                   ),
+                  expectedDuration: expectedDurationSec,
                   isContinuousTransmux: isCont,
                   isHls: isHlsActive,
                   readyState: v?.readyState || 0
