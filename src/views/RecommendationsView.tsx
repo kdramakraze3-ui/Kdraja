@@ -166,26 +166,36 @@ const RecommendationShelfCard: React.FC<ShelfCardProps> = ({
         />
 
         {activeSrc ? (
-          <img
-            ref={imgRef}
-            src={activeSrc}
-            alt=""
-            data-poster-managed="true"
-            data-poster-stagnant={isStagnant ? 'true' : undefined}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onLoad={() => {
-              setIsLoaded(true);
-              setIsStalled(false);
-            }}
-            onError={handleImgError}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 pointer-events-none"
-          />
+          <>
+            {!isLoaded && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-br from-zinc-800/70 via-zinc-900 to-zinc-950 animate-pulse pointer-events-none"
+              />
+            )}
+            <img
+              ref={imgRef}
+              src={activeSrc}
+              alt=""
+              data-poster-managed="true"
+              data-poster-stagnant={isStagnant ? 'true' : undefined}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onLoad={() => {
+                setIsLoaded(true);
+                setIsStalled(false);
+              }}
+              onError={handleImgError}
+              className={`w-full h-full object-cover group-hover:scale-105 transition-[transform,opacity] duration-500 pointer-events-none ${
+                isLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          </>
         ) : (
-          <div className="w-full h-full bg-zinc-950 pointer-events-none" aria-hidden="true" />
+          <div className="w-full h-full bg-gradient-to-br from-zinc-800/80 via-zinc-900 to-zinc-950 pointer-events-none" aria-hidden="true" />
         )}
 
-        {isLandscape && !customPrimary && (
+        {((isLandscape && !customPrimary) || !isLoaded || imgStage === 'empty') && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pt-6 pb-2.5">
             <p className="text-xs sm:text-[13px] font-semibold text-white truncate drop-shadow-sm">
               {item.title}
@@ -269,40 +279,45 @@ const RecommendationShelfRow: React.FC<ShelfRowProps> = ({
 
   return (
     <section className="flex flex-col gap-3.5">
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-lg sm:text-xl font-bold font-display text-white tracking-tight truncate">
-            {section.title}
-          </h2>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {section.catalogRef && (
-            <button
-              type="button"
-              onClick={() => onSeeAll(section)}
-              className="h-8 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-stone-300 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <span>See All</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <div className="hidden sm:flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => scrollByAmount(-1)}
-              aria-label={`Scroll ${section.title} left`}
-              className="w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-stone-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollByAmount(1)}
-              aria-label={`Scroll ${section.title} right`}
-              className="w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-stone-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+      <div className="flex flex-col gap-1.5 sm:gap-2">
+        <div className="flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold font-display text-white tracking-tight truncate">
+              {section.title}
+            </h2>
+            {section.subtitle && (
+              <p className="text-xs text-stone-400 truncate mt-0.5">{section.subtitle}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {section.catalogRef && (
+              <button
+                type="button"
+                onClick={() => onSeeAll(section)}
+                className="min-h-[36px] px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-xs font-semibold text-stone-300 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span>See All</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <div className="hidden sm:flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollByAmount(-1)}
+                aria-label={`Scroll ${section.title} left`}
+                className="w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-stone-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollByAmount(1)}
+                aria-label={`Scroll ${section.title} right`}
+                className="w-8 h-8 rounded-lg bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-stone-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -333,37 +348,50 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
 }) => {
   const { navigate } = useRouter();
   const [sections, setSections] = useState<RecommendationSection[]>([]);
+  const [tasteNote, setTasteNote] = useState<string>('');
+  const [mediaTypeFilter, setMediaTypeFilter] = useState<'all' | 'movie' | 'tv'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const loadCatalogs = useCallback(async (opts?: { refresh?: boolean }) => {
-    const isRefreshAction = Boolean(opts?.refresh);
-    if (isRefreshAction) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
+  const loadRecommendations = useCallback(
+    async (opts?: { refresh?: boolean; mediaType?: 'all' | 'movie' | 'tv' }) => {
+      const isRefreshAction = Boolean(opts?.refresh);
+      const targetType = opts?.mediaType ?? mediaTypeFilter;
+      if (isRefreshAction) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
 
-    try {
-      const data = await api.getRecommendations({
-        catalogsOnly: true,
-        refresh: isRefreshAction
-      });
-      const onlyBecauseYouWatched = (data.sections || []).filter(
-        sec => sec.id.startsWith('bingecat-') && sec.items.length > 0
-      );
-      setSections(onlyBecauseYouWatched);
-    } catch (e) {
-      console.error('[For You] Error loading catalogs:', e);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, []);
+      try {
+        const data = await api.getRecommendations({
+          mediaType: targetType,
+          refresh: isRefreshAction
+        });
+        const nextSections = (data.sections || []).filter(sec => sec.items && sec.items.length > 0);
+        if (nextSections.length === 0 && Array.isArray(data.recommendations) && data.recommendations.length > 0) {
+          nextSections.push({
+            id: 'for-you-top-picks',
+            title: 'AI Picks For You',
+            subtitle: 'Personalized recommendations matched to your watch activity',
+            items: data.recommendations
+          });
+        }
+        setSections(nextSections);
+        setTasteNote(data.tasteProfile?.aiCuratorNote || '');
+      } catch (e) {
+        console.error('[For You] Error loading recommendations:', e);
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [mediaTypeFilter]
+  );
 
   useEffect(() => {
-    loadCatalogs();
-  }, [loadCatalogs]);
+    loadRecommendations({ mediaType: mediaTypeFilter });
+  }, [loadRecommendations, mediaTypeFilter]);
 
   const handleSeeAllSection = useCallback(
     (section: RecommendationSection) => {
@@ -387,20 +415,57 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
   return (
     <div className="min-h-screen bg-transparent text-white flex flex-col pb-24 w-full">
       <div className="flex flex-col py-6 sm:py-8 px-4 sm:px-8 max-w-7xl mx-auto w-full gap-8">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="text-2xl sm:text-3xl font-bold font-display text-white tracking-tight">
-            For You
-          </h1>
-          <button
-            type="button"
-            onClick={() => loadCatalogs({ refresh: true })}
-            disabled={isLoading || isRefreshing}
-            aria-label="Refresh For You catalogs"
-            className="h-9 px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] disabled:opacity-60 text-stone-200 hover:text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading || isRefreshing ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
+          <div className="space-y-1 min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold font-display text-white tracking-tight">
+              For You
+            </h1>
+            <p className="text-xs sm:text-sm text-stone-400">
+              {tasteNote || 'AI Recommendations, Because You Watched & Personalized Picks'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div
+              role="tablist"
+              aria-label="Filter recommendations by media type"
+              className="inline-flex items-center p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]"
+            >
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'movie', label: 'Movies' },
+                  { id: 'tv', label: 'Series' }
+                ] as const
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={mediaTypeFilter === tab.id}
+                  onClick={() => setMediaTypeFilter(tab.id)}
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    mediaTypeFilter === tab.id
+                      ? 'bg-white text-zinc-950 font-bold'
+                      : 'text-stone-300 hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => loadRecommendations({ refresh: true, mediaType: mediaTypeFilter })}
+              disabled={isLoading || isRefreshing}
+              aria-label="Refresh For You recommendations"
+              className="min-h-[40px] px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] disabled:opacity-60 text-stone-200 hover:text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading || isRefreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
 
         {isLoading ? (
@@ -435,14 +500,14 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
         ) : (
           <div className="flex flex-col items-center justify-center py-20 text-center bg-white/[0.02] rounded-2xl border border-white/[0.07] p-8">
             <Sparkles className="w-10 h-10 text-stone-600 mb-3 stroke-[1.5]" />
-            <h3 className="text-base font-semibold text-white mb-1">No catalogs available</h3>
+            <h3 className="text-base font-semibold text-white mb-1">No recommendations available</h3>
             <p className="text-xs sm:text-sm text-stone-400 max-w-sm mb-5">
-              Watch or sync titles with Bingecat to load your personalized catalogs here.
+              Watch or track titles to generate AI recommendations and personalized catalogs here.
             </p>
             <button
               type="button"
-              onClick={() => loadCatalogs({ refresh: true })}
-              className="h-9 px-4 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold transition-colors cursor-pointer"
+              onClick={() => loadRecommendations({ refresh: true, mediaType: mediaTypeFilter })}
+              className="min-h-[40px] px-4 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold transition-colors cursor-pointer"
             >
               Refresh
             </button>

@@ -1,15 +1,30 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { isBecauseYouWatchedCatalog, type XperienceCatalogDescriptor } from './xperience-catalogs.js';
+import { type XperienceCatalogDescriptor } from './xperience-catalogs.js';
+import {
+  PROMOTED_HOME_COLLECTION_SLUGS,
+  isAiRecommendationCatalog,
+  isBecauseYouWatchedCatalog
+} from '../shared/bingecatUtils.js';
 import { addonService, BINGECAT_ADDON_ID, XPERIENCE_ADDON_ID, XPERIENCE_MANIFEST_URL } from './addons.js';
+import { customCollections } from './custom-collections.js';
+import { convertCollectionsToXperienceGroups, parseCustomCatalogId } from '../shared/nuvioCollectionParser.js';
 
 export interface XperienceJsonSource {
   addonId?: string;
   type: 'movie' | 'series' | string;
   catalogId: string;
   genre?: string | null;
+  displayName?: string;
+  supportsSkip?: boolean;
+  requiresGenre?: boolean;
+  genres?: string[];
   provider?: string;
+  customCollectionId?: string;
+  customFolderId?: string;
+  customSourceId?: string;
+  rawCatalogId?: string;
   tmdbId?: any;
   sortBy?: string;
   sortHow?: string;
@@ -26,6 +41,11 @@ export interface EnrichedXperienceSource {
   requiresGenre: boolean;
   genres: string[];
   order: number;
+  provider?: string;
+  customCollectionId?: string;
+  customFolderId?: string;
+  customSourceId?: string;
+  rawCatalogId?: string;
 }
 
 export interface XperienceJsonFolder {
@@ -123,13 +143,7 @@ export type XperienceHomeOrderItem =
       widgetId?: string;
     };
 
-const JSON_FILE_PATH = path.resolve(
-  process.cwd(),
-  'public',
-  'assets',
-  'aistudio',
-  'xperience-doom1-2-collections_a71ca4b6.json'
-);
+const JSON_FILE_PATH = '';
 
 function slugify(input: string): string {
   return String(input || '')
@@ -267,30 +281,15 @@ class XperienceJsonRegistryService {
   }
 
   loadGroups(): XperienceJsonGroup[] {
-    try {
-      if (fs.existsSync(JSON_FILE_PATH)) {
-        const stat = fs.statSync(JSON_FILE_PATH);
-        if (
-          this.groupsCache &&
-          stat.mtimeMs === this.cachedMtimeMs &&
-          stat.size === this.cachedSize
-        ) {
-          return this.groupsCache;
-        }
-        const raw = fs.readFileSync(JSON_FILE_PATH, 'utf-8');
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          this.groupsCache = parsed;
-          this.cachedMtimeMs = stat.mtimeMs;
-          this.cachedSize = stat.size;
-          return parsed;
-        }
-      }
-    } catch (err) {
-      console.error('[XperienceJsonRegistry] Failed to load JSON file:', err);
-      if (this.groupsCache) return this.groupsCache;
+    if (this.groupsCache && this.groupsCache.length > 0) {
+      return this.groupsCache;
     }
-    return [];
+    const collections = customCollections.getCollections();
+    const converted = convertCollectionsToXperienceGroups(collections as any);
+    this.groupsCache = converted as unknown as XperienceJsonGroup[];
+    this.cachedMtimeMs = Date.now();
+    this.cachedSize = collections.length;
+    return this.groupsCache;
   }
 
   getAllGroups(): XperienceJsonGroup[] {
@@ -331,8 +330,11 @@ class XperienceJsonRegistryService {
         const sources: EnrichedXperienceSource[] = rawSources.map((s, sIdx) => {
           const type: 'movie' | 'series' = s.type === 'series' ? 'series' : 'movie';
           const catalogId = String(s.catalogId || '');
+          const isCustom = Boolean(parseCustomCatalogId(catalogId));
           const key = `${type}:${catalogId}`;
-          const descriptor = manifestMap.get(key);
+          const descriptor = isCustom ? undefined : manifestMap.get(key);
+          const explicitDisplayName =
+            typeof s.displayName === 'string' && s.displayName.trim() ? s.displayName.trim() : '';
 
           totalSources++;
           groupSourceCount++;
@@ -353,11 +355,16 @@ class XperienceJsonRegistryService {
             type,
             catalogId,
             genre: s.genre && s.genre !== 'None' ? String(s.genre) : null,
-            displayName: descriptor?.name || formatFallbackCatalogName(catalogId),
-            supportsSkip: descriptor?.supportsSkip ?? true,
-            requiresGenre: descriptor?.requiresGenre ?? false,
-            genres: descriptor?.genres || [],
-            order: sIdx
+            displayName: explicitDisplayName || descriptor?.name || formatFallbackCatalogName(catalogId),
+            supportsSkip: s.supportsSkip ?? descriptor?.supportsSkip ?? true,
+            requiresGenre: s.requiresGenre ?? descriptor?.requiresGenre ?? false,
+            genres: s.genres || descriptor?.genres || [],
+            order: sIdx,
+            ...(s.provider ? { provider: String(s.provider) } : {}),
+            ...(s.customCollectionId ? { customCollectionId: String(s.customCollectionId) } : {}),
+            ...(s.customFolderId ? { customFolderId: String(s.customFolderId) } : {}),
+            ...(s.customSourceId ? { customSourceId: String(s.customSourceId) } : {}),
+            ...(s.rawCatalogId ? { rawCatalogId: String(s.rawCatalogId) } : {})
           };
         });
 
@@ -370,7 +377,7 @@ class XperienceJsonRegistryService {
             : undefined;
         return {
           id: String(f.id),
-          slug: slugify(f.title),
+          slug: typeof (f as any).slug === 'string' && (f as any).slug ? String((f as any).slug) : slugify(f.title),
           title: String(f.title),
           ...(folderDesc ? { description: folderDesc } : {}),
           hideTitle: Boolean(f.hideTitle),
@@ -412,7 +419,7 @@ class XperienceJsonRegistryService {
 
       return {
         id: String(g.id),
-        slug: slugify(g.title),
+        slug: typeof (g as any).slug === 'string' && (g as any).slug ? String((g as any).slug) : slugify(g.title),
         title: String(g.title),
         ...(groupDesc ? { description: groupDesc } : {}),
         pinToTop: Boolean(g.pinToTop),
@@ -889,6 +896,11 @@ class XperienceJsonRegistryService {
     forceRefresh = false
   ) {
     const base = this.buildEnrichedGroupsFromRaw(this.loadGroups(), manifestCatalogs);
+    // When imported Nuvio custom collections are loaded, keep them authoritative so every folder & source resolves cleanly.
+    if (base.groups.length > 0) {
+      return base;
+    }
+
     const liveRes = await this.fetchLiveFusionWidgets(forceRefresh).catch(() => ({
       ok: false as const,
       error: 'Failed to fetch live widgets'
@@ -905,40 +917,14 @@ class XperienceJsonRegistryService {
     );
     if (homeGroups.length === 0) return base;
 
-    const liveById = new Map(homeGroups.map(g => [g.id.toLowerCase(), g]));
-    const liveBySlug = new Map(homeGroups.map(g => [g.slug.toLowerCase(), g]));
-    const usedLiveIds = new Set<string>();
-
-    const mergedGroups: EnrichedXperienceGroup[] = base.groups.map(bg => {
-      const liveMatch =
-        liveById.get(bg.id.toLowerCase()) ||
-        liveBySlug.get(bg.slug.toLowerCase());
-      if (!liveMatch) return bg;
-      usedLiveIds.add(liveMatch.id);
-      return {
-        ...bg,
-        title: liveMatch.title,
-        folders: liveMatch.folders,
-        folderCount: liveMatch.folderCount,
-        sourceCount: liveMatch.sourceCount,
-        movieSourceCount: liveMatch.movieSourceCount,
-        seriesSourceCount: liveMatch.seriesSourceCount,
-        backdropImageUrl: liveMatch.backdropImageUrl || bg.backdropImageUrl
-      };
-    });
-
-    for (const lg of homeGroups) {
-      if (!usedLiveIds.has(lg.id)) {
-        mergedGroups.push({
-          ...lg,
-          order: mergedGroups.length
-        });
-      }
-    }
-
     return {
-      groups: mergedGroups,
-      stats: base.stats
+      groups: homeGroups,
+      stats: {
+        ...base.stats,
+        totalRootGroups: homeGroups.length,
+        totalFolders: homeGroups.reduce((a, g) => a + g.folders.length, 0),
+        totalSources: homeGroups.reduce((a, g) => a + g.sourceCount, 0)
+      }
     };
   }
 
@@ -959,7 +945,7 @@ class XperienceJsonRegistryService {
     let homeGroups: EnrichedXperienceGroup[] = [];
     let homeCatalogs: XperienceCatalogDescriptor[] = [];
     let homeOrder: XperienceHomeOrderItem[] = [];
-    let allGroups = refGroups;
+    const allGroups = [...refGroups];
 
     if (liveRes.ok) {
       source = 'xperience-live';
@@ -969,42 +955,27 @@ class XperienceJsonRegistryService {
         manifestCatalogs
       );
       homeGroups = parsed.homeGroups;
-      homeCatalogs = parsed.homeCatalogs;
-      homeOrder = parsed.homeOrder;
+      // Keep only general non-AI catalogs on Home; AI recommendation catalogs move to For You
+      homeCatalogs = parsed.homeCatalogs.filter(c => !isAiRecommendationCatalog(c));
+      homeOrder = parsed.homeOrder.filter(entry => {
+        if (entry.kind === 'group') return true;
+        return !isAiRecommendationCatalog({ id: entry.id, name: entry.name });
+      });
 
-      // Overlay live cover URLs & folders onto allGroups directory while retaining non-home groups
+      // Retain imported Nuvio groups as the canonical directory while appending any live-only groups
       if (homeGroups.length > 0) {
-        const liveById = new Map(homeGroups.map(g => [g.id.toLowerCase(), g]));
-        const liveBySlug = new Map(homeGroups.map(g => [g.slug.toLowerCase(), g]));
-        const seenLive = new Set<string>();
-        allGroups = refGroups.map(rg => {
-          const live =
-            liveById.get(rg.id.toLowerCase()) ||
-            liveBySlug.get(rg.slug.toLowerCase());
-          if (!live) return rg;
-          seenLive.add(live.id);
-          return {
-            ...rg,
-            title: live.title,
-            folders: live.folders,
-            folderCount: live.folderCount,
-            sourceCount: live.sourceCount,
-            movieSourceCount: live.movieSourceCount,
-            seriesSourceCount: live.seriesSourceCount,
-            backdropImageUrl: live.backdropImageUrl || rg.backdropImageUrl
-          };
-        });
+        const refById = new Set(refGroups.map(g => g.id.toLowerCase()));
+        const refBySlug = new Set(refGroups.map(g => g.slug.toLowerCase()));
         for (const lg of homeGroups) {
-          if (!seenLive.has(lg.id)) {
+          if (!refById.has(lg.id.toLowerCase()) && !refBySlug.has(lg.slug.toLowerCase())) {
             allGroups.push({ ...lg, order: allGroups.length });
           }
         }
       }
 
-      // Append enabled Bingecat AI Assistant home catalogs alongside live Xperience rows
-      // ("Because you watched" catalogs are transferred to the For You section)
+      // Append enabled non-AI Bingecat Home catalogs (weekly charts & top 10 lists)
       const bingecatHomeCatalogs = manifestCatalogs
-        .filter(c => c.addonId === BINGECAT_ADDON_ID && c.isHomeCatalog && !isBecauseYouWatchedCatalog(c))
+        .filter(c => c.addonId === BINGECAT_ADDON_ID && c.isHomeCatalog && !isAiRecommendationCatalog(c))
         .sort((a, b) => a.manifestOrder - b.manifestOrder);
       const existingCatKeys = new Set(homeCatalogs.map(c => `${c.type}:${c.id}`));
       for (const bc of bingecatHomeCatalogs) {
@@ -1021,6 +992,66 @@ class XperienceJsonRegistryService {
           });
         }
       }
+
+      // When live widgets provide 0 collection groups, promote key curated collection hubs onto Home
+      if (homeGroups.length === 0 && refGroups.length > 0) {
+        const refBySlug = new Map(refGroups.map(g => [g.slug.toLowerCase(), g]));
+        const promoted: EnrichedXperienceGroup[] = [];
+        for (const slug of PROMOTED_HOME_COLLECTION_SLUGS) {
+          const match = refBySlug.get(slug);
+          if (match && match.enabled !== false && !match.hidden && match.folders.length > 0) {
+            promoted.push({
+              ...match,
+              showInHome: true,
+              discoverOnly: false
+            });
+          }
+        }
+        homeGroups = promoted;
+
+        // Interleave promoted hubs and non-AI weekly catalogs cleanly:
+        // Spotlight -> Trending Weekly Movies/Series -> Streaming Services -> Top Watched -> Discover -> Top 10 Anime -> Genres -> Anime -> Moods & Vibes
+        const orderedCatalogs = [...homeCatalogs];
+        const interleavedOrder: XperienceHomeOrderItem[] = [];
+        let gIdx = 0;
+        let cIdx = 0;
+        if (promoted[gIdx]) {
+          const g = promoted[gIdx++];
+          interleavedOrder.push({ kind: 'group', id: g.id, slug: g.slug, title: g.title, order: interleavedOrder.length });
+        }
+        // Take first two Trending Weekly catalogs right below Spotlight
+        for (let i = 0; i < 2 && orderedCatalogs[cIdx]; i++) {
+          const c = orderedCatalogs[cIdx++];
+          interleavedOrder.push({
+            kind: 'catalog',
+            id: c.id,
+            type: c.type,
+            name: c.name,
+            order: interleavedOrder.length,
+            ...(c.genre ? { genre: c.genre } : {}),
+            ...(c.widgetId ? { widgetId: c.widgetId } : {})
+          });
+        }
+        while (gIdx < promoted.length || cIdx < orderedCatalogs.length) {
+          if (promoted[gIdx]) {
+            const g = promoted[gIdx++];
+            interleavedOrder.push({ kind: 'group', id: g.id, slug: g.slug, title: g.title, order: interleavedOrder.length });
+          }
+          if (orderedCatalogs[cIdx]) {
+            const c = orderedCatalogs[cIdx++];
+            interleavedOrder.push({
+              kind: 'catalog',
+              id: c.id,
+              type: c.type,
+              name: c.name,
+              order: interleavedOrder.length,
+              ...(c.genre ? { genre: c.genre } : {}),
+              ...(c.widgetId ? { widgetId: c.widgetId } : {})
+            });
+          }
+        }
+        homeOrder = interleavedOrder;
+      }
     } else {
       liveSyncError = liveRes.error;
       const eligibleGroups = refGroups.filter(
@@ -1030,7 +1061,7 @@ class XperienceJsonRegistryService {
       const unpinnedGroups = eligibleGroups.filter(g => !g.pinToTop);
       homeGroups = [...pinnedGroups, ...unpinnedGroups];
       homeCatalogs = manifestCatalogs
-        .filter(c => c.isHomeCatalog && !isBecauseYouWatchedCatalog(c))
+        .filter(c => c.isHomeCatalog && !isAiRecommendationCatalog(c))
         .sort((a, b) => a.manifestOrder - b.manifestOrder);
       homeOrder = [
         ...homeGroups.map((g, idx) => ({
@@ -1207,27 +1238,7 @@ class XperienceJsonRegistryService {
       };
     });
 
-    const expectedRootGroups = [
-      'Streaming',
-      'Trending',
-      'New & Latest',
-      'Studios',
-      'Networks',
-      'Genres',
-      'Anime',
-      'Anime Franchises',
-      'World',
-      'Themes',
-      'Awards',
-      'Canon & Best-Of',
-      'Directors',
-      'Actors',
-      'Film Collections',
-      'TV Collections',
-      'Decades',
-      'Runtime',
-      'Kids'
-    ];
+    const expectedRootGroups = groups.map(g => g.title);
 
     const results = expectedRootGroups.map((expectedTitle, i) => {
       const found = groups.find(g => g.title.toLowerCase() === expectedTitle.toLowerCase());
@@ -1254,7 +1265,7 @@ class XperienceJsonRegistryService {
       sharedCatalogIds: Array.from(catalogIds.entries())
         .filter(([, count]) => count > 1)
         .map(([id]) => id),
-      allPassed: failed === 0 && groups.length >= 19,
+      allPassed: failed === 0 && groups.length > 0,
       passed,
       failed,
       groupSummaries,

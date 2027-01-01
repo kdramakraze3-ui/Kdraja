@@ -120,6 +120,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
   const [heroLogoFailed, setHeroLogoFailed] = useState(false);
   const [isHeroManagerOpen, setIsHeroManagerOpen] = useState(false);
   const [isRowManagerOpen, setIsRowManagerOpen] = useState(false);
+  const [visibleFolderCount, setVisibleFolderCount] = useState(48);
 
   const fetchingKeysRef = useRef<Set<string>>(new Set());
 
@@ -141,7 +142,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
         }
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to load Xperience JSON root groups.');
+      setError(err?.message || 'Failed to load curated hub groups.');
     } finally {
       setLoading(false);
     }
@@ -161,6 +162,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
     setHeroTertiaryFailed(false);
     setHeroLogoFailed(false);
     setSearchQuery('');
+    setVisibleFolderCount(48);
     setIsHeroManagerOpen(false);
     setIsRowManagerOpen(false);
   }, [initialGroupId, initialFolderId]);
@@ -501,6 +503,20 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
     const rows: RowConfig[] = activeFolder.sources.map(src => {
       const typeLabel = src.type === 'series' ? 'Series' : 'Movies';
       const genreSuffix = src.genre ? `-${src.genre}` : '';
+      const rawId = String(src.rawCatalogId || '').toLowerCase();
+      const sourceLabel = src.catalogId.startsWith('custom::')
+        ? src.provider === 'addon'
+          ? rawId.startsWith('flixpatrol.')
+            ? 'FlixPatrol'
+            : rawId.startsWith('trakt.')
+            ? 'Trakt'
+            : 'Curated Addon'
+          : src.provider === 'trakt'
+          ? 'Trakt'
+          : src.provider === 'mdblist'
+          ? 'MDBList'
+          : 'TMDB'
+        : src.catalogId;
       return {
         id: `folder-${activeGroup.slug}-${activeFolder.slug}-row-${src.order}-${src.type}-${src.catalogId}${genreSuffix}`,
         kind: 'xperience-catalog',
@@ -508,7 +524,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
         pinned: false,
         featured: false,
         displayTitle: `${src.displayName} — ${typeLabel}`,
-        subtitle: `${activeFolder.title} · ${src.catalogId}`,
+        subtitle: `${activeFolder.title} · ${sourceLabel}`,
         cardStyle: 'landscape',
         visibleCount: 20,
         density: 'comfortable',
@@ -755,7 +771,8 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
     const title =
       titleOverride ||
       (activeFolder ? `${activeFolder.title} · ${src.displayName}` : src.displayName);
-    const subtitle = `${activeGroup?.title || 'Xperience'} · ${typeLabel} · ${src.catalogId}`;
+    const subtitleSuffix = src.catalogId.startsWith('custom::') ? '' : ` · ${src.catalogId}`;
+    const subtitle = `${activeGroup?.title || 'Catalog'} · ${typeLabel}${subtitleSuffix}`;
     const payload = { path, title, subtitle, items: rawItems, backTo, sort: activeSort };
     try {
       sessionStorage.setItem('pineapple_see_all_context', JSON.stringify(payload));
@@ -986,7 +1003,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
       <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3 text-stone-400">
         <div className="w-8 h-8 rounded-full border-2 border-amber-400/20 border-t-amber-400 animate-spin" />
         <span className="text-xs font-mono uppercase tracking-wider text-stone-500">
-          Loading Xperience Root Groups...
+          Loading Curated Hubs...
         </span>
       </div>
     );
@@ -1015,7 +1032,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
   // Persistent 19 Root Groups Switcher Bar (60-inch TV-scaled)
   const renderRootGroupSwitcher = () => (
     <nav
-      aria-label="Xperience Root Groups"
+      aria-label="Curated Hub Groups"
       className="flex items-center gap-2 overflow-x-auto pb-3 pt-1 px-1 no-scrollbar border-b border-white/[0.08]"
     >
       <button
@@ -1214,8 +1231,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
                   {row.displayTitle}
                 </h2>
                 <p className="text-xs text-stone-400">
-                  No items returned by Xperience add-on for catalog{' '}
-                  <span className="font-mono text-stone-300">{src.catalogId}</span>.
+                  No titles currently returned for <span className="text-stone-200 font-medium">{row.displayTitle}</span>.
                 </p>
               </div>
               <button
@@ -1579,20 +1595,43 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5 sm:gap-6 py-2">
-              {filteredGroupFolders.map(folder => (
-                <FolderTile
-                  key={folder.id}
-                  group={activeGroup}
-                  folder={folder}
-                  onOpen={() =>
-                    navigate(
-                      `/group/${encodeURIComponent(activeGroup.slug)}/folder/${encodeURIComponent(folder.slug)}`
-                    )
-                  }
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5 sm:gap-6 py-2">
+                {(searchQuery.trim()
+                  ? filteredGroupFolders
+                  : filteredGroupFolders.slice(0, visibleFolderCount)
+                ).map(folder => (
+                  <FolderTile
+                    key={folder.id}
+                    group={activeGroup}
+                    folder={folder}
+                    onOpen={() =>
+                      navigate(
+                        `/group/${encodeURIComponent(activeGroup.slug)}/folder/${encodeURIComponent(folder.slug)}`
+                      )
+                    }
+                  />
+                ))}
+              </div>
+              {!searchQuery.trim() && filteredGroupFolders.length > visibleFolderCount && (
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleFolderCount(c => c + 48)}
+                    className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Show More Folders ({filteredGroupFolders.length - visibleFolderCount} remaining)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleFolderCount(filteredGroupFolders.length)}
+                    className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-stone-200 hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Show All {filteredGroupFolders.length}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>
@@ -1600,20 +1639,20 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
   }
 
   // ============================================================================
-  // LEVEL 1: ALL 19 ROOT GROUPS DIRECTORY (/groups) — 60-Inch TV Spacious Layout
+  // LEVEL 1: ALL ROOT GROUPS DIRECTORY (/groups) — 60-Inch TV Spacious Layout
   // ============================================================================
   return (
-    <div className="min-h-screen w-full max-w-[1880px] mx-auto px-4 sm:px-8 lg:px-10 py-6 sm:py-8 space-y-8 animate-smooth-in">
+    <div className="min-h-screen w-full max-w-[1880px] mx-auto px-4 sm:px-8 lg:px-10 pt-6 sm:pt-8 pb-24 sm:pb-12 space-y-8 animate-smooth-in">
       {renderRootGroupSwitcher()}
 
-      {/* Header + Search across all 355 folders */}
+      {/* Header + Search across all folders */}
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-white/10">
         <div className="space-y-2">
           <p className="text-xs sm:text-sm font-semibold tracking-wide text-amber-400">
-            Xperience Folder Architecture
+            Curated Folder Architecture
           </p>
           <h1 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-black font-display text-white tracking-tight text-balance leading-[1.06]">
-            All {groups.length || 19} Root Groups
+            All {groups.length} Root Groups
           </h1>
           <p className="text-sm sm:text-base text-stone-300 tabular-nums">
             {stats
@@ -1629,7 +1668,7 @@ export const XperienceGroupsView: React.FC<XperienceGroupsViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search all 355 folders (Netflix, Action, A24...)"
+              placeholder={`Search ${stats?.totalFolders ? `${stats.totalFolders} ` : ''}folders (Netflix, Action, Horror...)`}
               className="w-full h-12 pl-11 pr-9 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-400 transition-colors"
             />
             {searchQuery && (

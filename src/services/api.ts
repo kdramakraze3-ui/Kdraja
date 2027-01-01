@@ -224,16 +224,16 @@ function getClientInstalledAddons(): InstalledAddon[] {
   } catch {}
   return [
     {
-      id: 'app.xperience.68052c2e-17e1-4f28-a702-702c024e22cb',
-      manifestUrl: 'https://xperience-app.com/manifest/68052c2e-17e1-4f28-a702-702c024e22cb/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiI2ODA1MmMyZS0xN2UxLTRmMjgtYTcwMi03MDJjMDI0ZTIyY2IiLCJraWQiOiJiNWMyNmZiYi0zNTBlLTQ3MGYtYjRlZC0yYTk0NjI5YmQxNTYiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.8AjiA2rT6jDMfyngqXLt_pm3XBtshLR7-FWaaDTWNUs/manifest.json',
+      id: 'app.xperience.3ad60bbe-80cd-49e5-849b-50d7eb5fba8d',
+      manifestUrl: 'https://xperience-app.com/manifest/3ad60bbe-80cd-49e5-849b-50d7eb5fba8d/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiIzYWQ2MGJiZS04MGNkLTQ5ZTUtODQ5Yi01MGQ3ZWI1ZmJhOGQiLCJraWQiOiIyOGQzZWUwMS0wNWQ3LTRjNDItODBiMi0wMmIzOGEwYTNiOGMiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.5xiFtU6wQC29CcKlNjt1yi-_Hi8IxrqbyM51D9RcPVw/manifest.json',
       enabled: true,
       installedAt: new Date().toISOString(),
       manifest: {
-        id: 'app.xperience.68052c2e-17e1-4f28-a702-702c024e22cb',
+        id: 'app.xperience.3ad60bbe-80cd-49e5-849b-50d7eb5fba8d',
         name: 'Xperience',
-        version: '0.1.1796995336535',
-        description: '"Doom1.2": custom movie & series catalogs built with Xperience.',
-        resources: ['catalog', 'meta', 'subtitles'],
+        version: '0.1.1798786151471',
+        description: '"apple eniP": custom movie & series catalogs built with Xperience.',
+        resources: ['catalog', 'meta', 'subtitles', 'player'],
         types: ['movie', 'series']
       }
     },
@@ -1062,11 +1062,11 @@ export const api = {
     return res.json();
   },
 
-  // --- Official Video Trailer Resolver (In-App Player; supports TV seasonal trailers) ---
+  // --- Official Video Trailer Resolver (Streailer-first with TMDB fallback & TV seasonal trailers/recaps) ---
   async getTrailer(
     mediaType: 'movie' | 'tv',
     id: number,
-    options?: { season?: number; strict?: boolean }
+    options?: { season?: number; strict?: boolean; imdbId?: string }
   ): Promise<TrailerInfo | null> {
     const params = new URLSearchParams();
     if (mediaType === 'tv' && typeof options?.season === 'number' && options.season >= 0) {
@@ -1075,6 +1075,9 @@ export const api = {
     if (options?.strict) {
       params.set('strict', '1');
     }
+    if (options?.imdbId && /^tt\d+$/i.test(options.imdbId.trim())) {
+      params.set('imdbId', options.imdbId.trim());
+    }
     const qs = params.toString();
     const res = await fetch(`/api/tmdb/${mediaType}/${id}/trailer${qs ? `?${qs}` : ''}`);
     if (!res.ok) return null;
@@ -1082,7 +1085,32 @@ export const api = {
     return data?.key ? (data as TrailerInfo) : null;
   },
 
-  // --- One-Time Iconic Moment Video Matcher (completed TV series & released movies) ---
+  async getStreailerVideos(
+    mediaType: 'movie' | 'tv',
+    id: string | number,
+    options?: { season?: number; imdbId?: string }
+  ): Promise<{
+    trailer: TrailerInfo | null;
+    recap: TrailerInfo['recap'];
+    recaps: NonNullable<TrailerInfo['recaps']>;
+    addonName?: string;
+    showRecap?: boolean;
+    disabled?: boolean;
+  } | null> {
+    const params = new URLSearchParams();
+    if (mediaType === 'tv' && typeof options?.season === 'number' && options.season >= 0) {
+      params.set('season', String(options.season));
+    }
+    if (options?.imdbId && /^tt\d+$/i.test(options.imdbId.trim())) {
+      params.set('imdbId', options.imdbId.trim());
+    }
+    const qs = params.toString();
+    const res = await fetch(`/api/streailer/${mediaType}/${encodeURIComponent(String(id))}/videos${qs ? `?${qs}` : ''}`);
+    if (!res.ok) return null;
+    return res.json();
+  },
+
+  // --- One-Time Iconic Moment Video Matcher (completed TV series & released movies, or explicit manual click) ---
   async getIconicSeasonMoment(params: {
     tmdbId: number;
     seasonNumber: number;
@@ -1092,6 +1120,7 @@ export const api = {
     seasonName?: string;
     year?: number;
     status?: string;
+    manual?: boolean;
   }): Promise<{
     videoId: string;
     title: string;
@@ -1114,6 +1143,7 @@ export const api = {
     if (params.seasonName) qs.set('seasonName', params.seasonName);
     if (params.year) qs.set('year', String(params.year));
     if (params.status) qs.set('status', params.status);
+    if (params.manual) qs.set('manual', '1');
     const res = await fetch(
       `/api/tv/${encodeURIComponent(String(params.tmdbId))}/season/${encodeURIComponent(String(params.seasonNumber))}/iconic-moment?${qs.toString()}`
     );
@@ -1130,6 +1160,7 @@ export const api = {
     year?: number;
     status?: string;
     releaseDate?: string;
+    manual?: boolean;
   }): Promise<{
     videoId: string;
     title: string;
@@ -1150,6 +1181,7 @@ export const api = {
     if (params.year) qs.set('year', String(params.year));
     if (params.status) qs.set('status', params.status);
     if (params.releaseDate) qs.set('releaseDate', params.releaseDate);
+    if (params.manual) qs.set('manual', '1');
     const res = await fetch(
       `/api/movie/${encodeURIComponent(String(params.tmdbId))}/iconic-moment?${qs.toString()}`
     );
@@ -1712,6 +1744,9 @@ export const api = {
       trakt?: string;
       simkl?: string;
       wetrakr?: string;
+      bingecat?: string;
+      bingecatClientId?: string;
+      bingecatProfileId?: string;
     };
   }) {
     const res = await fetch('/api/scrobble', {
@@ -1909,7 +1944,10 @@ export const api = {
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
         const json = await res.json();
-        if (res.ok && json.success) return json;
+        if (res.ok && json.success) {
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pineapple-addons-updated'));
+          return json;
+        }
         if (!res.ok && res.status >= 400 && res.status < 500 && json?.error) {
           return { success: false, error: json.error };
         }
@@ -1966,7 +2004,10 @@ export const api = {
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
         const json = await res.json();
-        if (res.ok && json.success) return json;
+        if (res.ok && json.success) {
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pineapple-addons-updated'));
+          return json;
+        }
         return { success: false, error: json?.error || `Failed to save URL (HTTP ${res.status})` };
       }
       return { success: false, error: `Failed to save URL (HTTP ${res.status})` };
@@ -1981,7 +2022,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json', ...getOwnerAuthHeader() },
       body: JSON.stringify({ enabled })
     });
-    return res.json();
+    const data = await res.json();
+    if (data?.success && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pineapple-addons-updated'));
+    }
+    return data;
   },
 
   async uninstallAddon(id: string): Promise<{ success: boolean }> {
@@ -1989,7 +2034,11 @@ export const api = {
       method: 'DELETE',
       headers: getOwnerAuthHeader()
     });
-    return res.json();
+    const data = await res.json();
+    if (data?.success && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pineapple-addons-updated'));
+    }
+    return data;
   },
 
   async resetAddons(): Promise<{ success: boolean; addons: InstalledAddon[] }> {
@@ -1997,7 +2046,11 @@ export const api = {
       method: 'POST',
       headers: getOwnerAuthHeader()
     });
-    return res.json();
+    const data = await res.json();
+    if (data?.success && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pineapple-addons-updated'));
+    }
+    return data;
   },
 
   async reorderAddons(orderedIds: string[]): Promise<{ success: boolean; addons?: InstalledAddon[]; error?: string }> {
@@ -3105,8 +3158,8 @@ export const api = {
       id: string;
       title: string;
       name: string;
-      provider: 'tmdb' | 'mdblist' | 'trakt';
-      mediaType: 'MOVIE' | 'TV';
+      provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
+      mediaType: 'MOVIE' | 'TV' | 'ALL';
     };
     items: NormalizedMediaStub[];
     page: number;
@@ -3125,6 +3178,79 @@ export const api = {
       },
       forceRefresh
     );
+  },
+
+  async getNuvioCollectionsStatus(): Promise<{
+    sourceMode: 'user-import' | 'bundled-nuvio' | 'empty';
+    stats: {
+      totalCollections: number;
+      totalFolders: number;
+      totalSources: number;
+      byProvider: Record<'tmdb' | 'mdblist' | 'trakt' | 'addon', number>;
+      byMediaType: Record<'MOVIE' | 'TV' | 'ALL', number>;
+    };
+    collectionTitles: Array<{ id: string; name: string; folderCount: number; sourceCount: number }>;
+  }> {
+    const res = await fetch('/api/custom-collections/status', { cache: 'no-store' });
+    if (!res.ok) throw new Error('Failed to inspect Nuvio collections status');
+    return res.json();
+  },
+
+  async importNuvioCollections(jsonInput: unknown): Promise<{
+    success: boolean;
+    sourceMode: 'user-import' | 'bundled-nuvio' | 'empty';
+    collectionsCount: number;
+    stats: {
+      totalCollections: number;
+      totalFolders: number;
+      totalSources: number;
+      byProvider: Record<'tmdb' | 'mdblist' | 'trakt' | 'addon', number>;
+      byMediaType: Record<'MOVIE' | 'TV' | 'ALL', number>;
+    };
+  }> {
+    const res = await fetch('/api/custom-collections/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getOwnerAuthHeader() },
+      body: JSON.stringify({ json: jsonInput })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to import Nuvio collection JSON');
+    }
+    for (const k of Array.from(apiResponseCache.keys())) {
+      if (k.startsWith('xperience:') || k.startsWith('custom-collection')) {
+        apiResponseCache.delete(k);
+      }
+    }
+    return data;
+  },
+
+  async resetNuvioCollections(): Promise<{
+    success: boolean;
+    sourceMode: 'user-import' | 'bundled-nuvio' | 'empty';
+    collectionsCount: number;
+    stats: {
+      totalCollections: number;
+      totalFolders: number;
+      totalSources: number;
+      byProvider: Record<'tmdb' | 'mdblist' | 'trakt' | 'addon', number>;
+      byMediaType: Record<'MOVIE' | 'TV' | 'ALL', number>;
+    };
+  }> {
+    const res = await fetch('/api/custom-collections/reset', {
+      method: 'POST',
+      headers: { ...getOwnerAuthHeader() }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to restore default Nuvio collections');
+    }
+    for (const k of Array.from(apiResponseCache.keys())) {
+      if (k.startsWith('xperience:') || k.startsWith('custom-collection')) {
+        apiResponseCache.delete(k);
+      }
+    }
+    return data;
   },
 
   async getCuratedHubsDirectory(): Promise<{
@@ -3188,8 +3314,8 @@ export const api = {
         id: string;
         title: string;
         name: string;
-        provider: 'tmdb' | 'mdblist' | 'trakt';
-        mediaType: 'MOVIE' | 'TV';
+        provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
+        mediaType: 'MOVIE' | 'TV' | 'ALL';
         tmdbSourceType?: string;
         tmdbId?: number | string | null;
         mdblistId?: number;
@@ -3589,6 +3715,11 @@ export const api = {
           requiresGenre: boolean;
           genres: string[];
           order: number;
+          provider?: string;
+          customCollectionId?: string;
+          customFolderId?: string;
+          customSourceId?: string;
+          rawCatalogId?: string;
         }>;
       }>;
     }>;

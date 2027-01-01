@@ -18,7 +18,8 @@ import {
   MoreHorizontal,
   Layers,
   Scan,
-  Lock
+  Lock,
+  Crosshair
 } from 'lucide-react';
 import { StremioSeekBar } from './StremioSeekBar.js';
 import { ActiveStremioMenu } from './StremioMenus.js';
@@ -67,6 +68,7 @@ export interface StremioControlBarProps {
   isDrawerOpen: boolean;
   onToggleDrawer: () => void;
   onLockScreen?: () => void;
+  onOpenManualSubtitleSync?: () => void;
 }
 
 export const StremioControlBar: React.FC<StremioControlBarProps> = React.memo(({
@@ -106,7 +108,8 @@ export const StremioControlBar: React.FC<StremioControlBarProps> = React.memo(({
   hasDrawerContent,
   isDrawerOpen,
   onToggleDrawer,
-  onLockScreen
+  onLockScreen,
+  onOpenManualSubtitleSync
 }) => {
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
 
@@ -285,6 +288,21 @@ export const StremioControlBar: React.FC<StremioControlBarProps> = React.memo(({
                 {hasActiveSubtitles ? 'CC' : subtitlesCount > 0 ? 'Subs' : 'CC'}
               </span>
             </button>
+
+            {onOpenManualSubtitleSync && (
+              <button
+                type="button"
+                data-testid="controlbar-subtitle-sync-btn"
+                onClick={onOpenManualSubtitleSync}
+                aria-label="Manual subtitle sync"
+                title="Manual subtitle sync"
+                style={activeStyle(activeMenu === 'subtitleSync')}
+                className={`${iconBtnClass(activeMenu === 'subtitleSync')} gap-1`}
+              >
+                <Crosshair className="w-4 h-4" />
+                <span className="hidden lg:inline text-[11px] font-medium whitespace-nowrap">Sync</span>
+              </button>
+            )}
 
             <button
               type="button"

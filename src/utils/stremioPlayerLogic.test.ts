@@ -6,6 +6,10 @@ import {
   cycleVideoScale,
   computeKeyboardSeekStep,
   snapDelaySeconds,
+  computeManualSubtitleDelay,
+  formatSubtitleDelayOffset,
+  findClosestCueIndex,
+  filterSubtitleCuesForSync,
   findActiveSubtitleText,
   groupSubtitlesByLanguage,
   buildAudioTracksFromSources,
@@ -72,6 +76,62 @@ test('findActiveSubtitleText applies positive and negative subtitle delays accur
   assert.equal(findActiveSubtitleText(cues, 15.5, 2), 'Hello world');
   // Advanced by -2s: cue originally at 10..14 now displays at 8..12
   assert.equal(findActiveSubtitleText(cues, 9, -2), 'Hello world');
+});
+
+test('computeManualSubtitleDelay aligns selected cue with heard video moment including large shifts', () => {
+  const cues = [
+    { start: 10, end: 13, text: 'First line' },
+    { start: 95, end: 98, text: 'We have to leave right now.' },
+    { start: 120, end: 123, text: 'Run!' }
+  ];
+
+  // User hears cue[1] at 100s (subtitle was 5s too early at 95s) => +5s delay
+  const earlyDelay = computeManualSubtitleDelay(100, cues[1].start);
+  assert.equal(earlyDelay, 5);
+  assert.equal(findActiveSubtitleText(cues, 100, earlyDelay), 'We have to leave right now.');
+
+  // User hears cue[1] at 90s (subtitle was 5s too late at 95s) => -5s delay
+  const lateDelay = computeManualSubtitleDelay(90, cues[1].start);
+  assert.equal(lateDelay, -5);
+  assert.equal(findActiveSubtitleText(cues, 90, lateDelay), 'We have to leave right now.');
+
+  // Large 75.5s intro shift (previously clipped at ±10s)
+  const bigShift = computeManualSubtitleDelay(170.5, cues[1].start);
+  assert.equal(bigShift, 75.5);
+  assert.equal(formatSubtitleDelayOffset(bigShift), '+1m 15.5s');
+  assert.equal(formatSubtitleDelayOffset(-12.25), '-12.25s');
+  assert.equal(formatSubtitleDelayOffset(0.02), '0.00s');
+
+  // Nearest-zero snap & clamping
+  assert.equal(computeManualSubtitleDelay(95.03, 95), 0);
+  assert.equal(computeManualSubtitleDelay(5000, 0), 3600);
+  assert.equal(computeManualSubtitleDelay(0, 5000), -3600);
+});
+
+test('findClosestCueIndex and filterSubtitleCuesForSync locate and search cues accurately', () => {
+  const cues = [
+    { start: 10, end: 14, text: 'Good morning captain.' },
+    { start: 30, end: 34, text: 'We have incoming ships.' },
+    { start: 55, end: 58, text: 'Raise the shields now!' },
+    { start: 80, end: 84, text: 'All shields holding steady.' }
+  ];
+
+  assert.equal(findClosestCueIndex(cues, 32), 1);
+  assert.equal(findClosestCueIndex(cues, 50), 2);
+  assert.equal(findClosestCueIndex([], 10), -1);
+
+  const windowSlice = filterSubtitleCuesForSync(cues, '', 32, 1);
+  assert.deepEqual(
+    windowSlice.map(e => e.cueIndex),
+    [0, 1, 2]
+  );
+  assert.equal(windowSlice[1].isNearest, true);
+
+  const searched = filterSubtitleCuesForSync(cues, 'shields', 32);
+  assert.deepEqual(
+    searched.map(e => e.cueIndex),
+    [2, 3]
+  );
 });
 
 test('groupSubtitlesByLanguage normalizes codes, prioritizes preferred lang & embedded tracks', () => {

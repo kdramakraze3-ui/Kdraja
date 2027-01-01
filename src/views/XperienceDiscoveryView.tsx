@@ -172,7 +172,7 @@ export const XperienceDiscoveryView: React.FC = () => {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-amber-400">
             <Compass className="w-3.5 h-3.5" />
-            <span>Explore Xperience Catalog</span>
+            <span>Curated Hubs Directory</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-black font-display text-white tracking-tight text-balance">
             Discover

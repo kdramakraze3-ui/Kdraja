@@ -276,7 +276,7 @@ export const TrackButton: React.FC<TrackButtonProps> = ({
       {/* Floating Status Dropdown Menu */}
       {isOpen && (
         <div
-          className="absolute z-50 mt-1.5 w-60 rounded-2xl bg-[#181b14] border border-white/15 shadow-2xl p-1.5 backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150 right-0 sm:right-auto sm:left-0"
+          className="absolute z-50 mt-1.5 w-60 rounded-2xl bg-[#12151f]/98 border border-white/15 shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-150 right-0 sm:right-auto sm:left-0"
           style={{ minWidth: '220px' }}
         >
           <div className="px-3 py-1.5 border-b border-white/10 mb-1 flex items-center justify-between">

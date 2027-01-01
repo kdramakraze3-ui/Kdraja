@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   Compass,
   ChevronDown,
+  ChevronRight,
   RefreshCw,
   RotateCcw,
   Search,
@@ -9,7 +10,8 @@ import {
   X,
   Check,
   Puzzle,
-  Layers
+  Layers,
+  FolderOpen
 } from 'lucide-react';
 import { InstalledAddon, NormalizedMediaStub, TrackingRecord } from '../types/index.js';
 import { api } from '../services/api.js';
@@ -17,7 +19,13 @@ import { useRouter } from '../router/index.js';
 import { usePosterOrientation } from '../hooks/usePosterUrlPattern.js';
 import { getMediaGridClassName } from '../utils/posterPattern.js';
 import { MediaCard } from '../components/media/MediaCard.js';
-import { XperienceDiscoveryView } from './XperienceDiscoveryView.js';
+import { FolderTile } from '../components/xperience/FolderTile.js';
+import { revalidateDynamicCovers } from '../hooks/useDynamicCover.js';
+import {
+  EnrichedXperienceFolder,
+  EnrichedXperienceGroup,
+  selectDiscoveryRootGroups
+} from '../utils/xperienceDistribution.js';
 import {
   StremioDiscoverCatalog,
   buildInitialExtraValues,
@@ -42,7 +50,7 @@ interface DiscoverViewProps {
   onOpenNuvio?: (media: NormalizedMediaStub) => void;
 }
 
-type DiscoverWorkspaceTab = 'addons' | 'hubs';
+type DiscoverSourceTab = 'all' | 'collections' | 'addons';
 
 function formatExtraDefaultOption(name: string): string {
   const clean = String(name || '').trim().toLowerCase();
@@ -56,6 +64,16 @@ function formatExtraDefaultOption(name: string): string {
   return `All ${formatStremioExtraLabel(name)}`;
 }
 
+function resolveInitialSourceTab(query?: Record<string, string>): DiscoverSourceTab {
+  if (query?.source === 'collections' || query?.mode === 'hubs' || query?.view === 'hubs') {
+    return 'collections';
+  }
+  if (query?.source === 'addons' || query?.mode === 'addons') {
+    return 'addons';
+  }
+  return 'all';
+}
+
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
   trackingMap,
   onSelectMedia,
@@ -65,16 +83,26 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const { route, navigate } = useRouter();
   const orientation = usePosterOrientation();
 
-  const initialTab: DiscoverWorkspaceTab =
-    route.query?.mode === 'hubs' ? 'hubs' : 'addons';
-  const [workspaceTab, setWorkspaceTab] = useState<DiscoverWorkspaceTab>(initialTab);
+  const [sourceTab, setSourceTab] = useState<DiscoverSourceTab>(() =>
+    resolveInitialSourceTab(route.query)
+  );
 
-  // Addon & Catalog Registry State
+  // --- Collection Lists State (Nuvio / Xperience Folders & Groups) ---
+  const [collectionGroups, setCollectionGroups] = useState<EnrichedXperienceGroup[]>([]);
+  const [isLoadingCollections, setIsLoadingCollections] = useState<boolean>(true);
+  const [collectionsError, setCollectionsError] = useState<string | null>(null);
+  const [selectedCollectionSlug, setSelectedCollectionSlug] = useState<string>(
+    route.query?.collection || 'all'
+  );
+  const [collectionSearchQuery, setCollectionSearchQuery] = useState<string>('');
+  const [collectionMediaFilter, setCollectionMediaFilter] = useState<'all' | 'movie' | 'series'>('all');
+  const [showAllGroupsInAllMode, setShowAllGroupsInAllMode] = useState<boolean>(false);
+
+  // --- Addon Lists State (Stremio Discover) ---
   const [installedAddons, setInstalledAddons] = useState<InstalledAddon[]>([]);
   const [isLoadingAddons, setIsLoadingAddons] = useState<boolean>(true);
   const [addonsError, setAddonsError] = useState<string | null>(null);
 
-  // Stremio Discover Cascading Selectors
   const [selectedType, setSelectedType] = useState<string>(route.query?.type || '');
   const [selectedAddonId, setSelectedAddonId] = useState<string>(route.query?.addon || 'all');
   const [selectedCatalogKey, setSelectedCatalogKey] = useState<string>('');
@@ -85,12 +113,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const [catalogSearchInput, setCatalogSearchInput] = useState<string>('');
   const [debouncedCatalogSearch, setDebouncedCatalogSearch] = useState<string>('');
 
-  // Searchable Catalog Picker Popover
   const [isCatalogPickerOpen, setIsCatalogPickerOpen] = useState<boolean>(false);
   const [catalogPickerFilter, setCatalogPickerFilter] = useState<string>('');
   const catalogPickerRef = useRef<HTMLDivElement | null>(null);
+  const addonListsSectionRef = useRef<HTMLElement | null>(null);
 
-  // Results & Pagination State
   const [items, setItems] = useState<NormalizedMediaStub[]>([]);
   const [rawFetchedCount, setRawFetchedCount] = useState<number>(0);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(false);
@@ -100,7 +127,37 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
   const requestSeqRef = useRef<number>(0);
 
-  // Load installed Stremio addons
+  // Load Collection Lists
+  const loadCollections = useCallback(async (forceRefresh = false) => {
+    setIsLoadingCollections(true);
+    setCollectionsError(null);
+    try {
+      const data = await api.getXperienceGroups(forceRefresh);
+      const selected = selectDiscoveryRootGroups(data.groups || []).filter(
+        g => g.folders && g.folders.length > 0
+      );
+      setCollectionGroups(selected);
+      if (selected.length > 0) {
+        const previewUrls = selected
+          .flatMap(g => g.folders.slice(0, 4).map(f => f.coverImageUrl))
+          .filter(Boolean)
+          .slice(0, 48);
+        if (previewUrls.length > 0) {
+          revalidateDynamicCovers(
+            previewUrls,
+            forceRefresh ? { force: true } : { minIntervalMs: 15000 }
+          ).catch(() => {});
+        }
+      }
+    } catch (err: any) {
+      setCollectionsError(err?.message || 'Unable to load Collection lists.');
+      setCollectionGroups([]);
+    } finally {
+      setIsLoadingCollections(false);
+    }
+  }, []);
+
+  // Load Installed Addon Lists
   const loadAddons = useCallback(async () => {
     setIsLoadingAddons(true);
     setAddonsError(null);
@@ -116,22 +173,81 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   }, []);
 
   useEffect(() => {
+    loadCollections(false);
     loadAddons();
-  }, [loadAddons]);
+  }, [loadCollections, loadAddons]);
 
-  // Collect all browseable catalogs across enabled addons
+  // --- Collection Lists Derived Data ---
+  const collectionTotals = useMemo(() => {
+    let folders = 0;
+    for (const g of collectionGroups) {
+      folders += g.folders?.length || g.folderCount || 0;
+    }
+    return {
+      groupCount: collectionGroups.length,
+      folderCount: folders
+    };
+  }, [collectionGroups]);
+
+  const activeCollectionGroup = useMemo(() => {
+    if (selectedCollectionSlug === 'all') return null;
+    return (
+      collectionGroups.find(
+        g => g.slug.toLowerCase() === selectedCollectionSlug.toLowerCase()
+      ) || null
+    );
+  }, [collectionGroups, selectedCollectionSlug]);
+
+  const folderMatchesMedia = useCallback(
+    (f: EnrichedXperienceFolder) => {
+      if (collectionMediaFilter === 'movie') return f.movieCount > 0;
+      if (collectionMediaFilter === 'series') return f.seriesCount > 0;
+      return true;
+    },
+    [collectionMediaFilter]
+  );
+
+  const filteredCollectionGroups = useMemo(() => {
+    const q = collectionSearchQuery.trim().toLowerCase();
+    return collectionGroups
+      .map(g => {
+        const groupMatches = q ? g.title.toLowerCase().includes(q) : true;
+        const folders = g.folders.filter(f => {
+          if (!folderMatchesMedia(f)) return false;
+          if (!q) return true;
+          if (groupMatches) return true;
+          return (
+            f.title.toLowerCase().includes(q) ||
+            f.sources.some(
+              s =>
+                s.displayName.toLowerCase().includes(q) ||
+                s.catalogId.toLowerCase().includes(q)
+            )
+          );
+        });
+        return { ...g, folders };
+      })
+      .filter(g => g.folders.length > 0);
+  }, [collectionGroups, collectionSearchQuery, folderMatchesMedia]);
+
+  const displayedAllModeGroups = useMemo(() => {
+    if (sourceTab === 'collections' || showAllGroupsInAllMode || collectionSearchQuery.trim()) {
+      return filteredCollectionGroups;
+    }
+    return filteredCollectionGroups.slice(0, 6);
+  }, [filteredCollectionGroups, sourceTab, showAllGroupsInAllMode, collectionSearchQuery]);
+
+  // --- Addon Lists Derived Data ---
   const allCatalogs = useMemo(
     () => collectBrowseableStremioCatalogs(installedAddons),
     [installedAddons]
   );
 
-  // Available Stremio media types across enabled addons
   const typeOptions = useMemo(
     () => getStremioTypeOptions(allCatalogs),
     [allCatalogs]
   );
 
-  // Keep selectedType valid once catalogs load
   useEffect(() => {
     if (typeOptions.length === 0) return;
     if (!selectedType || !typeOptions.some(t => t.type === selectedType)) {
@@ -139,13 +255,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     }
   }, [typeOptions, selectedType, route.query?.type]);
 
-  // Available addons that contribute catalogs for selectedType
   const addonOptions = useMemo(
     () => getStremioAddonOptions(allCatalogs, selectedType),
     [allCatalogs, selectedType]
   );
 
-  // Catalogs matching selectedType + selectedAddonId
   const catalogsForSelection = useMemo(() => {
     return allCatalogs.filter(c => {
       if (selectedType && c.type !== selectedType) return false;
@@ -154,7 +268,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     });
   }, [allCatalogs, selectedType, selectedAddonId]);
 
-  // Active catalog object
   const activeCatalog: StremioDiscoverCatalog | null = useMemo(() => {
     if (catalogsForSelection.length === 0) return null;
     const found = catalogsForSelection.find(c => c.key === selectedCatalogKey);
@@ -175,7 +288,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     route.query?.catalog
   ]);
 
-  // Always compute extraValues guaranteed to match activeCatalog.key synchronously
   const extraValues = useMemo(() => {
     if (!activeCatalog) return {};
     if (extraState.catalogKey === activeCatalog.key) {
@@ -184,7 +296,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     return buildInitialExtraValues(activeCatalog);
   }, [activeCatalog, extraState]);
 
-  // Keep selectedCatalogKey & search state aligned on catalog switch
   const prevCatalogKeyRef = useRef<string>('');
   useEffect(() => {
     if (!activeCatalog) return;
@@ -202,21 +313,22 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     }
   }, [activeCatalog, selectedCatalogKey]);
 
-  // Sync URL query params passively for reload/bookmark convenience
+  // Passive URL sync for reload/deep-link consistency
   useEffect(() => {
-    if (typeof window === 'undefined' || !activeCatalog) return;
+    if (typeof window === 'undefined' || window.location.pathname !== '/discover') return;
     const params = new URLSearchParams();
-    if (workspaceTab === 'hubs') params.set('mode', 'hubs');
-    params.set('type', activeCatalog.type);
-    if (selectedAddonId !== 'all') params.set('addon', selectedAddonId);
-    params.set('catalog', activeCatalog.id);
-    const nextUrl = `/discover?${params.toString()}`;
-    if (window.location.pathname === '/discover') {
-      window.history.replaceState(window.history.state, '', nextUrl);
+    if (sourceTab !== 'all') params.set('source', sourceTab);
+    if (selectedCollectionSlug !== 'all') params.set('collection', selectedCollectionSlug);
+    if (activeCatalog) {
+      params.set('type', activeCatalog.type);
+      if (selectedAddonId !== 'all') params.set('addon', selectedAddonId);
+      params.set('catalog', activeCatalog.id);
     }
-  }, [activeCatalog, selectedAddonId, workspaceTab]);
+    const qs = params.toString();
+    const nextUrl = qs ? `/discover?${qs}` : '/discover';
+    window.history.replaceState(window.history.state, '', nextUrl);
+  }, [sourceTab, selectedCollectionSlug, activeCatalog, selectedAddonId]);
 
-  // Debounce catalog inline search input
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedCatalogSearch(catalogSearchInput.trim());
@@ -224,7 +336,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [catalogSearchInput]);
 
-  // Close catalog picker on outside click / Escape
   useEffect(() => {
     if (!isCatalogPickerOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
@@ -243,7 +354,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     };
   }, [isCatalogPickerOpen]);
 
-  // Build active non-empty extras payload for API calls
   const activeExtrasPayload = useMemo(() => {
     const payload: Record<string, string> = {};
     for (const [k, v] of Object.entries(extraValues)) {
@@ -252,7 +362,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     return payload;
   }, [extraValues]);
 
-  // Fetch initial page whenever catalog, extras, or catalog search changes
   const fetchCatalogPage = useCallback(
     async (catalog: StremioDiscoverCatalog, skip: number, append: boolean) => {
       const seq = ++requestSeqRef.current;
@@ -318,11 +427,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   );
 
   useEffect(() => {
-    if (workspaceTab !== 'addons' || !activeCatalog) return;
+    if (sourceTab === 'collections' || !activeCatalog) return;
     fetchCatalogPage(activeCatalog, 0, false);
-  }, [workspaceTab, activeCatalog, fetchCatalogPage]);
+  }, [sourceTab, activeCatalog, fetchCatalogPage]);
 
-  // Catalog picker filtered list
   const pickerCatalogs = useMemo(() => {
     const q = catalogPickerFilter.trim().toLowerCase();
     if (!q) return catalogsForSelection;
@@ -334,7 +442,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     );
   }, [catalogsForSelection, catalogPickerFilter]);
 
-  // Active filter count for Reset button
   const activeFilterCount = useMemo(() => {
     if (!activeCatalog) return 0;
     const reqSet = new Set(getRequiredExtraKeys(activeCatalog));
@@ -402,57 +509,52 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
   return (
     <div className="min-h-screen pb-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-8">
         {/* Top Workspace Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-center gap-2 text-xs text-zinc-400">
               <Compass className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
-              <span className="font-medium text-zinc-300">Stremio Discover</span>
+              <span className="font-medium text-zinc-300">Collections &amp; Addons</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
-                {allCatalogs.length} catalogs
-                {catalogsForSelection.length > 0 ? ` · ${catalogsForSelection.length} in view` : ''}
+                {collectionTotals.folderCount} collection lists · {allCatalogs.length} addon lists
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold font-display text-white tracking-tight">
-              Discover Catalogs
+              Discover
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {/* Mode Switch: Addon Catalogs (Stremio Discover) vs Curated Hubs */}
             <div
               role="tablist"
-              aria-label="Discover mode"
+              aria-label="Discover source filter"
               className="inline-flex items-center p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={workspaceTab === 'addons'}
-                onClick={() => setWorkspaceTab('addons')}
-                className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  workspaceTab === 'addons'
-                    ? 'bg-white text-zinc-950 font-bold'
-                    : 'text-zinc-300 hover:text-white'
-                }`}
-              >
-                Addon Catalogs
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={workspaceTab === 'hubs'}
-                onClick={() => setWorkspaceTab('hubs')}
-                className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  workspaceTab === 'hubs'
-                    ? 'bg-white text-zinc-950 font-bold'
-                    : 'text-zinc-300 hover:text-white'
-                }`}
-              >
-                Curated Hubs
-              </button>
+              {(
+                [
+                  { id: 'all', label: 'All Lists' },
+                  { id: 'collections', label: 'Collections' },
+                  { id: 'addons', label: 'Addons' }
+                ] as const
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  data-testid={`discover-source-${tab.id}`}
+                  aria-selected={sourceTab === tab.id}
+                  onClick={() => setSourceTab(tab.id)}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    sourceTab === tab.id
+                      ? 'bg-white text-zinc-950 font-bold'
+                      : 'text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
             <button
@@ -464,17 +566,356 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               <span>Manage Addons</span>
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Curated Hubs Secondary Workspace */}
-        {workspaceTab === 'hubs' ? (
-          <div className="-mx-4 sm:-mx-6 lg:-mx-8">
-            <XperienceDiscoveryView />
-          </div>
-        ) : (
-          <div className="space-y-6">
+        {/* SECTION 1: COLLECTION LISTS */}
+        {(sourceTab === 'all' || sourceTab === 'collections') && (
+          <section
+            aria-label="Collection Lists"
+            data-testid="discover-collections-section"
+            className="space-y-5"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2">
+                  <FolderOpen className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
+                  <h2 className="text-lg sm:text-xl font-bold font-display text-white tracking-tight">
+                    Collection Lists
+                  </h2>
+                  <span className="text-xs text-zinc-400 tabular-nums">
+                    ({collectionTotals.groupCount} hubs · {collectionTotals.folderCount} lists)
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Browse curated hubs and themed folders from your imported collections.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div
+                  role="group"
+                  aria-label="Collection media filter"
+                  className="inline-flex items-center p-0.5 rounded-xl bg-white/[0.04] border border-white/[0.08]"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'movie', label: 'Movies' },
+                      { id: 'series', label: 'Series' }
+                    ] as const
+                  ).map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setCollectionMediaFilter(m.id)}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        collectionMediaFilter === m.id
+                          ? 'bg-white text-zinc-950 font-bold'
+                          : 'text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-64">
+                  <Search
+                    className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={collectionSearchQuery}
+                    onChange={e => setCollectionSearchQuery(e.target.value)}
+                    placeholder="Filter collection lists..."
+                    aria-label="Filter collection lists"
+                    className="w-full min-h-[40px] pl-9 pr-8 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/40"
+                  />
+                  {collectionSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setCollectionSearchQuery('')}
+                      aria-label="Clear collection search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {sourceTab === 'all' && allCatalogs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      addonListsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-semibold text-zinc-200 hover:text-white whitespace-nowrap cursor-pointer"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Addon Lists</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Collection Hub Selector Strip */}
+            {collectionGroups.length > 0 && (
+              <nav
+                aria-label="Collection hubs"
+                className="flex items-center gap-1.5 overflow-x-auto pb-2 no-scrollbar"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedCollectionSlug('all')}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                    selectedCollectionSlug === 'all'
+                      ? 'bg-white text-zinc-950 border-white font-bold'
+                      : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.09] hover:text-white'
+                  }`}
+                >
+                  All Collections ({collectionGroups.length})
+                </button>
+                {collectionGroups.map(g => {
+                  const isCurrent = selectedCollectionSlug.toLowerCase() === g.slug.toLowerCase();
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setSelectedCollectionSlug(g.slug)}
+                      className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 border tabular-nums ${
+                        isCurrent
+                          ? 'bg-white text-zinc-950 border-white font-bold'
+                          : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.09] hover:text-white'
+                      }`}
+                    >
+                      {g.title} ({g.folderCount})
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+
+            {isLoadingCollections && collectionGroups.length === 0 ? (
+              <div className="flex gap-4 overflow-hidden">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="flex-none w-[280px] sm:w-[340px] aspect-video rounded-2xl bg-white/[0.04] border border-white/[0.06] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : collectionsError && collectionGroups.length === 0 ? (
+              <div className="rounded-2xl bg-rose-950/35 border border-rose-500/30 p-5 flex items-center justify-between gap-3">
+                <p className="text-sm text-rose-200">{collectionsError}</p>
+                <button
+                  type="button"
+                  onClick={() => loadCollections(true)}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-xs font-semibold text-white cursor-pointer shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : activeCollectionGroup ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs sm:text-sm text-zinc-300">
+                    <span className="font-semibold text-white">{activeCollectionGroup.title}</span>
+                    <span className="text-zinc-500 mx-2">·</span>
+                    <span className="tabular-nums">{activeCollectionGroup.folderCount} lists</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/group/${encodeURIComponent(activeCollectionGroup.slug)}`)
+                    }
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-xs font-semibold text-white transition-colors cursor-pointer"
+                  >
+                    <span>Open Full Group Page</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
+                  {activeCollectionGroup.folders
+                    .filter(f => {
+                      if (!folderMatchesMedia(f)) return false;
+                      const q = collectionSearchQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        f.title.toLowerCase().includes(q) ||
+                        f.sources.some(s => s.displayName.toLowerCase().includes(q))
+                      );
+                    })
+                    .map(folder => (
+                      <FolderTile
+                        key={folder.id}
+                        group={activeCollectionGroup}
+                        folder={folder}
+                        onOpen={() =>
+                          navigate(
+                            `/group/${encodeURIComponent(activeCollectionGroup.slug)}/folder/${encodeURIComponent(folder.slug)}`
+                          )
+                        }
+                      />
+                    ))}
+                </div>
+              </div>
+            ) : filteredCollectionGroups.length === 0 ? (
+              <div className="rounded-2xl bg-white/[0.02] border border-white/[0.07] py-10 px-6 text-center text-xs sm:text-sm text-zinc-400">
+                No collection lists match the current filter.
+              </div>
+            ) : (
+              <div className="space-y-7">
+                {displayedAllModeGroups.map(group => {
+                  const previewFolders = group.folders.slice(0, 10);
+                  return (
+                    <div key={group.id} className="space-y-3">
+                      <div className="flex items-baseline justify-between gap-4">
+                        <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
+                          <h3 className="text-base sm:text-lg font-bold font-display text-white tracking-tight">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/group/${encodeURIComponent(group.slug)}`)}
+                              className="hover:underline underline-offset-4 cursor-pointer text-left"
+                            >
+                              {group.title}
+                            </button>
+                          </h3>
+                          <span className="text-xs text-zinc-400 tabular-nums">
+                            {group.folderCount} lists
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/group/${encodeURIComponent(group.slug)}`)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <span>See All</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-stretch gap-4 overflow-x-auto py-2 px-1 no-scrollbar">
+                        {previewFolders.map(folder => (
+                          <div key={folder.id} className="flex-none w-[260px] sm:w-[320px]">
+                            <FolderTile
+                              group={group}
+                              folder={folder}
+                              onOpen={() =>
+                                navigate(
+                                  `/group/${encodeURIComponent(group.slug)}/folder/${encodeURIComponent(folder.slug)}`
+                                )
+                              }
+                            />
+                          </div>
+                        ))}
+                        {group.folderCount > previewFolders.length && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/group/${encodeURIComponent(group.slug)}`)}
+                            className="flex-none w-[170px] rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 hover:border-white/30 flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer"
+                          >
+                            <ChevronRight className="w-5 h-5 text-white" />
+                            <span className="text-xs font-bold text-white">
+                              All {group.folderCount} Lists
+                            </span>
+                            <span className="text-[11px] text-zinc-400 tabular-nums">
+                              +{group.folderCount - previewFolders.length} more
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {sourceTab === 'all' && filteredCollectionGroups.length > 6 && !collectionSearchQuery.trim() && (
+                  <div className="flex items-center justify-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllGroupsInAllMode(prev => !prev)}
+                      className="min-h-[42px] px-5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-semibold text-white cursor-pointer transition-colors"
+                    >
+                      {showAllGroupsInAllMode
+                        ? 'Show Fewer Collection Hubs'
+                        : `Show All ${filteredCollectionGroups.length} Collection Hubs`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* SECTION 2: ADDON LISTS */}
+        {(sourceTab === 'all' || sourceTab === 'addons') && (
+          <section
+            ref={addonListsSectionRef}
+            aria-label="Addon Lists"
+            data-testid="discover-addons-section"
+            className={`space-y-5 ${
+              sourceTab === 'all' ? 'pt-6 border-t border-white/[0.08]' : ''
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
+                  <h2 className="text-lg sm:text-xl font-bold font-display text-white tracking-tight">
+                    Addon Lists
+                  </h2>
+                  <span className="text-xs text-zinc-400 tabular-nums">
+                    ({allCatalogs.length} catalogs · {addonOptions.length} addons)
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Explore live catalogs and filterable lists from your installed addons.
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Addon Source Chips */}
+            {addonOptions.length > 0 && (
+              <div
+                role="group"
+                aria-label="Addon sources"
+                className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectAddon('all')}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                    selectedAddonId === 'all'
+                      ? 'bg-white text-zinc-950 border-white font-bold'
+                      : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.09] hover:text-white'
+                  }`}
+                >
+                  All Addons
+                </button>
+                {addonOptions.map(ao => {
+                  const isActive = selectedAddonId === ao.addonId;
+                  return (
+                    <button
+                      key={ao.addonId}
+                      type="button"
+                      onClick={() => handleSelectAddon(ao.addonId)}
+                      className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer tabular-nums ${
+                        isActive
+                          ? 'bg-white text-zinc-950 border-white font-bold'
+                          : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.09] hover:text-white'
+                      }`}
+                    >
+                      {ao.addonName} ({ao.catalogCount})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Stremio Discover Cascading Control Deck */}
-            <section
+            <div
               aria-label="Catalog filters"
               className="rounded-2xl bg-[var(--bg-card,#111318)] border border-white/[0.08] p-4 sm:p-5 space-y-4"
             >
@@ -498,7 +939,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 <>
                   {/* Row 1: Type Switcher + Addon Selector + Catalog Picker */}
                   <div className="flex flex-col lg:flex-row lg:items-center gap-3">
-                    {/* 1. Stremio Media Type Tabs */}
                     <div
                       role="group"
                       aria-label="Media type"
@@ -523,9 +963,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       })}
                     </div>
 
-                    {/* 2. Addon Source Select + 3. Searchable Catalog Picker */}
                     <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-3 min-w-0">
-                      {/* Addon Source Filter */}
                       <div className="sm:col-span-5 min-w-0">
                         <label htmlFor="stremio-addon-select" className="sr-only">
                           Filter by addon
@@ -553,7 +991,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Searchable Stremio Catalog Picker */}
                       <div ref={catalogPickerRef} className="sm:col-span-7 relative min-w-0">
                         <button
                           type="button"
@@ -614,7 +1051,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                             <div className="max-h-72 overflow-y-auto divide-y divide-white/[0.04]">
                               {pickerCatalogs.length === 0 ? (
                                 <div className="px-4 py-6 text-center text-xs text-zinc-400">
-                                  No catalogs match "{catalogPickerFilter}".
+                                  No catalogs match &ldquo;{catalogPickerFilter}&rdquo;.
                                 </div>
                               ) : (
                                 pickerCatalogs.slice(0, 150).map(cat => {
@@ -664,7 +1101,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Row 2: Dynamic Stremio Extra Filters (Genre, Sort, Year, Season, Day, Region, Inline Search) */}
+                  {/* Row 2: Dynamic Stremio Extra Filters */}
                   {activeCatalog &&
                     (activeCatalog.filterExtras.length > 0 || activeCatalog.supportsSearch) && (
                       <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center gap-2.5">
@@ -755,9 +1192,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     )}
                 </>
               )}
-            </section>
+            </div>
 
-            {/* Active Catalog Metadata Summary Bar */}
             {activeCatalog && (
               <div className="flex flex-wrap items-center justify-between gap-3 px-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-400 min-w-0">
@@ -780,7 +1216,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               </div>
             )}
 
-            {/* Addons Error */}
             {addonsError && (
               <div className="rounded-2xl bg-rose-950/35 border border-rose-500/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="text-sm text-rose-200">{addonsError}</p>
@@ -794,7 +1229,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               </div>
             )}
 
-            {/* Catalog Results Grid */}
             {isLoadingCatalog ? (
               <div className={gridClassName}>
                 {Array.from({ length: 12 }).map((_, idx) => (
@@ -847,7 +1281,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   ))}
                 </div>
 
-                {/* Pagination Footer */}
                 <div className="flex flex-col items-center justify-center py-2">
                   {hasMore ? (
                     <button
@@ -880,7 +1313,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             ) : activeCatalog ? (
               <div className="rounded-2xl bg-[var(--bg-card,#111318)] border border-white/[0.08] py-14 px-6 text-center space-y-3">
                 <p className="text-sm font-medium text-zinc-200">
-                  No titles returned from "{activeCatalog.name}" with the current selection.
+                  No titles returned from &ldquo;{activeCatalog.name}&rdquo; with the current selection.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
                   {activeFilterCount > 0 && (
@@ -902,7 +1335,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 </div>
               </div>
             ) : null}
-          </div>
+          </section>
         )}
       </div>
     </div>

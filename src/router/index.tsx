@@ -1,8 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 
+import { DIRECT_HUB_SLUGS, resolveDirectHubId } from '../../shared/hubDirectory.js';
+
 export type RoutePage =
   | 'home'
   | 'discover'
+  | 'hubs'
+  | 'curated-hub'
   | 'details'
   | 'player'
   | 'sources'
@@ -34,6 +38,7 @@ export interface RouteParams {
   id?: string;
   season?: number;
   episode?: number;
+  hubId?: string;
   groupId?: string;
   folderId?: string;
   catalogGroup?: string;
@@ -62,6 +67,7 @@ interface RouterContextType {
   query: Record<string, string>;
   navigate: (to: string, options?: { replace?: boolean; state?: any }) => void;
   goBack: (fallback?: string) => void;
+  canGoBack: boolean;
 }
 
 const RouterContext = createContext<RouterContextType | null>(null);
@@ -267,6 +273,24 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
       };
     }
 
+    const secondLower = segments[1]?.toLowerCase() || '';
+    if ((secondLower === 'hub' || secondLower === 'custom-collection') && segments.length >= 5) {
+      const collectionId = decodeURIComponent(segments[2]);
+      const folderId = decodeURIComponent(segments[3]);
+      const sourceId = decodeURIComponent(segments.slice(4).join('/'));
+      return {
+        page: 'see-all',
+        pathname: cleanPath,
+        params: {
+          seeAllScope: secondLower,
+          collectionId,
+          seeAllRowId: `${folderId}::${sourceId}`
+        },
+        query,
+        search
+      };
+    }
+
     return {
       page: 'see-all',
       pathname: cleanPath,
@@ -313,21 +337,40 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
     };
   }
 
-  // Direct root group slug routes (/streaming, /genres, /studios, /anime, etc.)
-  if (ROOT_GROUP_SLUGS.has(first) || first === 'genre' || first === 'ott' || first === 'ott-hub' || first === 'platforms') {
-    const mappedGroup =
-      first === 'genre'
-        ? 'genres'
-        : first === 'ott' || first === 'ott-hub' || first === 'platforms'
-          ? 'streaming'
-          : first;
+  // 5b. Unified Discover Page (/discover) — Collection Lists + Installed Addon Lists
+  if (first === 'discover') {
+    return {
+      page: 'discover',
+      pathname: cleanPath,
+      params: {},
+      query,
+      search
+    };
+  }
 
+  // Direct dedicated Hub slug routes (/anime, /genres, /moods, /themes, /horror-vault, /studios, /networks, etc.)
+  if (DIRECT_HUB_SLUGS.has(first)) {
+    const hubId = resolveDirectHubId(first);
+    return {
+      page: 'curated-hub',
+      pathname: cleanPath,
+      params: {
+        hubId,
+        subHubId: segments[1] ? decodeURIComponent(segments[1]) : undefined
+      },
+      query,
+      search
+    };
+  }
+
+  // Remaining root group slug fallback routes
+  if (ROOT_GROUP_SLUGS.has(first)) {
     if (segments[1]) {
       return {
         page: 'folder',
         pathname: cleanPath,
         params: {
-          groupId: mappedGroup,
+          groupId: first,
           folderId: decodeURIComponent(segments[1])
         },
         query,
@@ -338,7 +381,7 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
     return {
       page: 'group',
       pathname: cleanPath,
-      params: { groupId: mappedGroup },
+      params: { groupId: first },
       query,
       search
     };
@@ -366,22 +409,8 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
     };
   }
 
-  // 7. Stremio Discover Page (/discover)
-  if (first === 'discover') {
-    return {
-      page: 'discover',
-      pathname: cleanPath,
-      params: {},
-      query,
-      search
-    };
-  }
-
-  // 7a. Xperience Catalogs Directory (/catalogs, /xperience/catalogs, /xperience)
-  if (
-    (first === 'xperience' && (!segments[1] || segments[1].toLowerCase() === 'catalogs')) ||
-    first === 'catalogs'
-  ) {
+  // 7a. Catalogs Directory (/catalogs) & Legacy /xperience URLs routed to Curated Hubs
+  if (first === 'catalogs') {
     if (query.catalog) {
       const catalogType: 'movie' | 'series' = query.type === 'series' ? 'series' : 'movie';
       return {
@@ -399,9 +428,9 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
     }
     if (query.group && ROOT_GROUP_SLUGS.has(query.group.toLowerCase())) {
       return {
-        page: 'group',
+        page: 'curated-hub',
         pathname: cleanPath,
-        params: { groupId: query.group.toLowerCase() },
+        params: { hubId: resolveDirectHubId(query.group.toLowerCase()) },
         query,
         search
       };
@@ -426,8 +455,8 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
     };
   }
 
-  // 7b1. Episode Calendar & Airing Schedule (/schedule, /calendar)
-  if (first === 'schedule' || first === 'calendar') {
+  // 7b1. Episode Calendar & Airing Schedule (/schedule, /calendar, /anime-calendar)
+  if (first === 'schedule' || first === 'calendar' || first === 'anime-calendar') {
     return {
       page: 'schedule',
       pathname: cleanPath,
@@ -494,24 +523,32 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
     };
   }
 
-  // 8. Xperience Collection: /collections, /collection/:id, /xperience/collections, /lists, /hub
+  // 8. Curated Hubs Directory (/hubs, /lists, /collections) & Individual Hubs (/hub/:hubId, /hub/:hubId/:subHubId)
+  if (first === 'hub' && segments[1]) {
+    return {
+      page: 'curated-hub',
+      pathname: cleanPath,
+      params: {
+        hubId: resolveDirectHubId(decodeURIComponent(segments[1])),
+        subHubId: segments[2] ? decodeURIComponent(segments[2]) : undefined
+      },
+      query,
+      search
+    };
+  }
+
   if (
+    first === 'hubs' ||
+    first === 'hub' ||
     first === 'collections' ||
     first === 'collection' ||
     first === 'lists' ||
-    first === 'hub' ||
-    (first === 'xperience' && (segments[1]?.toLowerCase() === 'collections' || segments[1]?.toLowerCase() === 'collection'))
+    first === 'xperience'
   ) {
-    const collectionId =
-      first === 'xperience' && segments[2]
-        ? decodeURIComponent(segments[2])
-        : segments[1] && first !== 'lists'
-          ? decodeURIComponent(segments[1])
-          : query.id || undefined;
     return {
-      page: 'xperience-collection',
+      page: 'hubs',
       pathname: cleanPath,
-      params: { collectionId },
+      params: {},
       query,
       search
     };
@@ -563,11 +600,13 @@ export function parseRoute(pathname: string, search: string = ''): ParsedRoute {
 export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname || '/');
   const [currentSearch, setCurrentSearch] = useState<string>(() => window.location.search || '');
+  const [historyDepth, setHistoryDepth] = useState<number>(0);
 
   useEffect(() => {
     const handlePopState = () => {
       setCurrentPath(window.location.pathname || '/');
       setCurrentSearch(window.location.search || '');
+      setHistoryDepth(prev => Math.max(0, prev - 1));
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -590,6 +629,7 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         window.history.replaceState(options?.state || {}, '', to);
       } else {
         window.history.pushState(options?.state || {}, '', to);
+        setHistoryDepth(prev => prev + 1);
       }
 
       setCurrentPath(targetPath);
@@ -600,6 +640,7 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         window.history.replaceState(options?.state || {}, '', to);
       } else {
         window.history.pushState(options?.state || {}, '', to);
+        setHistoryDepth(prev => prev + 1);
       }
       const [path, search] = to.split('?');
       setCurrentPath(path || '/');
@@ -608,21 +649,24 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  const canGoBack = historyDepth > 0;
+
   const goBack = useCallback((fallback: string = '/') => {
-    if (window.history.length > 1) {
+    if (historyDepth > 0) {
       window.history.back();
     } else {
-      navigate(fallback);
+      navigate(fallback, { replace: true });
     }
-  }, [navigate]);
+  }, [historyDepth, navigate]);
 
   const value = useMemo(() => ({
     route,
     pathname: currentPath,
     query,
     navigate,
-    goBack
-  }), [route, currentPath, query, navigate, goBack]);
+    goBack,
+    canGoBack
+  }), [route, currentPath, query, navigate, goBack, canGoBack]);
 
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 };

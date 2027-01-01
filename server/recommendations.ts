@@ -5,9 +5,14 @@ import { RecommendationItem, NormalizedMediaStub } from './types.js';
 import { normalizeGenreString } from './genre-taxonomy.js';
 import {
   xperienceCatalogs,
-  isBecauseYouWatchedCatalog,
   type XperienceCatalogDescriptor
 } from './xperience-catalogs.js';
+import {
+  formatForYouCatalogTitle,
+  getBingecatForYouSortOrder,
+  isAiRecommendationCatalog,
+  isBecauseYouWatchedCatalog
+} from '../shared/bingecatUtils.js';
 
 const TMDB_IMG_W500 = 'https://image.tmdb.org/t/p/w500';
 const TMDB_IMG_ORIG = 'https://image.tmdb.org/t/p/original';
@@ -903,13 +908,17 @@ export class RecommendationEngine {
     } = params;
 
     const eligible = catalogs
-      .filter(c => isBecauseYouWatchedCatalog(c) && !c.requiresGenre)
+      .filter(c => isAiRecommendationCatalog(c) && !c.requiresGenre)
       .filter(c => {
         if (mediaTypeFilter === 'movie') return c.type === 'movie';
         if (mediaTypeFilter === 'tv') return c.type === 'series';
         return true;
       })
-      .sort((a, b) => a.manifestOrder - b.manifestOrder);
+      .sort(
+        (a, b) =>
+          getBingecatForYouSortOrder(a) - getBingecatForYouSortOrder(b) ||
+          a.manifestOrder - b.manifestOrder
+      );
 
     if (eligible.length === 0) return [];
 
@@ -920,6 +929,7 @@ export class RecommendationEngine {
           skip: 0,
           forceRefresh: Boolean(forceRefresh)
         });
+        const formattedTitle = formatForYouCatalogTitle(cat, eligible);
         const items: RecommendationItem[] = (res.items || [])
           .filter(stub => {
             if (!stub || !stub.title) return false;
@@ -938,10 +948,10 @@ export class RecommendationEngine {
           .map((stub, idx) => ({
             ...stub,
             matchScore: Math.max(82, Math.min(98, Math.round(96 - idx * 0.5))),
-            reason: enforceMaxWords(cat.name, 12),
+            reason: enforceMaxWords(formattedTitle, 12),
             source: 'similar_seed' as const,
             fromSimkl: false,
-            seedTitle: cat.name.replace(/^because\s+you\s+watched\s+/i, '').trim(),
+            seedTitle: formattedTitle.replace(/^because\s+you\s+watched\s+/i, '').trim(),
             matchGenre: stub.genres?.[0]
           }));
 
@@ -956,7 +966,7 @@ export class RecommendationEngine {
 
         const sec: RecommendationSection = {
           id: `bingecat-${cat.type}-${cat.id}`,
-          title: cat.name,
+          title: formattedTitle,
           subtitle: cleanSubtitle,
           items,
           catalogRef: {

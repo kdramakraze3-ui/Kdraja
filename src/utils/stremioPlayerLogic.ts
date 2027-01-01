@@ -203,11 +203,120 @@ export function computeKeyboardSeekStep(repeatCount: number, baseStepSeconds = 1
   return baseStepSeconds * 6;
 }
 
-export function snapDelaySeconds(currentDelaySec: number, deltaSec: number, min = -10, max = 10): number {
+export const STREMIO_SUBTITLE_DELAY_MIN_SEC = -3600;
+export const STREMIO_SUBTITLE_DELAY_MAX_SEC = 3600;
+
+export function snapDelaySeconds(
+  currentDelaySec: number,
+  deltaSec: number,
+  min = STREMIO_SUBTITLE_DELAY_MIN_SEC,
+  max = STREMIO_SUBTITLE_DELAY_MAX_SEC
+): number {
   const raw = Math.round((currentDelaySec + deltaSec) * 100) / 100;
   // Snap near zero cleanly
   if (Math.abs(raw) < 0.05) return 0;
   return Math.max(min, Math.min(max, raw));
+}
+
+/**
+ * Computes the exact subtitle delay offset (seconds) so that `selectedCueStartSec`
+ * appears at `capturedVideoTimeSec`.
+ * Sign convention matches `findActiveSubtitleText`:
+ *   effectiveTime = currentTimeSec - delaySec  =>  delaySec = capturedVideoTimeSec - selectedCueStartSec
+ * Positive delay = subtitles appear later (were too early).
+ * Negative delay = subtitles appear earlier (were too late).
+ */
+export function computeManualSubtitleDelay(
+  capturedVideoTimeSec: number,
+  selectedCueStartSec: number,
+  min = STREMIO_SUBTITLE_DELAY_MIN_SEC,
+  max = STREMIO_SUBTITLE_DELAY_MAX_SEC
+): number {
+  if (!Number.isFinite(capturedVideoTimeSec) || !Number.isFinite(selectedCueStartSec)) {
+    return 0;
+  }
+  const raw = Math.round((capturedVideoTimeSec - selectedCueStartSec) * 100) / 100;
+  if (Math.abs(raw) < 0.05) return 0;
+  return Math.max(min, Math.min(max, raw));
+}
+
+export function formatSubtitleDelayOffset(delaySec: number): string {
+  if (!Number.isFinite(delaySec) || Math.abs(delaySec) < 0.05) return '0.00s';
+  const sign = delaySec > 0 ? '+' : '-';
+  const abs = Math.abs(delaySec);
+  if (abs < 60) {
+    return `${sign}${abs.toFixed(2)}s`;
+  }
+  const mins = Math.floor(abs / 60);
+  const secs = abs % 60;
+  return `${sign}${mins}m ${secs.toFixed(1)}s`;
+}
+
+export function findClosestCueIndex(
+  cues: StremioSubtitleCue[],
+  targetTimeSec: number
+): number {
+  if (!cues || cues.length === 0) return -1;
+  if (!Number.isFinite(targetTimeSec)) return 0;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < cues.length; i++) {
+    const c = cues[i];
+    if (targetTimeSec >= c.start && targetTimeSec <= c.end) {
+      return i;
+    }
+    const dist = Math.min(Math.abs(targetTimeSec - c.start), Math.abs(targetTimeSec - c.end));
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+export interface SyncCueEntry {
+  cueIndex: number;
+  cue: StremioSubtitleCue;
+  isNearest: boolean;
+}
+
+export function filterSubtitleCuesForSync(
+  cues: StremioSubtitleCue[],
+  query: string,
+  aroundTimeSec = 0,
+  windowRadius = 60,
+  maxSearchResults = 80
+): SyncCueEntry[] {
+  if (!cues || cues.length === 0) return [];
+  const trimmed = (query || '').trim().toLowerCase();
+  const closestIdx = findClosestCueIndex(cues, aroundTimeSec);
+
+  if (!trimmed) {
+    const start = Math.max(0, closestIdx - windowRadius);
+    const end = Math.min(cues.length, closestIdx + windowRadius + 1);
+    const slice: SyncCueEntry[] = [];
+    for (let i = start; i < end; i++) {
+      slice.push({ cueIndex: i, cue: cues[i], isNearest: i === closestIdx });
+    }
+    return slice;
+  }
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  const matches: Array<{ entry: SyncCueEntry; dist: number }> = [];
+  for (let i = 0; i < cues.length; i++) {
+    const hay = cues[i].text.toLowerCase();
+    if (tokens.every(tok => hay.includes(tok))) {
+      matches.push({
+        entry: { cueIndex: i, cue: cues[i], isNearest: i === closestIdx },
+        dist: Math.abs(cues[i].start - aroundTimeSec)
+      });
+    }
+  }
+  matches.sort((a, b) => a.dist - b.dist);
+  return matches
+    .slice(0, maxSearchResults)
+    .sort((a, b) => a.entry.cueIndex - b.entry.cueIndex)
+    .map(m => m.entry);
 }
 
 export function findActiveSubtitleText(

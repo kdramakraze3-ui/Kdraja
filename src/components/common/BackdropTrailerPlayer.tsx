@@ -9,11 +9,15 @@ interface BackdropTrailerPlayerProps {
   mediaType: 'movie' | 'tv';
   mediaId: string | number;
   tmdbId?: number;
+  imdbId?: string;
   initialTrailerKey?: string | null;
   seasonNumber?: number;
   subtitleBadge?: string;
   captionText?: string;
   autoMuted?: boolean;
+  externalLoading?: boolean;
+  externalError?: string | null;
+  fallbackSearchQuery?: string;
   className?: string;
 }
 
@@ -24,11 +28,15 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
   mediaType,
   mediaId,
   tmdbId,
+  imdbId,
   initialTrailerKey,
   seasonNumber,
   subtitleBadge,
   captionText,
   autoMuted = false,
+  externalLoading = false,
+  externalError = null,
+  fallbackSearchQuery,
   className = ''
 }) => {
   const [trailerKey, setTrailerKey] = useState<string | null>(initialTrailerKey || null);
@@ -56,10 +64,24 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
     return /^\d+$/.test(cleaned) ? Number(cleaned) : 0;
   }, [tmdbId, mediaId]);
 
+  const resolvedImdbId = useMemo(() => {
+    if (imdbId && /^tt\d+$/i.test(imdbId.trim())) return imdbId.trim();
+    const raw = String(mediaId || '').trim();
+    const match = raw.match(/^(?:imdb:)?(tt\d+)$/i);
+    return match ? match[1] : undefined;
+  }, [imdbId, mediaId]);
+
   useEffect(() => {
     if (!isOpen) {
       setErrorMsg(null);
       setIsLoading(false);
+      return;
+    }
+
+    if (externalLoading || externalError) {
+      setTrailerKey(null);
+      setErrorMsg(externalError || null);
+      setIsLoading(Boolean(externalLoading));
       return;
     }
 
@@ -77,11 +99,14 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
 
     const resolveTrailer = async () => {
       try {
-        if (numericId > 0) {
+        if (numericId > 0 || resolvedImdbId) {
           const info = await api.getTrailer(
             mediaType,
-            numericId,
-            mediaType === 'tv' && seasonNumber !== undefined ? { season: seasonNumber } : undefined
+            numericId > 0 ? numericId : 0,
+            {
+              ...(mediaType === 'tv' && seasonNumber !== undefined ? { season: seasonNumber } : {}),
+              ...(resolvedImdbId ? { imdbId: resolvedImdbId } : {})
+            }
           );
           if (cancelled) return;
           if (info?.key) {
@@ -93,9 +118,23 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
         if (cancelled) return;
         if (details?.trailerKey) {
           setTrailerKey(details.trailerKey);
-        } else {
-          setErrorMsg('No official trailer available for this title.');
+          return;
         }
+        const detailImdb =
+          details?.imdbId && /^tt\d+$/i.test(details.imdbId.trim()) ? details.imdbId.trim() : undefined;
+        const detailTmdb = typeof details?.tmdbId === 'number' && details.tmdbId > 0 ? details.tmdbId : 0;
+        if (detailTmdb > 0 || detailImdb) {
+          const fallbackInfo = await api.getTrailer(mediaType, detailTmdb, {
+            ...(mediaType === 'tv' && seasonNumber !== undefined ? { season: seasonNumber } : {}),
+            ...(detailImdb ? { imdbId: detailImdb } : {})
+          });
+          if (cancelled) return;
+          if (fallbackInfo?.key) {
+            setTrailerKey(fallbackInfo.key);
+            return;
+          }
+        }
+        setErrorMsg('No official trailer available for this title.');
       } catch {
         if (!cancelled) setErrorMsg('Could not load trailer right now.');
       } finally {
@@ -108,7 +147,7 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, initialTrailerKey, mediaType, numericId, mediaId, seasonNumber]);
+  }, [isOpen, initialTrailerKey, mediaType, numericId, resolvedImdbId, mediaId, seasonNumber, externalLoading, externalError]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -200,7 +239,7 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
     ? `https://www.youtube-nocookie.com/embed/${validKey}?autoplay=1${muteParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${originParam}`
     : '';
   const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
-    `${title} official trailer`
+    fallbackSearchQuery || `${title} official trailer`
   )}`;
 
   const stopEvent = (e: React.SyntheticEvent) => {
@@ -283,6 +322,7 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
           </div>
         ) : embedSrc ? (
           <iframe
+            key={embedSrc}
             ref={iframeRef}
             onLoad={handleIframeLoad}
             src={embedSrc}

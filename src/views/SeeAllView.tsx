@@ -94,6 +94,7 @@ function readStoredContext(currentPath: string): SeeAllContextPayload | null {
 function isPaginatedScope(scope: string, rowId: string): boolean {
   if (
     scope === 'xperience' ||
+    scope === 'hub' ||
     scope === 'asian-hub' ||
     scope === 'category' ||
     scope === 'custom-collection' ||
@@ -189,6 +190,8 @@ export const SeeAllView: React.FC<SeeAllViewProps> = ({
         ? '/series'
         : effectiveScope === 'discover'
         ? '/discover'
+        : effectiveScope === 'hub' || effectiveScope === 'xperience'
+        ? '/hubs'
         : '/')
   );
   const [items, setItems] = useState<NormalizedMediaStub[]>(initialStored?.items || []);
@@ -316,20 +319,28 @@ export const SeeAllView: React.FC<SeeAllViewProps> = ({
           return;
         }
         const typeLabel = xpType === 'series' ? 'Series' : 'Movies';
-        setTitle(stored?.title || `${res.catalog?.name || xpCatalogId} — ${typeLabel}`);
-        setSubtitle(stored?.subtitle || `${typeLabel} · ${xpCatalogId}`);
-        setBackTo(stored?.backTo || '/groups');
+        setTitle(stored?.title || `${res.catalog?.name || 'Catalog'} — ${typeLabel}`);
+        setSubtitle(
+          stored?.subtitle ||
+            `${res.catalog?.groupLabel ? `${res.catalog.groupLabel} · ` : ''}${typeLabel}${
+              xpCatalogId.startsWith('custom::') ? '' : ` · ${xpCatalogId}`
+            }`
+        );
+        setBackTo(stored?.backTo || '/hubs');
         setItems(res.items || []);
         setHasMore(Boolean(res.hasMore && (res.items || []).length > 0));
         setPage(1);
         return;
       }
 
-      if (effectiveScope === 'custom-collection' && targetCollectionId && targetRowId.includes('::')) {
+      if ((effectiveScope === 'custom-collection' || effectiveScope === 'hub') && targetCollectionId && targetRowId.includes('::')) {
         const [folderId, sourceId] = targetRowId.split('::');
         const res = await api.getCustomCollectionSourceItems(targetCollectionId, folderId, sourceId, 1);
         setTitle(stored?.title || `${res.folder.title} · ${res.source.title}`);
-        setSubtitle(stored?.subtitle || `${res.collection.name} · ${res.source.mediaType === 'TV' ? 'Series' : 'Movie'}`);
+        setSubtitle(
+          stored?.subtitle ||
+            `${res.collection.name} · ${res.source.mediaType === 'TV' ? 'Series' : res.source.mediaType === 'ALL' ? 'Mixed' : 'Movie'}`
+        );
         if (stored?.backTo) setBackTo(stored.backTo);
         if (Array.isArray(res.items) && res.items.length > 0) {
           setItems(res.items);
@@ -800,7 +811,7 @@ export const SeeAllView: React.FC<SeeAllViewProps> = ({
         const res = await api.getXperienceCatalogItems(xpType, xpCatalogId, { skip: items.length });
         newItems = res.items || [];
         more = Boolean(res.hasMore && newItems.length > 0);
-      } else if (effectiveScope === 'custom-collection' && targetCollectionId && targetRowId.includes('::')) {
+      } else if ((effectiveScope === 'custom-collection' || effectiveScope === 'hub') && targetCollectionId && targetRowId.includes('::')) {
         const [folderId, sourceId] = targetRowId.split('::');
         const res = await api.getCustomCollectionSourceItems(targetCollectionId, folderId, sourceId, nextPage);
         newItems = res.items || [];

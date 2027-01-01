@@ -136,6 +136,7 @@ import {
   StremioStatisticsMenu,
   StremioSubtitlesMenu
 } from '../player/StremioMenus.js';
+import { ManualSubtitleSyncModal } from '../player/ManualSubtitleSyncModal.js';
 import {
   NuvioModernControls,
   SidePanelInitialTab
@@ -531,6 +532,8 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }
   });
   const [parsedSubtitleCues, setParsedSubtitleCues] = useState<Array<{ start: number; end: number; text: string }>>([]);
+  const [isLoadingSubtitleCues, setIsLoadingSubtitleCues] = useState<boolean>(false);
+  const [syncCapturedTimeSec, setSyncCapturedTimeSec] = useState<number>(0);
   const [currentSubtitleText, setCurrentSubtitleText] = useState<string | null>(null);
   const failedSubIdsRef = useRef<Set<string>>(new Set());
   const subFallbackCountRef = useRef<number>(0);
@@ -2739,6 +2742,26 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     }
   }, [isFullscreen]);
 
+  const handleBackClick = useCallback(() => {
+    try {
+      const doc = document as any;
+      if (doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement) {
+        const exitFn =
+          doc.exitFullscreen ||
+          doc.webkitExitFullscreen ||
+          doc.mozCancelFullScreen ||
+          doc.msExitFullscreen;
+        if (typeof exitFn === 'function') {
+          Promise.resolve(exitFn.call(doc)).catch(() => {});
+        }
+      }
+      void exitImmersiveFullscreen();
+      (screen.orientation as any)?.unlock?.();
+    } catch {}
+    setIsFullscreen(false);
+    onClose?.();
+  }, [onClose]);
+
   const handleCycleVideoScale = useCallback(() => {
     setVideoScale(prev => cycleVideoScale(prev));
   }, []);
@@ -3385,11 +3408,13 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   useEffect(() => {
     if (!activeSubtitle?.url) {
       setParsedSubtitleCues([]);
+      setIsLoadingSubtitleCues(false);
       setCurrentSubtitleText(null);
       return;
     }
 
     let cancelled = false;
+    setIsLoadingSubtitleCues(true);
     const isEmbeddedTrack = activeSubtitle.origin === 'EMBEDDED';
     const knownDur = (Number.isFinite(duration) && duration > 0 ? duration : 0) || probedDuration;
     const baseSrc = activeSubtitle.url.startsWith('blob:')
@@ -3494,6 +3519,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
     fetchAndParse()
       .then(cues => {
         if (cancelled) return;
+        setIsLoadingSubtitleCues(false);
         const manifest = hlsSubManifestRef.current;
         const hasPendingSegments = Boolean(manifest && manifest.trackId === activeSubtitle.id && manifest.segments.some(s => !s.fetched));
         if (cues.length === 0 && !hasPendingSegments) {
@@ -3505,6 +3531,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       })
       .catch(() => {
         if (cancelled) return;
+        setIsLoadingSubtitleCues(false);
         setParsedSubtitleCues([]);
         tryFallback();
       });
@@ -3818,6 +3845,40 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       } catch {}
     }
   };
+
+  const getLivePlaybackTimeSec = useCallback(() => {
+    const video = videoRef.current;
+    const isCont = effectiveMediaUrl.includes('/api/proxy/transmux?');
+    if (video && Number.isFinite(video.currentTime)) {
+      return (isCont ? transmuxStartOffset : 0) + video.currentTime;
+    }
+    return currentTime;
+  }, [effectiveMediaUrl, transmuxStartOffset, currentTime]);
+
+  const handleOpenManualSubtitleSync = useCallback(() => {
+    const captured = Math.max(0, getLivePlaybackTimeSec());
+    setSyncCapturedTimeSec(captured);
+    const video = videoRef.current;
+    if (video && !video.paused) {
+      try {
+        video.pause();
+      } catch {}
+    }
+    setIsDrawerOpen(false);
+    setShowStreamInfo(false);
+    setActiveMenu('subtitleSync');
+  }, [getLivePlaybackTimeSec]);
+
+  const handleApplyManualSubtitleSync = useCallback((nextDelaySec: number, shouldResume: boolean) => {
+    setSubtitleDelaySec(nextDelaySec);
+    setActiveMenu(null);
+    if (shouldResume) {
+      const video = videoRef.current;
+      if (video && video.paused) {
+        void video.play().catch(() => {});
+      }
+    }
+  }, []);
 
   const handleToggleLastSubtitle = useCallback(() => {
     if (activeSubtitleId !== 'off') {
@@ -4349,7 +4410,11 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             {onClose && (
               <button
                 type="button"
-                onClick={onClose}
+                data-testid="player-back-btn"
+                onClick={e => {
+                  e.stopPropagation();
+                  handleBackClick();
+                }}
                 aria-label="Go back"
                 className={`min-w-[40px] min-h-[40px] px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
                   overlayVisible ? 'backdrop-blur-md' : ''
@@ -4857,7 +4922,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
               statusMessage={openingStatusText}
               torrentProgressPct={torrentStatus?.progress ?? null}
               accent={nuvioAccent}
-              onBack={onClose}
+              onBack={onClose ? handleBackClick : undefined}
             />
 
             {/* Parental Guide Overlay (brief 5s accent-bar advisory on playback start) */}
@@ -5008,7 +5073,25 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                     onUploadSubtitleFile={handleUploadSubtitleFile}
                     onRefreshSubtitles={handleRefreshSubtitles}
                     isRefreshingSubtitles={isRefreshingSubtitles}
+                    onOpenManualSync={handleOpenManualSubtitleSync}
                     onClose={() => setActiveMenu(null)}
+                  />
+                )}
+
+                {activeMenu === 'subtitleSync' && (
+                  <ManualSubtitleSyncModal
+                    cues={parsedSubtitleCues}
+                    trackLabel={activeSubtitle?.label}
+                    hasActiveTrack={activeSubtitleId !== 'off' && Boolean(activeSubtitle)}
+                    isLoadingCues={isLoadingSubtitleCues}
+                    capturedTimeSec={syncCapturedTimeSec}
+                    currentDelaySec={subtitleDelaySec}
+                    onCaptureCurrentTime={() => setSyncCapturedTimeSec(Math.max(0, getLivePlaybackTimeSec()))}
+                    onChangeCapturedTime={setSyncCapturedTimeSec}
+                    onApplyDelay={handleApplyManualSubtitleSync}
+                    onOpenSubtitlesMenu={() => setActiveMenu('subtitles')}
+                    onClose={() => setActiveMenu(null)}
+                    accent={nuvioAccent}
                   />
                 )}
 
@@ -5256,6 +5339,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   setIsDrawerOpen(false);
                   setIsScreenLocked(true);
                 }}
+                onOpenManualSubtitleSync={handleOpenManualSubtitleSync}
               />
             ) : (
               <NuvioModernControls
@@ -5294,7 +5378,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   resumeAtRef.current = 0;
                   seekToSeconds(0);
                 }}
-                onClose={onClose}
+                onClose={onClose ? handleBackClick : undefined}
                 onTogglePlay={handleTogglePlay}
                 onSkipBackward={handleSkipBackward}
                 onSkipForward={handleSkipForward}
@@ -5334,6 +5418,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                   setIsDrawerOpen(false);
                   setActiveMenu(prev => (prev === 'engine' ? null : 'engine'));
                 }}
+                onOpenManualSubtitleSync={handleOpenManualSubtitleSync}
                 onInteract={resetHideControlsTimer}
               />
             )}
@@ -5506,6 +5591,21 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
             </div>
           </div>
         )}
+        {!isDirectVideo && !nuvioPrefs.useLegacyLayout && onClose && (
+          <button
+            type="button"
+            data-testid="player-back-btn"
+            onClick={e => {
+              e.stopPropagation();
+              handleBackClick();
+            }}
+            aria-label="Go back"
+            title="Back"
+            className="absolute top-4 right-5 z-[35] w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-white flex items-center justify-center transition-colors cursor-pointer shadow-lg"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* Right-Edge Side Panel (Sources, Episodes, Chapters) */}
@@ -5560,7 +5660,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           message={visiblePlayerError}
           accent={nuvioAccent}
           canGoBack={Boolean(onClose)}
-          onGoBack={onClose}
+          onGoBack={onClose ? handleBackClick : undefined}
           onDismiss={() => {
             setPlayerError(null);
             setVisiblePlayerError(null);

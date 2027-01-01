@@ -80,13 +80,16 @@ export class WetrakrClient {
 
       const action = event.action || (progress >= 80 ? 'stop' : 'start');
       const endpoint = `${WETRAKR_BASE_URL}/scrobble/${action}`;
+      const apiKey = this.getClientId();
+      const wetrakrHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(apiKey ? { 'wetrakr-api-key': apiKey } : {})
+      };
 
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
+        headers: wetrakrHeaders,
         body: JSON.stringify(payload)
       });
 
@@ -95,10 +98,7 @@ export class WetrakrClient {
         if (progress >= 80 || action === 'stop') {
           await fetch(`${WETRAKR_BASE_URL}/sync/history`, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`
-            },
+            headers: wetrakrHeaders,
             body: JSON.stringify(
               isMovie
                 ? { movies: [{ title: event.title, ids: tmdbId ? { tmdb: tmdbId } : {}, watched_at: new Date().toISOString() }] }

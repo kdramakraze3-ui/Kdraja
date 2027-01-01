@@ -27,6 +27,7 @@ import {
   Hand,
   Sun,
   LayoutTemplate,
+  Crosshair,
   X
 } from 'lucide-react';
 import {
@@ -35,6 +36,7 @@ import {
   StremioVideoScale,
   STREMIO_SPEED_RATES,
   STREMIO_SUBTITLE_DELAY_STEP_SEC,
+  formatSubtitleDelayOffset,
   getVideoScaleLabel,
   groupSubtitlesByLanguage,
   snapDelaySeconds
@@ -60,6 +62,7 @@ import { TorrentStatusResponse } from '../../types/index.js';
 export type ActiveStremioMenu =
   | null
   | 'subtitles'
+  | 'subtitleSync'
   | 'audio'
   | 'speed'
   | 'options'
@@ -95,6 +98,7 @@ interface SubtitlesMenuProps {
   onUploadSubtitleFile?: (file: File) => void;
   onRefreshSubtitles?: () => void;
   isRefreshingSubtitles?: boolean;
+  onOpenManualSync?: () => void;
   onClose?: () => void;
 }
 
@@ -127,6 +131,7 @@ export const StremioSubtitlesMenu: React.FC<SubtitlesMenuProps> = ({
   onUploadSubtitleFile,
   onRefreshSubtitles,
   isRefreshingSubtitles = false,
+  onOpenManualSync,
   onClose
 }) => {
   const groups = useMemo(() => groupSubtitlesByLanguage(subtitles), [subtitles]);
@@ -311,7 +316,7 @@ export const StremioSubtitlesMenu: React.FC<SubtitlesMenuProps> = ({
               <div className="flex items-center justify-between text-[11px] text-zinc-300">
                 <span>Sync Delay</span>
                 <span className="font-mono tabular-nums" style={{ color: accent.hex }}>
-                  {subtitleDelaySec > 0 ? `+${subtitleDelaySec.toFixed(2)}s` : `${subtitleDelaySec.toFixed(2)}s`}
+                  {formatSubtitleDelayOffset(subtitleDelaySec)}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -343,6 +348,22 @@ export const StremioSubtitlesMenu: React.FC<SubtitlesMenuProps> = ({
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
+              {onOpenManualSync && (
+                <button
+                  type="button"
+                  data-testid="menu-manual-sync-btn"
+                  onClick={onOpenManualSync}
+                  style={{
+                    backgroundColor: accent.softBg,
+                    color: accent.hex,
+                    borderColor: accent.border
+                  }}
+                  className="w-full mt-1.5 min-h-[36px] px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5 shrink-0" />
+                  <span>Manual Sync</span>
+                </button>
+              )}
             </div>
 
             {/* Size Stepper */}

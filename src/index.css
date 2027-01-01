@@ -99,11 +99,9 @@
 @keyframes viewEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 
@@ -291,15 +289,12 @@
     rgba(16, 19, 30, 0.72) 55%,
     rgba(8, 10, 16, 0.86) 100%
   );
-  contain: layout style;
 }
 
 .hero-glass-viewport {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
     0 18px 48px -16px rgba(0, 0, 0, 0.85);
-  transform: translate3d(0, 0, 0);
-  contain: layout paint;
 }
 
 .hero-exterior-header {
@@ -548,9 +543,7 @@
     radial-gradient(ellipse 70% 62% at 24% 16%, var(--accent-glow, rgba(255, 255, 255, 0.08)) 0%, rgba(255, 255, 255, 0.03) 44%, transparent 74%),
     radial-gradient(ellipse 68% 60% at 76% 20%, var(--accent-secondary-glow, rgba(180, 195, 235, 0.12)) 0%, rgba(160, 185, 240, 0.04) 46%, transparent 76%),
     radial-gradient(ellipse 84% 58% at 50% 92%, rgba(255, 255, 255, 0.04) 0%, transparent 72%);
-  transform: translate3d(0, 0, 0);
-  will-change: opacity;
-  animation: heroGlowBreathe 6.5s ease-in-out infinite;
+  opacity: 0.78;
 }
 
 .row-fade-left {

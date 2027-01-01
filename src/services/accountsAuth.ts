@@ -1,6 +1,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { getOwnerAuthHeader } from './api.js';
 import { apiFetch } from './embeddedLocalServer.js';
+import { WETRAKR_AUTH_CHANGED_EVENT } from '../utils/wetrakrEnrollment.js';
 
 // ============================================================================
 // HARDCODED OAUTH CONFIG — Fill in your Client IDs and Client Secrets below
@@ -308,10 +309,16 @@ export function saveTokenData(service: OAuthServiceId, data: StoredTokenData) {
     connected_at: existing.connected_at || new Date().toISOString(),
   };
   localStorage.setItem(`pineapple_token_${service}`, JSON.stringify(merged));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(WETRAKR_AUTH_CHANGED_EVENT, { detail: { service, connected: Boolean(merged.access_token) } }));
+  }
 }
 
 export function clearTokenData(service: OAuthServiceId) {
   localStorage.removeItem(`pineapple_token_${service}`);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(WETRAKR_AUTH_CHANGED_EVENT, { detail: { service, connected: false } }));
+  }
 }
 
 export function isPlaceholderKey(val: string): boolean {
@@ -594,13 +601,47 @@ export async function fetchSimklUser(accessToken: string) {
 }
 
 // --- WETRAKR DEVICE FLOW & PKCE ---
+async function wetrakrWebProxyRequest(
+  path: string,
+  options: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string }
+) {
+  const res = await apiFetch(path, {
+    method: options.method,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {}),
+    },
+    body: options.body,
+  });
+  const rawText = await res.text();
+  let data: any = rawText;
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    data = rawText;
+  }
+  logRequest({
+    method: options.method,
+    url: path,
+    status: res.status,
+    requestBody: options.body ? (() => { try { return JSON.parse(options.body); } catch { return options.body; } })() : undefined,
+    responseBody: data,
+  });
+  return { status: res.status, ok: res.ok, data, rawText };
+}
+
 export async function requestWetrakrDeviceCode(): Promise<DeviceCodeResult> {
   const cfg = getEffectiveServiceConfig('wetrakr');
-  const res = await universalHttp(cfg.deviceCodeUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: cfg.clientId }),
-  });
+  const isDefaultEndpoint = cfg.deviceCodeUrl === OAUTH_CONFIG.wetrakr.deviceCodeUrl;
+  const body = JSON.stringify({ client_id: cfg.clientId });
+  const res =
+    !Capacitor.isNativePlatform() && isDefaultEndpoint
+      ? await wetrakrWebProxyRequest('/api/wetrakr/oauth/device-code', { method: 'POST', body })
+      : await universalHttp(cfg.deviceCodeUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
 
   if (!res.ok) {
     throw new HttpServiceError(
@@ -621,25 +662,41 @@ export async function requestWetrakrDeviceCode(): Promise<DeviceCodeResult> {
 
 export async function pollWetrakrDeviceToken(deviceCode: string) {
   const cfg = getEffectiveServiceConfig('wetrakr');
+  const isDefaultEndpoint = cfg.deviceTokenUrl === OAUTH_CONFIG.wetrakr.deviceTokenUrl;
+  const body = JSON.stringify({
+    client_id: cfg.clientId,
+    ...(isPlaceholderKey(cfg.clientSecret) ? {} : { client_secret: cfg.clientSecret }),
+    device_code: deviceCode,
+  });
+  if (!Capacitor.isNativePlatform() && isDefaultEndpoint) {
+    return wetrakrWebProxyRequest('/api/wetrakr/oauth/device-token', { method: 'POST', body });
+  }
   return universalHttp(cfg.deviceTokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      client_id: cfg.clientId,
-      ...(isPlaceholderKey(cfg.clientSecret) ? {} : { client_secret: cfg.clientSecret }),
-      device_code: deviceCode,
-    }),
+    body,
   });
 }
 
 export async function fetchWetrakrUser(accessToken: string) {
-  const res = await universalHttp('https://api.wetrakr.com/user', {
-    method: 'GET',
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-  });
+  const cfg = getEffectiveServiceConfig('wetrakr');
+  const apiKeyHeader: Record<string, string> = cfg.clientId ? { 'wetrakr-api-key': cfg.clientId } : {};
+  const res = !Capacitor.isNativePlatform()
+    ? await wetrakrWebProxyRequest('/api/wetrakr/oauth/user', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...apiKeyHeader,
+        },
+      })
+    : await universalHttp('https://api.wetrakr.com/user', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...apiKeyHeader,
+          'Content-Type': 'application/json',
+        },
+      });
   if (!res.ok) {
     throw new HttpServiceError(
       `HTTP ${res.status}: ${res.rawText || JSON.stringify(res.data)}`,

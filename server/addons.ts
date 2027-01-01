@@ -16,6 +16,7 @@ import { animeTvdbMapper } from './anime-tvdb-mapper.js';
 import { resolver } from './resolver.js';
 import { isHubCloudUrl, resolveHubCloudStream } from './hubcloud.js';
 import { IS_SERVERLESS } from './stream-transmux.js';
+import { clearStreailerCache, STREAILER_ADDON_ID, STREAILER_MANIFEST_URL } from './streailer.js';
 import {
   ASIAN_DRAMA_ADDON_ID,
   ASIAN_DRAMA_MANIFEST_URL,
@@ -2272,9 +2273,9 @@ for (const [tmdbIdStr, val] of Object.entries(CANONICAL_ID_MAP)) {
   }
 }
 
-export const XPERIENCE_ADDON_ID = 'app.xperience.68052c2e-17e1-4f28-a702-702c024e22cb';
+export const XPERIENCE_ADDON_ID = 'app.xperience.3ad60bbe-80cd-49e5-849b-50d7eb5fba8d';
 export const XPERIENCE_MANIFEST_URL =
-  'https://xperience-app.com/manifest/68052c2e-17e1-4f28-a702-702c024e22cb/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiI2ODA1MmMyZS0xN2UxLTRmMjgtYTcwMi03MDJjMDI0ZTIyY2IiLCJraWQiOiJiNWMyNmZiYi0zNTBlLTQ3MGYtYjRlZC0yYTk0NjI5YmQxNTYiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.8AjiA2rT6jDMfyngqXLt_pm3XBtshLR7-FWaaDTWNUs/manifest.json';
+  'https://xperience-app.com/manifest/3ad60bbe-80cd-49e5-849b-50d7eb5fba8d/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiIzYWQ2MGJiZS04MGNkLTQ5ZTUtODQ5Yi01MGQ3ZWI1ZmJhOGQiLCJraWQiOiIyOGQzZWUwMS0wNWQ3LTRjNDItODBiMi0wMmIzOGEwYTNiOGMiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.5xiFtU6wQC29CcKlNjt1yi-_Hi8IxrqbyM51D9RcPVw/manifest.json';
 export const XPERIENCE_BASE_URL = XPERIENCE_MANIFEST_URL.replace(/\/manifest\.json.*$/, '');
 
 export const XPERIENCE_ADDON: InstalledAddon = {
@@ -2286,8 +2287,8 @@ export const XPERIENCE_ADDON: InstalledAddon = {
   manifest: {
     id: XPERIENCE_ADDON_ID,
     name: 'Xperience',
-    version: '0.1.1796995336535',
-    description: '"Doom1.2": custom movie & series catalogs built with Xperience.',
+    version: '0.1.1798786151471',
+    description: '"apple eniP": custom movie & series catalogs built with Xperience.',
     logo: 'https://xperience-app.com/icon-512.png',
     types: ['movie', 'series'],
     resources: ['catalog', 'meta', 'subtitles', 'player'],
@@ -2296,10 +2297,7 @@ export const XPERIENCE_ADDON: InstalledAddon = {
       { id: 'discover_all_movies', type: 'movie', name: 'Movies' },
       { id: 'discover_all_series', type: 'series', name: 'Series' },
       { id: 'xperience.search', type: 'movie', name: 'Results' },
-      { id: 'xperience.search', type: 'series', name: 'Results' },
-      { id: 'xperience.search.anime', type: 'movie', name: 'Anime' },
-      { id: 'xperience.search.anime', type: 'series', name: 'Anime' },
-      { id: 'xperience.search.collections', type: 'movie', name: 'Collections' }
+      { id: 'xperience.search', type: 'series', name: 'Results' }
     ],
     behaviorHints: {
       configurable: false,
@@ -2308,9 +2306,9 @@ export const XPERIENCE_ADDON: InstalledAddon = {
   }
 };
 
-export const BINGECAT_ADDON_ID = 'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio';
+export const BINGECAT_ADDON_ID = 'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio.p50312';
 export const BINGECAT_MANIFEST_URL =
-  'https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/nuvio/manifest.json?bcv=210';
+  'https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/50312/nuvio/manifest.json?bcv=1';
 export const BINGECAT_BASE_URL = BINGECAT_MANIFEST_URL.replace(/\/manifest\.json.*$/, '');
 
 export const BINGECAT_ADDON: InstalledAddon = {
@@ -2321,34 +2319,30 @@ export const BINGECAT_ADDON: InstalledAddon = {
   installedAt: '2026-01-01T00:00:00Z',
   manifest: {
     id: BINGECAT_ADDON_ID,
-    name: 'Bingecat AI Assistant - Uiuiu',
+    name: 'Bingecat AI Assistant - Cinema',
     version: '1.48.0',
     description: 'AI-generated movie and series catalogs personalized for you',
     logo: 'https://bingecat.com/static/logo.png',
-    types: ['movie', 'series', 'all'],
+    types: ['movie', 'series'],
     resources: ['catalog'],
     idPrefixes: ['tt', 'tmdb:'],
     catalogs: [
-      { id: 'aicat_list_157580', type: 'movie', name: 'AI Recommendations' },
-      { id: 'aicat_list_157581', type: 'series', name: 'AI Recommendations' },
-      { id: 'aicat_because_watched_home_movie_v14028112', type: 'movie', name: 'Because you watched Scene' },
-      { id: 'aicat_because_watched_home_series_v13917394', type: 'series', name: 'Because you watched The Mentalist' },
-      { id: 'aicat_because_watched_home_movie_v14028113', type: 'movie', name: 'Because you watched Because of Cupid' },
-      { id: 'aicat_because_watched_home_series_v13917395', type: 'series', name: 'Because you watched Dexter: Resurrection' },
-      { id: 'aicat_because_watched_home_movie_v14028114', type: 'movie', name: 'Because you watched The Fantastic 4: First Steps' },
-      { id: 'aicat_because_watched_home_series_v13917396', type: 'series', name: 'Because you watched Because This Is My First Life' },
-      { id: 'aicat_streamservice_10648455', type: 'series', name: 'Trending Daily' },
-      { id: 'aicat_streamservice_10648454', type: 'movie', name: 'Trending Daily' },
-      { id: 'aicat_list_for_you_815162', type: 'series', name: 'Korean Crime & Thrillers' },
-      { id: 'aicat_list_for_you_815164', type: 'movie', name: 'Hindi Crime & Thrillers' },
-      { id: 'aicat_list_for_you_815163', type: 'series', name: 'Korean Drama' },
-      { id: 'aicat_list_for_you_815167', type: 'series', name: 'Action Anime' },
-      { id: 'aicat_list_for_you_815166', type: 'movie', name: 'Heroes Assemble' },
-      { id: 'aicat_list_for_you_815165', type: 'movie', name: 'Hindi Dramas' },
-      { id: 'aicat_list_for_you_815168', type: 'series', name: 'Sci-Fi Thrillers' },
-      { id: 'aicat_list_for_you_815169', type: 'series', name: 'Fantasy Anime' },
-      { id: 'aicat_list_for_you_815170', type: 'series', name: 'Comfort Comedy' },
-      { id: 'aicat_list_for_you_815171', type: 'series', name: 'Alien Encounters' }
+      { id: 'aicat_streamservice_18930305', type: 'movie', name: 'Trending Weekly' },
+      { id: 'aicat_streamservice_18930306', type: 'series', name: 'Trending Weekly' },
+      { id: 'aicat_list_284256', type: 'movie', name: 'AI Recommendations' },
+      { id: 'aicat_list_284257', type: 'series', name: 'AI Recommendations' },
+      { id: 'aicat_list_284258', type: 'movie', name: 'Because you watched...' },
+      { id: 'aicat_list_284260', type: 'movie', name: 'Latest movies for you' },
+      { id: 'aicat_list_284261', type: 'series', name: 'Latest series for you' },
+      { id: 'aicat_because_watched_home_series_v14877924', type: 'series', name: 'Because you watched The Mentalist' },
+      { id: 'aicat_list_for_you_1148520', type: 'movie', name: 'Action Thrillers' },
+      { id: 'aicat_list_for_you_1148521', type: 'series', name: 'Great Documentaries' },
+      { id: 'aicat_list_for_you_1148522', type: 'movie', name: 'Great Documentaries' },
+      { id: 'aicat_list_for_you_1148523', type: 'series', name: 'Mystery Thrillers' },
+      { id: 'aicat_list_for_you_1148524', type: 'movie', name: 'Remarkable Lives' },
+      { id: 'aicat_list_for_you_1148525', type: 'series', name: 'Remarkable Lives' },
+      { id: 'aicat_list_for_you_1148526', type: 'series', name: 'Romantic Comedies to Fall in Love With' },
+      { id: 'aicat_list_for_you_1148527', type: 'movie', name: 'Science Fiction Beyond Imagination' }
     ],
     behaviorHints: {
       configurable: true,
@@ -2486,7 +2480,8 @@ export const TORRENTIO_ADDON: InstalledAddon = {
 
 // Legacy built-in addon IDs removed in favor of Xperience + explicitly added addons
 const REMOVED_LEGACY_ADDON_IDS = new Set<string>([
-  'app.xperience.3ad60bbe-80cd-49e5-849b-50d7eb5fba8d',
+  'app.xperience.68052c2e-17e1-4f28-a702-702c024e22cb',
+  'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio',
   'com.stremio.btttr',
   'org.pictorium.b_NGV1fk.catalogs',
   'community.cinemeta',
@@ -2776,9 +2771,34 @@ export const ASIAN_DRAMA_ADDON: InstalledAddon = {
   }
 };
 
+export const STREAILER_ADDON: InstalledAddon = {
+  id: STREAILER_ADDON_ID,
+  manifestUrl: STREAILER_MANIFEST_URL,
+  enabled: true,
+  installedAt: '2026-01-01T00:00:00.000Z',
+  manifest: {
+    id: STREAILER_ADDON_ID,
+    name: 'Streailer | ElfHosted',
+    version: '1.5.0',
+    description:
+      'Trailers and TV season recaps powered by Streailer (en-US, internal player, recaps enabled). Replaces reliance on TMDB trailers.',
+    logo: 'https://i.imgur.com/F7dxBVt.png',
+    background: 'https://i.imgur.com/rEN6X72.jpeg',
+    types: ['movie', 'series'],
+    resources: ['stream'],
+    idPrefixes: ['tt', 'tmdb:', 'kitsu:'],
+    catalogs: [],
+    behaviorHints: {
+      configurable: true,
+      configurationRequired: false
+    }
+  }
+};
+
 // Default addon configuration
 const DEFAULT_COMMUNITY_ADDONS: InstalledAddon[] = [
   XPERIENCE_ADDON,
+  STREAILER_ADDON,
   ASIAN_DRAMA_ADDON,
   BINGECAT_ADDON,
   HDHUB_ADDON,
@@ -2855,6 +2875,10 @@ export const VERIFIED_ADDONS_REGISTRY: Record<string, AddonManifest & { defaultU
   asiandrama: {
     ...ASIAN_DRAMA_ADDON.manifest,
     defaultUrl: ASIAN_DRAMA_MANIFEST_URL
+  },
+  streailer: {
+    ...STREAILER_ADDON.manifest,
+    defaultUrl: STREAILER_MANIFEST_URL
   }
 };
 
@@ -3030,6 +3054,7 @@ class AddonService {
         };
 
         ensureBuiltIn(XPERIENCE_ADDON, true);
+        ensureBuiltIn(STREAILER_ADDON, false);
         ensureBuiltIn(ASIAN_DRAMA_ADDON, false);
         ensureBuiltIn(BINGECAT_ADDON, false);
         ensureBuiltIn(HDHUB_ADDON, false);
@@ -3572,6 +3597,7 @@ class AddonService {
     const addon = this.installedAddons.find(a => a.id === id);
     if (addon) {
       addon.enabled = enabled;
+      clearStreailerCache();
       db.saveInstalledAddons(this.installedAddons);
       return { success: true };
     }
@@ -3583,6 +3609,7 @@ class AddonService {
     const idx = this.installedAddons.findIndex(a => a.id === id);
     if (idx >= 0) {
       this.installedAddons.splice(idx, 1);
+      clearStreailerCache();
       db.saveInstalledAddons(this.installedAddons);
       return { success: true };
     }
@@ -4688,6 +4715,8 @@ class AddonService {
         !a.manifestUrl ||
         !a.manifestUrl.startsWith('http') ||
         !this.hasStreamResource(a.manifest) ||
+        a.id === STREAILER_ADDON_ID ||
+        a.manifestUrl.includes('streailer.elfhosted.com') ||
         ['community.vidlink', 'community.vidsrc', 'community.autoembed'].includes(a.id)
       ) {
         return false;

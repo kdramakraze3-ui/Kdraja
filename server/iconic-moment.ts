@@ -59,6 +59,7 @@ export interface ResolveIconicMomentParams {
   genres?: string[];
   excludeTitles?: string[];
   forceRefresh?: boolean;
+  manual?: boolean;
 }
 
 const YOUTUBE_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
@@ -551,15 +552,27 @@ export async function resolveIconicSeasonMoment(
     return null;
   }
 
-  // Strictly gate: TV series must be complete/ended; movies must be released.
-  if (
-    !isEligibleForIconicMoment({
-      mediaType,
-      status: params.status,
-      releaseDate: params.releaseDate
-    })
-  ) {
-    return null;
+  // Strictly gate automatic lookups: TV series must be complete/ended; movies must be released.
+  // When explicitly requested via the Iconic Moment button (`manual: true`), allow ongoing/released TV shows too
+  // (blocking only explicitly unreleased future movies/seasons).
+  const isDefaultEligible = isEligibleForIconicMoment({
+    mediaType,
+    status: params.status,
+    releaseDate: params.releaseDate
+  });
+  if (!isDefaultEligible) {
+    if (!params.manual) {
+      return null;
+    }
+    const statusLower = String(params.status || '').trim().toLowerCase();
+    const isUnreleasedStatus =
+      /^(?:rumored|planned|in\s*production|post\s*production|upcoming|announced|pilot)$/.test(statusLower);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const rawDate = String(params.airDate || params.releaseDate || '').trim().slice(0, 10);
+    const isFutureRelease = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate > todayIso;
+    if (isUnreleasedStatus || (mediaType === 'movie' && isFutureRelease)) {
+      return null;
+    }
   }
 
   // v2 key invalidates older unfiltered cache entries (e.g. spin-off bleed-through).

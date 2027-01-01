@@ -8,6 +8,11 @@ export interface EnrichedXperienceSource {
   requiresGenre: boolean;
   genres: string[];
   order: number;
+  provider?: string;
+  customCollectionId?: string;
+  customFolderId?: string;
+  customSourceId?: string;
+  rawCatalogId?: string;
 }
 
 export interface EnrichedXperienceFolder {
@@ -52,6 +57,13 @@ export interface EnrichedXperienceGroup {
 }
 
 export const DISCOVERY_ROOT_GROUP_SLUGS = [
+  'spotlight',
+  'discover',
+  'streaming-services',
+  'genres',
+  'themes-and-subgenres',
+  'settings-and-worlds',
+  'horror-vault',
   'studios',
   'networks',
   'world',
@@ -65,6 +77,7 @@ export const DISCOVERY_ROOT_GROUP_SLUGS = [
   'decades',
   'runtime',
   'kids',
+  'anime',
   'anime-franchises'
 ] as const;
 

@@ -115,13 +115,19 @@ interface FranchiseSummary {
 function getHubTileIcon(idOrSlug: string) {
   switch (idOrSlug) {
     case 'anime':
-      return <Flame className="w-4 h-4 text-orange-400" />;
+    case 'horror-vault':
+      return <Flame className={`w-4 h-4 ${idOrSlug === 'horror-vault' ? 'text-red-400' : 'text-orange-400'}`} />;
     case 'asian':
     case 'international':
+    case 'settings-and-worlds':
       return <Globe className="w-4 h-4 text-rose-400" />;
     case 'moods':
-      return <Sparkles className="w-4 h-4 text-violet-400" />;
+    case 'holiday':
+    case 'spotlight':
+      return <Sparkles className="w-4 h-4 text-amber-400" />;
     case 'themes':
+    case 'themes-and-subgenres':
+    case 'genres':
       return <Layers className="w-4 h-4 text-emerald-400" />;
     case 'awards':
       return <Award className="w-4 h-4 text-amber-400" />;
@@ -129,8 +135,6 @@ function getHubTileIcon(idOrSlug: string) {
       return <Clock className="w-4 h-4 text-stone-300" />;
     case 'documentaries':
       return <BookOpen className="w-4 h-4 text-cyan-400" />;
-    case 'spotlight':
-      return <Sparkles className="w-4 h-4 text-amber-400" />;
     case 'discover':
       return <Compass className="w-4 h-4 text-emerald-400" />;
     case 'film-collections':
@@ -138,11 +142,9 @@ function getHubTileIcon(idOrSlug: string) {
     case 'studios':
       return <Building2 className="w-4 h-4 text-sky-400" />;
     case 'networks':
-      return <Tv2 className="w-4 h-4 text-indigo-400" />;
+    case 'streaming-services':
     case 'ott':
-      return <Tv className="w-4 h-4 text-amber-300" />;
-    case 'genres':
-      return <Layers className="w-4 h-4 text-emerald-300" />;
+      return <Tv2 className="w-4 h-4 text-indigo-400" />;
     case 'actors':
       return <Users className="w-4 h-4 text-rose-400" />;
     case 'directors':
@@ -351,10 +353,7 @@ export const ListsView: React.FC<ListsViewProps> = ({
 
   // Keep only studios, networks, and spotlights (exclude Discover / OTT / Genres / Film Collections that live in dedicated sections)
   const directoryCatalogues = useMemo(() => {
-    const EXCLUDED_SLUGS = new Set(['discover', 'ott', 'genres', 'film-collections']);
-    const cleaned = curatedDirectories.filter(
-      c => c.section !== 'creators' && !EXCLUDED_SLUGS.has(c.slug)
-    );
+    const cleaned = curatedDirectories.filter(c => c.section !== 'creators');
     if (!query) return cleaned;
     return cleaned.filter(
       c =>

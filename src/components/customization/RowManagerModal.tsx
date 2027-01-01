@@ -109,8 +109,8 @@ export const RowManagerModal: React.FC<RowManagerModalProps> = ({
       featured: false,
       displayTitle: `${sel.displayName} — ${typeLabel}`,
       subtitle: sel.folderTitle
-        ? `${sel.groupTitle || 'Xperience'} · ${sel.folderTitle}`
-        : sel.groupTitle || 'Xperience Catalog',
+        ? `${sel.groupTitle || 'Hubs'} · ${sel.folderTitle}`
+        : sel.groupTitle || 'Curated Catalog',
       cardStyle: 'landscape',
       visibleCount: 20,
       density: 'comfortable',

@@ -144,7 +144,7 @@ export const XperienceCollectionView: React.FC<XperienceCollectionViewProps> = (
           }
         }
       } catch (err: any) {
-        setDirectoryError(err?.message || 'Unable to load Xperience collections.');
+        setDirectoryError(err?.message || 'Unable to load curated collections.');
       } finally {
         setDirectoryLoading(false);
       }
@@ -227,7 +227,7 @@ export const XperienceCollectionView: React.FC<XperienceCollectionViewProps> = (
       id: `col-${activeId}`,
       type: 'collection',
       title: activeName,
-      subtitle: 'Xperience Collection',
+      subtitle: 'Curated Collection',
       path: `/collections/${encodeURIComponent(activeId)}`
     });
   }, [selectedMetaCollection?.id, selectedMetaCollection?.name, focusedCollection?.id, focusedCollection?.name]);
@@ -321,10 +321,10 @@ export const XperienceCollectionView: React.FC<XperienceCollectionViewProps> = (
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-white/10">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold tracking-wider text-amber-400">
-            Xperience Addon · Sagas, Universes &amp; Franchises
+            Sagas, Universes &amp; Franchises
           </p>
           <h1 className="text-2xl sm:text-4xl font-black font-display text-white tracking-tight">
-            Xperience Collection
+            Curated Collections
           </h1>
           <p className="text-xs sm:text-sm text-stone-400 max-w-2xl leading-relaxed">
             Explore complete movie sagas, TV universes, and franchise collections arranged as scrollable 16:9 landscape rows.
@@ -380,7 +380,7 @@ export const XperienceCollectionView: React.FC<XperienceCollectionViewProps> = (
                 type="text"
                 value={remoteSearchQuery}
                 onChange={e => setRemoteSearchQuery(e.target.value)}
-                placeholder="Search any TMDB / TVDB collection on Xperience (e.g. Marvel, Nolan)..."
+                placeholder="Search any TMDB / TVDB collection (e.g. Marvel, Nolan)..."
                 className="w-full h-10 pl-10 pr-4 rounded-xl bg-white/5 border border-white/10 text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-400 transition-colors"
               />
             </div>
@@ -495,7 +495,7 @@ export const XperienceCollectionView: React.FC<XperienceCollectionViewProps> = (
           {lists.length === 0 ? (
             <div className="p-12 rounded-2xl bg-white/[0.02] border border-white/10 text-center space-y-2">
               <p className="text-sm font-semibold text-white">No personal lists created yet</p>
-              <p className="text-xs text-stone-400">Create a list to save favorite titles alongside Xperience collections.</p>
+              <p className="text-xs text-stone-400">Create a list to save favorite titles alongside curated collections.</p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -548,7 +548,7 @@ export const XperienceCollectionView: React.FC<XperienceCollectionViewProps> = (
             </div>
           ) : remoteHits.length === 0 ? (
             <div className="p-10 rounded-2xl bg-white/[0.02] border border-white/10 text-center text-xs sm:text-sm text-stone-400">
-              Enter a query in &ldquo;Search any TMDB / TVDB collection on Xperience&rdquo; above to find franchises and sagas.
+              Enter a query in &ldquo;Search any TMDB / TVDB collection&rdquo; above to find franchises and sagas.
             </div>
           ) : (
             <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-2">

@@ -4,8 +4,7 @@ import {
   Compass,
   Film,
   Tv,
-  Radio,
-  Layers
+  Radio
 } from 'lucide-react';
 import { NormalizedMediaStub, NuvioAccountStatus, TrackingRecord } from '../types/index.js';
 import { useRouter } from '../router/index.js';
@@ -265,15 +264,6 @@ export const HubView: React.FC<HubViewProps> = ({
                 >
                   <Compass className="w-3.5 h-3.5" />
                   <span>Browse All Catalogs</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigate('/collections')}
-                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Layers className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Xperience Collection</span>
                 </button>
               </div>
             </div>

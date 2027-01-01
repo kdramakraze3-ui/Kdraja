@@ -87,7 +87,6 @@ function discoverCapacitorPlugins(pkgJson) {
 function collectReferencedAiStudioAssets() {
   const referenced = new Set([
     'jeff_beal_monk_theme_14d4fdba.mp3',
-    'xperience-doom1-2-collections_a71ca4b6.json',
   ]);
   const pattern = /(?:\/assets\/aistudio\/|['"`])([A-Za-z0-9._-]+\.(?:png|jpe?g|webp|gif|svg|mp3|wav|ogg|json))['"`]?/gi;
 
@@ -104,7 +103,7 @@ function collectReferencedAiStudioAssets() {
         } catch {
           continue;
         }
-        if (!content.includes('aistudio') && !content.includes('xperience-doom1-2')) continue;
+        if (!content.includes('aistudio')) continue;
         let match;
         pattern.lastIndex = 0;
         while ((match = pattern.exec(content)) !== null) {
@@ -148,6 +147,7 @@ function main() {
       filter: srcPath => {
         const base = path.basename(srcPath);
         if (base.startsWith('Screenshot_')) return false;
+        if (base.startsWith('xperience-doom1-2-collections')) return false;
         const rel = toUnixPath(path.relative(webDirAbs, srcPath));
         if (rel.startsWith('assets/aistudio/')) {
           try {

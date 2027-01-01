@@ -49,8 +49,8 @@ interface CuratedHubSource {
   id: string;
   title: string;
   name: string;
-  provider: 'tmdb' | 'mdblist' | 'trakt';
-  mediaType: 'MOVIE' | 'TV';
+  provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
+  mediaType: 'MOVIE' | 'TV' | 'ALL';
   tmdbSourceType?: string;
   tmdbId?: number | string | null;
   mdblistId?: number;
@@ -170,11 +170,18 @@ function getHubIcon(hubId: string) {
       return <Flame className="w-7 h-7 text-orange-400" />;
     case 'asian':
     case 'international':
+    case 'settings-and-worlds':
       return <Globe className="w-7 h-7 text-rose-400" />;
     case 'moods':
-      return <Sparkles className="w-7 h-7 text-violet-400" />;
+    case 'holiday':
+    case 'spotlight':
+      return <Sparkles className="w-7 h-7 text-amber-400" />;
     case 'themes':
+    case 'themes-and-subgenres':
+    case 'film-collections':
       return <Layers className="w-7 h-7 text-emerald-400" />;
+    case 'horror-vault':
+      return <Flame className="w-7 h-7 text-red-400" />;
     case 'genres':
       return <Layers className="w-7 h-7 text-purple-400" />;
     case 'awards':
@@ -183,15 +190,12 @@ function getHubIcon(hubId: string) {
       return <Clock className="w-7 h-7 text-stone-300" />;
     case 'documentaries':
       return <BookOpen className="w-7 h-7 text-cyan-400" />;
-    case 'spotlight':
-      return <Sparkles className="w-7 h-7 text-amber-400" />;
     case 'discover':
       return <Compass className="w-7 h-7 text-emerald-400" />;
-    case 'film-collections':
-      return <Layers className="w-7 h-7 text-amber-400" />;
     case 'studios':
       return <Building2 className="w-7 h-7 text-sky-400" />;
     case 'networks':
+    case 'streaming-services':
       return <Tv2 className="w-7 h-7 text-indigo-400" />;
     case 'actors':
       return <Users className="w-7 h-7 text-rose-400" />;
@@ -218,6 +222,8 @@ function getHubTitleBarLabel(hubId: string): string {
       return 'Moods';
     case 'themes':
       return 'Themes';
+    case 'horror-vault':
+      return 'Horror Vault';
     case 'genres':
       return 'Genres';
     default:
@@ -413,7 +419,7 @@ const HubRowSection: React.FC<HubRowSectionProps> = ({
             </h3>
           )}
           <span className="text-xs text-zinc-400 font-mono tabular-nums whitespace-nowrap">
-            {source.mediaType === 'TV' ? 'Series' : 'Movie'}
+            {source.mediaType === 'TV' ? 'Series' : source.mediaType === 'ALL' ? 'Mixed' : 'Movie'}
             {state.items.length > 0 ? ` · ${filteredItems.length}` : ''}
           </span>
           {state.isRefreshing && !state.isLoading && (
@@ -913,10 +919,10 @@ export const CuratedHubView: React.FC<CuratedHubViewProps> = ({
         <p className="text-sm text-zinc-400 mt-3">{hubError || `Could not find hub "${hubId}".`}</p>
         <button
           type="button"
-          onClick={() => navigate('/discover?view=hubs')}
+          onClick={() => navigate('/hubs')}
           className="mt-8 px-6 py-3 rounded-xl bg-[var(--accent-pineapple)] hover:bg-[var(--accent-pineapple-bright)] text-black text-sm font-semibold transition-colors cursor-pointer"
         >
-          Browse Hubs in Discovery
+          Browse All Hubs
         </button>
       </div>
     );
@@ -939,10 +945,10 @@ export const CuratedHubView: React.FC<CuratedHubViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => navigate('/discover?view=hubs')}
+            onClick={() => navigate('/hubs')}
             className="px-6 py-3 rounded-xl bg-[var(--bg-card)] hover:bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-zinc-200 text-sm font-semibold transition-colors cursor-pointer"
           >
-            All Discovery Hubs
+            All Curated Hubs
           </button>
         </div>
       </div>
@@ -954,7 +960,7 @@ export const CuratedHubView: React.FC<CuratedHubViewProps> = ({
   // ============================================================================
   if (isSubHubScene && matchedSubHub) {
     const visibleSources = matchedSubHub.sources.filter(src => {
-      if (mediaFilter !== 'all' && src.mediaType !== mediaFilter) return false;
+      if (mediaFilter !== 'all' && src.mediaType !== mediaFilter && src.mediaType !== 'ALL') return false;
       if (selectedRowId !== 'all' && src.id !== selectedRowId) return false;
       return true;
     });
@@ -996,10 +1002,10 @@ export const CuratedHubView: React.FC<CuratedHubViewProps> = ({
             >
               <button
                 type="button"
-                onClick={() => navigate('/discover?view=hubs')}
+                onClick={() => navigate('/hubs')}
                 className="hover:text-[var(--accent-pineapple)] transition-colors cursor-pointer font-medium whitespace-nowrap"
               >
-                Discovery Hubs
+                Curated Hubs
               </button>
               <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               <button
@@ -1251,10 +1257,10 @@ export const CuratedHubView: React.FC<CuratedHubViewProps> = ({
             <nav aria-label="Hub breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-stone-400">
               <button
                 type="button"
-                onClick={() => navigate('/discover?view=hubs')}
+                onClick={() => navigate('/hubs')}
                 className="hover:text-[var(--accent-pineapple)] transition-colors cursor-pointer"
               >
-                Discovery Hubs
+                Curated Hubs
               </button>
               <ChevronRight className="w-3.5 h-3.5 text-zinc-600" />
               <span className="text-white font-semibold">{manifest.name}</span>
@@ -1280,7 +1286,7 @@ export const CuratedHubView: React.FC<CuratedHubViewProps> = ({
             {manifest.id === 'anime' && (
               <button
                 type="button"
-                onClick={() => navigate('/anime-calendar')}
+                onClick={() => navigate('/schedule')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-stone-100 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Calendar className="w-3.5 h-3.5 text-[var(--accent-pineapple)]" />
@@ -1290,7 +1296,7 @@ export const CuratedHubView: React.FC<CuratedHubViewProps> = ({
 
             <button
               type="button"
-              onClick={() => navigate('/discover?view=hubs')}
+              onClick={() => navigate('/hubs')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-stone-100 hover:text-[var(--accent-pineapple)] transition-colors cursor-pointer whitespace-nowrap"
             >
               <Compass className="w-3.5 h-3.5 text-[var(--accent-pineapple)]" />

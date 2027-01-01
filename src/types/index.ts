@@ -252,6 +252,16 @@ export interface DetailedSynopsisAndReviews {
   communityReviews: CommunityReview[];
 }
 
+export interface TrailerRecapInfo {
+  key: string;
+  name: string;
+  site: string;
+  type: 'Recap';
+  source?: 'streailer';
+  seasonNumber?: number;
+  recapSeasonNumber?: number;
+}
+
 export interface TrailerInfo {
   key: string;
   name: string;
@@ -259,6 +269,9 @@ export interface TrailerInfo {
   type: string;
   seasonNumber?: number;
   isFallback?: boolean;
+  source?: 'streailer' | 'tmdb';
+  recap?: TrailerRecapInfo | null;
+  recaps?: TrailerRecapInfo[];
 }
 
 export interface MdbRatingItem {

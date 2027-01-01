@@ -21,6 +21,13 @@ import { HomeView } from './views/HomeView.js';
 import { NuvioTargetMedia } from './utils/nuvioCompanion.js';
 import { PineappleLoadingScreen } from './components/common/PineappleLoadingScreen.js';
 import { ProfileSelectorModal } from './components/profiles/ProfileSelectorModal.js';
+import { WetrakrEnrollmentGate } from './components/auth/WetrakrEnrollmentGate.js';
+import { getTokenData, StoredTokenData } from './services/accountsAuth.js';
+import {
+  isWetrakrTokenValid,
+  shouldShowWetrakrEnrollmentGate,
+  WETRAKR_AUTH_CHANGED_EVENT
+} from './utils/wetrakrEnrollment.js';
 import { initAndroidNativeBridge } from './services/androidNative.js';
 import {
   apiFetch,
@@ -44,7 +51,6 @@ const WatchHistoryView = lazy(() => import('./views/WatchHistoryView.js').then(m
 const SearchView = lazy(() => import('./views/SearchView.js').then(m => ({ default: m.SearchView })));
 const SeeAllView = lazy(() => import('./views/SeeAllView.js').then(m => ({ default: m.SeeAllView })));
 const RecommendationsView = lazy(() => import('./views/RecommendationsView.js').then(m => ({ default: m.RecommendationsView })));
-const XperienceCollectionView = lazy(() => import('./views/XperienceCollectionView.js').then(m => ({ default: m.XperienceCollectionView })));
 const ConnectionsView = lazy(() => import('./views/ConnectionsView.js').then(m => ({ default: m.ConnectionsView })));
 const AddonsView = lazy(() => import('./views/AddonsView.js').then(m => ({ default: m.AddonsView })));
 const SettingsView = lazy(() => import('./views/SettingsView.js').then(m => ({ default: m.SettingsView })));
@@ -52,6 +58,8 @@ const AnnouncementsView = lazy(() => import('./views/AnnouncementsView.js').then
 const SourceSelectionView = lazy(() => import('./views/SourceSelectionView.js').then(m => ({ default: m.SourceSelectionView })));
 const DeckView = lazy(() => import('./views/DeckView.js').then(m => ({ default: m.DeckView })));
 const AsianHubView = lazy(() => import('./views/AsianHubView.js').then(m => ({ default: m.AsianHubView })));
+const ListsView = lazy(() => import('./views/ListsView.js').then(m => ({ default: m.ListsView })));
+const CuratedHubView = lazy(() => import('./views/CuratedHubView.js').then(m => ({ default: m.CuratedHubView })));
 const CommandSearchModal = lazy(() => import('./components/search/CommandSearchModal.js').then(m => ({ default: m.CommandSearchModal })));
 const NuvioCompanionModal = lazy(() => import('./components/nuvio/NuvioCompanionModal.js').then(m => ({ default: m.NuvioCompanionModal })));
 
@@ -114,6 +122,41 @@ function PineappleApp() {
     } catch {}
     return true;
   });
+
+  const [wetrakrToken, setWetrakrToken] = useState<StoredTokenData>(() => getTokenData('wetrakr'));
+
+  useEffect(() => {
+    const syncToken = () => setWetrakrToken(getTokenData('wetrakr'));
+    const onAuthChanged = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (!detail || detail.service === 'wetrakr') {
+        syncToken();
+      }
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === 'pineapple_token_wetrakr') {
+        syncToken();
+      }
+    };
+    window.addEventListener(WETRAKR_AUTH_CHANGED_EVENT, onAuthChanged);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(WETRAKR_AUTH_CHANGED_EVENT, onAuthChanged);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const wetrakrEnrollmentRequired = shouldShowWetrakrEnrollmentGate({ token: wetrakrToken });
+  const wetrakrEnrollmentReason: 'expired' | 'missing' =
+    Boolean(wetrakrToken?.access_token) && !isWetrakrTokenValid(wetrakrToken) ? 'expired' : 'missing';
+
+  const handleWetrakrEnrolled = useCallback(
+    (username: string) => {
+      setWetrakrToken(getTokenData('wetrakr'));
+      setToastMessage(`Enrolled with WeTrakr as ${username}`);
+    },
+    []
+  );
 
   const toggleSidebar = useCallback(() => {
     setIsSidebarOpen(prev => !prev);
@@ -581,15 +624,17 @@ function PineappleApp() {
   const handleNavigate = useCallback((view: NavView) => {
     if (view === 'home') navigate('/');
     else if (view === 'discover') navigate('/discover');
+    else if (view === 'hubs') navigate('/hubs');
     else if (view === 'asian-hub') navigate('/asian-hub');
     else if (view === 'recommendations') navigate('/recommendations');
     else if (view === 'groups') navigate('/groups');
     else if (view === 'xperience-catalogs') navigate('/catalogs');
-    else if (view === 'genres') navigate('/group/genres');
+    else if (view === 'genres') navigate('/genres');
+    else if (view.startsWith('hub:')) navigate(`/hub/${encodeURIComponent(view.slice(4))}`);
     else if (view.startsWith('group:')) navigate(`/group/${encodeURIComponent(view.slice(6))}`);
     else if (view === 'event-hub') navigate('/?focusEventHub=1#home-event-hub');
     else if (view === 'announcements') navigate('/buzz');
-    else if (view === 'xperience-collection') navigate('/collections');
+    else if (view === 'xperience-collection') navigate('/hubs');
     else if (view === 'watchlist') navigate('/watchlist');
     else if (view === 'schedule') navigate('/schedule');
     else if (view === 'history') navigate('/history');
@@ -605,6 +650,8 @@ function PineappleApp() {
 
   const currentNavView: NavView = useMemo(() => {
     if (route.page === 'discover') return 'discover';
+    if (route.page === 'hubs') return 'hubs';
+    if (route.page === 'curated-hub') return `hub:${route.params.hubId || ''}`;
     if (route.page === 'asian-hub') return 'asian-hub';
     if (route.page === 'recommendations') return 'recommendations';
     if (route.page === 'groups') return 'groups';
@@ -614,7 +661,7 @@ function PineappleApp() {
       return route.params.groupId === 'genres' ? 'genres' : `group:${route.params.groupId || ''}`;
     }
     if (route.page === 'announcements') return 'announcements';
-    if (route.page === 'xperience-collection') return 'xperience-collection';
+    if (route.page === 'xperience-collection') return 'hubs';
     if (route.page === 'watchlist') return 'watchlist';
     if (route.page === 'schedule') return 'schedule';
     if (route.page === 'history') return 'history';
@@ -626,7 +673,7 @@ function PineappleApp() {
     if (route.page === 'details') return 'details';
     if (route.page === 'player') return 'player';
     return 'home';
-  }, [route.page, route.params.groupId]);
+  }, [route.page, route.params.groupId, route.params.hubId]);
 
   const activeNuvioTracking = useMemo(() => {
     if (!nuvioModalMedia) return undefined;
@@ -636,6 +683,23 @@ function PineappleApp() {
     }
     return undefined;
   }, [nuvioModalMedia, trackingMap]);
+
+  // Mandatory WeTrakr Enrollment Gate (blocks both shell and theater player until enrolled)
+  if (wetrakrEnrollmentRequired) {
+    if (showSplash) {
+      return (
+        <div className="min-h-screen bg-[#050507] text-zinc-100">
+          <PineappleLoadingScreen durationMs={4500} onComplete={handleSplashComplete} />
+        </div>
+      );
+    }
+    return (
+      <WetrakrEnrollmentGate
+        reason={wetrakrEnrollmentReason}
+        onEnrolled={handleWetrakrEnrolled}
+      />
+    );
+  }
 
   // Dedicated Theater Mode for Player screen
   if (route.page === 'player') {
@@ -777,6 +841,31 @@ function PineappleApp() {
                 />
               )}
 
+              {/* 2a2. Curated Hubs Directory (/hubs, /lists, /collections) */}
+              {route.page === 'hubs' && (
+                <ListsView
+                  lists={lists}
+                  allMediaMap={allMediaMap}
+                  trackingMap={trackingMap}
+                  onCreateList={handleCreateList}
+                  onSelectMedia={handleSelectMedia}
+                  onQuickAction={handleQuickAction}
+                  onOpenNuvio={handleOpenNuvio}
+                />
+              )}
+
+              {/* 2a3. Individual Curated Hub (/hub/:hubId, /anime, /genres, /moods, /themes, etc.) */}
+              {route.page === 'curated-hub' && (
+                <CuratedHubView
+                  hubId={route.params.hubId || 'anime'}
+                  subHubId={route.params.subHubId}
+                  trackingMap={trackingMap}
+                  onSelectMedia={handleSelectMedia}
+                  onQuickAction={handleQuickAction}
+                  onOpenNuvio={handleOpenNuvio}
+                />
+              )}
+
               {/* 2bb. For You Recommendations Workspace */}
               {route.page === 'recommendations' && (
                 <RecommendationsView
@@ -787,7 +876,7 @@ function PineappleApp() {
                 />
               )}
 
-              {/* 2b. Xperience Catalogs Directory (Landscape Rows) */}
+              {/* 2b. Catalogs Directory (Landscape Rows) */}
               {route.page === 'xperience-catalogs' && (
                 <XperienceCatalogsView
                   trackingMap={trackingMap}
@@ -975,20 +1064,6 @@ function PineappleApp() {
 
               {route.page === 'announcements' && (
                 <AnnouncementsView />
-              )}
-
-              {/* 5. Xperience Collection Screen */}
-              {route.page === 'xperience-collection' && (
-                <XperienceCollectionView
-                  trackingMap={trackingMap}
-                  lists={lists}
-                  allMediaMap={allMediaMap}
-                  onCreateList={handleCreateList}
-                  onSelectMedia={handleSelectMedia}
-                  onQuickAction={handleQuickAction}
-                  onOpenNuvio={handleOpenNuvio}
-                  initialCollectionId={route.params.collectionId}
-                />
               )}
 
               {/* 6. Nuvio Connections, Account Sync & Data Backup */}

@@ -17,7 +17,15 @@ import { supabase } from './server/supabase.js';
 import { trakt } from './server/trakt.js';
 import { simkl } from './server/simkl.js';
 import { wetrakr } from './server/wetrakr.js';
+import { bingecat } from './server/bingecat.js';
 import { addonService, readLinkMetadata } from './server/addons.js';
+import {
+  fetchStreailerVideos,
+  parseStreailerManifestConfig,
+  resolveStreailerBaseUrl,
+  STREAILER_ADDON_ID,
+  STREAILER_MANIFEST_URL
+} from './server/streailer.js';
 import { animeTvdbMapper } from './server/anime-tvdb-mapper.js';
 import { animeCalendar } from './server/anime-calendar.js';
 import { brandDiscoveryService } from './server/brand-discovery.js';
@@ -66,6 +74,7 @@ import { torrentEngine } from './server/torrent-engine.js';
 import { movieSeriesPagesService } from './server/movie-series-pages.js';
 import { franchiseResolver } from './server/franchise-resolver.js';
 import { customCollections } from './server/custom-collections.js';
+import { parseCustomCatalogId } from './shared/nuvioCollectionParser.js';
 import {
   getTrendingSpotlight,
   getDynamicEvents,
@@ -144,7 +153,7 @@ app.use((req: Request, res: Response, next) => {
   return next();
 });
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Lightweight built-in gzip compression for JS/CSS/HTML/JSON assets (skips video/audio proxies)
@@ -1134,6 +1143,7 @@ app.post('/api/continue-watching/progress', requireOwnerAuth, async (req: Reques
   trakt.scrobbleWatchEvent(scrobblePayload).catch(() => {});
   simkl.scrobbleWatchEvent(scrobblePayload).catch(() => {});
   wetrakr.scrobbleWatchEvent(scrobblePayload).catch(() => {});
+  bingecat.scrobbleWatchEvent(scrobblePayload).catch(() => {});
 
   const includeEnriched = req.body?.includeEnriched === true || req.query.includeEnriched === '1';
   const enrichedList = includeEnriched ? await getEnrichedContinueWatching() : undefined;
@@ -1163,7 +1173,8 @@ app.post('/api/scrobble', async (req: Request, res: Response) => {
   const results: Record<string, boolean> = {
     trakt: false,
     simkl: false,
-    wetrakr: false
+    wetrakr: false,
+    bingecat: false
   };
 
   const payload = {
@@ -1198,6 +1209,16 @@ app.post('/api/scrobble', async (req: Request, res: Response) => {
       clientToken: clientTokens.wetrakr
     });
     results.wetrakr = wetrakrRes.success;
+  } catch {}
+
+  try {
+    const bingecatRes = await bingecat.scrobbleWatchEvent({
+      ...payload,
+      clientToken: clientTokens.bingecat,
+      clientId: clientTokens.bingecatClientId,
+      profileId: clientTokens.bingecatProfileId
+    });
+    results.bingecat = bingecatRes.success;
   } catch {}
 
   res.json({ success: true, results });
@@ -1839,7 +1860,7 @@ app.get('/api/xperience/verify', (_req: Request, res: Response) => {
     const report = xperienceJsonRegistry.verifyRegistry();
     res.json(report);
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to verify Xperience registry' });
+    res.status(500).json({ error: err?.message || 'Failed to verify collections registry' });
   }
 });
 
@@ -1884,6 +1905,47 @@ app.get('/api/custom-collections/home-rows', async (_req: Request, res: Response
   } catch (err) {
     console.error('[CustomCollections] home-rows error:', err);
     res.status(500).json({ error: 'Failed to load manual home rows' });
+  }
+});
+
+app.get('/api/custom-collections/status', (_req: Request, res: Response) => {
+  try {
+    res.json(customCollections.getImportStatus());
+  } catch (err) {
+    console.error('[CustomCollections] status error:', err);
+    res.status(500).json({ error: 'Failed to inspect imported Nuvio collections' });
+  }
+});
+
+app.post('/api/custom-collections/import', requireOwnerAuth, (req: Request, res: Response) => {
+  try {
+    const payload =
+      req.body && typeof req.body === 'object' && 'json' in req.body
+        ? req.body.json
+        : req.body;
+    const result = customCollections.importNuvioJson(payload);
+    xperienceJsonRegistry.reloadGroups();
+    res.json({
+      success: true,
+      ...result
+    });
+  } catch (err: any) {
+    console.error('[CustomCollections] import error:', err);
+    res.status(400).json({ error: err?.message || 'Invalid Nuvio collection JSON payload' });
+  }
+});
+
+app.post('/api/custom-collections/reset', requireOwnerAuth, (_req: Request, res: Response) => {
+  try {
+    const result = customCollections.resetNuvioJson();
+    xperienceJsonRegistry.reloadGroups();
+    res.json({
+      success: true,
+      ...result
+    });
+  } catch (err: any) {
+    console.error('[CustomCollections] reset error:', err);
+    res.status(500).json({ error: err?.message || 'Failed to restore default Nuvio collections' });
   }
 });
 
@@ -2258,16 +2320,130 @@ app.get('/api/tmdb/person/:id', async (req: Request, res: Response) => {
   res.json(person);
 });
 
-// Official Video Trailer Resolver (supports ?season=N and ?strict=1 for TV seasonal trailers)
+// Official Video Trailer Resolver (Streailer-first with TV season recap, TMDB fallback)
+function getActiveStreailerConfig(): { enabled: boolean; manifestUrl: string; addonName: string } {
+  const allAddons = addonService.getInstalledAddons();
+  const installed = allAddons.find(
+    a =>
+      a.id === STREAILER_ADDON_ID ||
+      (a.manifestUrl || '').includes('streailer.elfhosted.com') ||
+      (a.manifest?.name || '').toLowerCase().includes('streailer')
+  );
+  if (installed) {
+    return {
+      enabled: installed.enabled !== false,
+      manifestUrl: installed.manifestUrl || STREAILER_MANIFEST_URL,
+      addonName: installed.manifest?.name || 'Streailer | ElfHosted'
+    };
+  }
+  if (allAddons.length > 0) {
+    return { enabled: false, manifestUrl: STREAILER_MANIFEST_URL, addonName: 'Streailer' };
+  }
+  return { enabled: true, manifestUrl: STREAILER_MANIFEST_URL, addonName: 'Streailer | ElfHosted' };
+}
+
+app.get('/api/streailer/:type/:id/videos', async (req: Request, res: Response) => {
+  const rawType = String(req.params.type || '').toLowerCase();
+  const type: 'movie' | 'tv' = rawType === 'tv' || rawType === 'series' ? 'tv' : 'movie';
+  const rawId = String(req.params.id || '').trim();
+  const numericId = parseInt(rawId, 10);
+  const tmdbId = /^\d+$/.test(rawId) && Number.isInteger(numericId) && numericId > 0 ? numericId : undefined;
+  const imdbParam = typeof req.query.imdbId === 'string' ? req.query.imdbId.trim() : undefined;
+  const imdbId = /^tt\d+$/i.test(rawId) ? rawId : imdbParam;
+  const rawSeason = req.query.season;
+  const parsedSeason = rawSeason !== undefined ? parseInt(String(rawSeason), 10) : NaN;
+  const seasonNumber = Number.isInteger(parsedSeason) && parsedSeason >= 0 ? parsedSeason : undefined;
+
+  const streailerCfg = getActiveStreailerConfig();
+  if (!streailerCfg.enabled) {
+    return res.json({
+      trailer: null,
+      recap: null,
+      recaps: [],
+      source: 'streailer',
+      addonName: streailerCfg.addonName,
+      showRecap: false,
+      disabled: true
+    });
+  }
+  const manifestFlags = parseStreailerManifestConfig(streailerCfg.manifestUrl);
+  const result = await fetchStreailerVideos({
+    mediaType: type,
+    tmdbId,
+    imdbId,
+    seasonNumber,
+    manifestUrl: streailerCfg.manifestUrl,
+    baseUrl: resolveStreailerBaseUrl(streailerCfg.manifestUrl)
+  });
+  res.json({
+    trailer: result.trailer,
+    recap: result.primaryRecap,
+    recaps: result.recaps,
+    source: 'streailer',
+    addonName: streailerCfg.addonName,
+    showRecap: manifestFlags.showRecap,
+    onlyRecaps: manifestFlags.onlyRecaps,
+    disabled: false
+  });
+});
+
 app.get('/api/tmdb/:type/:id/trailer', async (req: Request, res: Response) => {
   const type = req.params.type as 'movie' | 'tv';
   const id = parseInt(req.params.id, 10);
+  const imdbId = typeof req.query.imdbId === 'string' ? req.query.imdbId.trim() : undefined;
   const rawSeason = req.query.season;
   const parsedSeason = rawSeason !== undefined ? parseInt(String(rawSeason), 10) : NaN;
   const seasonNumber = Number.isInteger(parsedSeason) && parsedSeason >= 0 ? parsedSeason : undefined;
   const strict = String(req.query.strict || '') === '1' || String(req.query.strict || '') === 'true';
+
+  const streailerCfg = getActiveStreailerConfig();
+  let streailerResult = null as Awaited<ReturnType<typeof fetchStreailerVideos>> | null;
+  if (streailerCfg.enabled && (Number.isInteger(id) && id > 0 || (imdbId && /^tt\d+$/i.test(imdbId)))) {
+    streailerResult = await fetchStreailerVideos({
+      mediaType: type,
+      tmdbId: Number.isInteger(id) && id > 0 ? id : undefined,
+      imdbId,
+      seasonNumber,
+      manifestUrl: streailerCfg.manifestUrl,
+      baseUrl: resolveStreailerBaseUrl(streailerCfg.manifestUrl)
+    });
+    if (streailerResult.trailer) {
+      const requestedSeason = type === 'tv' && seasonNumber !== undefined && seasonNumber >= 1 ? seasonNumber : undefined;
+      const isFallback = Boolean(
+        requestedSeason !== undefined &&
+        streailerResult.trailer.seasonNumber !== undefined &&
+        streailerResult.trailer.seasonNumber !== requestedSeason
+      );
+      if (!strict || !isFallback) {
+        return res.json({
+          key: streailerResult.trailer.key,
+          name: streailerResult.trailer.name,
+          site: 'YouTube',
+          type: 'Trailer',
+          source: 'streailer',
+          seasonNumber: streailerResult.trailer.seasonNumber ?? seasonNumber,
+          isFallback,
+          recap: streailerResult.primaryRecap,
+          recaps: streailerResult.recaps
+        });
+      }
+    }
+  }
+
   const trailer = await tmdb.getTrailer(type, id, { seasonNumber, strict });
-  res.json(trailer || { key: null });
+  if (trailer) {
+    return res.json({
+      ...trailer,
+      source: 'tmdb',
+      recap: streailerResult?.primaryRecap || null,
+      recaps: streailerResult?.recaps || []
+    });
+  }
+  res.json({
+    key: null,
+    recap: streailerResult?.primaryRecap || null,
+    recaps: streailerResult?.recaps || []
+  });
 });
 
 // One-Time Iconic Moment Video Matcher (live internet quotes + YouTube scene search)
@@ -2312,9 +2488,10 @@ app.get('/api/tv/:id/season/:season/iconic-moment', async (req: Request, res: Re
   let year = Number.isInteger(rawYear) && rawYear >= 1900 && rawYear <= 2100 ? rawYear : undefined;
   let status = typeof req.query.status === 'string' ? req.query.status.trim().slice(0, 40) : undefined;
   const forceRefresh = String(req.query.refresh || '') === '1';
+  const manual = String(req.query.manual || '') === '1' || String(req.query.manual || '') === 'true';
 
   try {
-    // Verify authoritative series status & original premiere year from TMDB so ongoing shows never leak through
+    // Verify authoritative series status & original premiere year from TMDB
     const tmdbDetails = await tmdb.getDetails('tv', id, { skipQuotes: true });
     if (tmdbDetails?.status) status = tmdbDetails.status;
     if (!year && tmdbDetails?.year) year = tmdbDetails.year;
@@ -2334,7 +2511,8 @@ app.get('/api/tv/:id/season/:season/iconic-moment', async (req: Request, res: Re
       seasonNumber: season,
       seasonName,
       excludeTitles,
-      forceRefresh
+      forceRefresh,
+      manual
     });
     res.json({ moment });
   } catch {
@@ -2363,6 +2541,7 @@ app.get('/api/movie/:id/iconic-moment', async (req: Request, res: Response) => {
       ? req.query.releaseDate.trim().slice(0, 10)
       : undefined;
   const forceRefresh = String(req.query.refresh || '') === '1';
+  const manual = String(req.query.manual || '') === '1' || String(req.query.manual || '') === 'true';
 
   try {
     const tmdbDetails = await tmdb.getDetails('movie', id, { skipQuotes: true });
@@ -2384,7 +2563,8 @@ app.get('/api/movie/:id/iconic-moment', async (req: Request, res: Response) => {
       year,
       seasonNumber: 0,
       excludeTitles,
-      forceRefresh
+      forceRefresh,
+      manual
     });
     res.json({ moment });
   } catch {
@@ -2449,7 +2629,7 @@ app.get('/api/xperience/directory', async (req: Request, res: Response) => {
     res.json(data);
   } catch (err) {
     console.error('[Xperience] directory error:', err);
-    res.status(500).json({ error: 'Failed to load Xperience catalog directory' });
+    res.status(500).json({ error: 'Failed to load catalog directory' });
   }
 });
 
@@ -2461,7 +2641,7 @@ app.get('/api/xperience/home-catalogs', async (req: Request, res: Response) => {
     res.json(data);
   } catch (err) {
     console.error('[Xperience] home-catalogs error:', err);
-    res.status(500).json({ error: 'Failed to load Xperience home catalogs' });
+    res.status(500).json({ error: 'Failed to load home catalogs' });
   }
 });
 
@@ -2478,7 +2658,7 @@ app.get('/api/xperience/home-config', async (req: Request, res: Response) => {
     res.json(payload);
   } catch (err) {
     console.error('[Xperience] home-config error:', err);
-    res.status(500).json({ error: 'Failed to load live Xperience home configuration' });
+    res.status(500).json({ error: 'Failed to load live home configuration' });
   }
 });
 
@@ -2494,7 +2674,7 @@ app.get('/api/xperience/groups', async (req: Request, res: Response) => {
     res.json(payload);
   } catch (err) {
     console.error('[Xperience] groups error:', err);
-    res.status(500).json({ error: 'Failed to load Xperience groups and folders' });
+    res.status(500).json({ error: 'Failed to load hub groups and folders' });
   }
 });
 
@@ -2510,12 +2690,12 @@ app.get('/api/xperience/groups/:groupId', async (req: Request, res: Response) =>
       manifestCatalogs,
       forceRefresh
     );
-    if (!group) return res.status(404).json({ error: 'Xperience root group not found' });
+    if (!group) return res.status(404).json({ error: 'Hub group not found' });
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     res.json({ group });
   } catch (err) {
     console.error('[Xperience] group detail error:', err);
-    res.status(500).json({ error: 'Failed to load Xperience root group' });
+    res.status(500).json({ error: 'Failed to load hub group' });
   }
 });
 
@@ -2532,7 +2712,7 @@ app.get('/api/xperience/groups/:groupId/folders/:folderId', async (req: Request,
       manifestCatalogs,
       forceRefresh
     );
-    if (!match) return res.status(404).json({ error: 'Xperience folder not found' });
+    if (!match) return res.status(404).json({ error: 'Hub folder not found' });
     if (forceRefresh) {
       const urls = [
         match.folder.coverImageUrl,
@@ -2547,7 +2727,7 @@ app.get('/api/xperience/groups/:groupId/folders/:folderId', async (req: Request,
     res.json(match);
   } catch (err) {
     console.error('[Xperience] folder detail error:', err);
-    res.status(500).json({ error: 'Failed to load Xperience folder' });
+    res.status(500).json({ error: 'Failed to load hub folder' });
   }
 });
 
@@ -2612,7 +2792,7 @@ app.post('/api/xperience/covers/revalidate', async (req: Request, res: Response)
   } catch (err) {
     console.error('[Xperience] cover revalidate error:', err);
     res.setHeader('Cache-Control', 'no-store');
-    res.status(500).json({ error: 'Failed to revalidate Xperience folder covers' });
+    res.status(500).json({ error: 'Failed to revalidate hub folder covers' });
   }
 });
 
@@ -2620,10 +2800,50 @@ app.get('/api/xperience/catalog/:type/:catalogId', async (req: Request, res: Res
   try {
     const rawType = String(req.params.type || 'movie').toLowerCase();
     const type: 'movie' | 'series' = rawType === 'series' || rawType === 'tv' ? 'series' : 'movie';
-    const catalogId = String(req.params.catalogId || '');
+    const catalogId = decodeURIComponent(String(req.params.catalogId || ''));
     const skip = Math.max(0, parseInt(String(req.query.skip || '0'), 10) || 0);
     const genre = typeof req.query.genre === 'string' ? req.query.genre : undefined;
     const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+    const parsedCustom = parseCustomCatalogId(catalogId);
+    if (parsedCustom) {
+      const page = Math.floor(skip / 24) + 1;
+      const resolved = await customCollections.resolveSourceItems(
+        parsedCustom.collectionId,
+        parsedCustom.folderId,
+        parsedCustom.sourceId,
+        page
+      );
+      if (!resolved) {
+        return res.json({
+          items: [],
+          hasMore: false,
+          error: `Custom collection source not found (${parsedCustom.collectionId} / ${parsedCustom.folderId}).`
+        });
+      }
+      const filtered = await contentRegionFilter.applyFilter(
+        `xperience:custom:${parsedCustom.collectionId}:${parsedCustom.folderId}:${parsedCustom.sourceId}:p${page}`,
+        resolved.items,
+        false
+      );
+      return res.json({
+        items: filtered.items,
+        hasMore: resolved.hasMore,
+        catalog: {
+          id: catalogId,
+          type,
+          name: resolved.source.title || resolved.folder.title,
+          group: resolved.collection.id,
+          groupLabel: resolved.collection.name,
+          genres: [],
+          requiresGenre: false,
+          requiresSearch: false,
+          supportsSkip: resolved.hasMore,
+          isHomeCatalog: false,
+          manifestOrder: 0
+        }
+      });
+    }
 
     const data = await xperienceCatalogs.getCatalogItems(type, catalogId, {
       skip,
@@ -2633,7 +2853,7 @@ app.get('/api/xperience/catalog/:type/:catalogId', async (req: Request, res: Res
     res.json(data);
   } catch (err) {
     console.error('[Xperience] catalog fetch error:', err);
-    res.status(500).json({ error: 'Failed to load Xperience catalog items' });
+    res.status(500).json({ error: 'Failed to load catalog items' });
   }
 });
 
@@ -2645,7 +2865,7 @@ app.get('/api/xperience/collections/search', async (req: Request, res: Response)
     res.json({ items });
   } catch (err) {
     console.error('[Xperience] collection search error:', err);
-    res.status(500).json({ error: 'Failed to search Xperience collections' });
+    res.status(500).json({ error: 'Failed to search collections' });
   }
 });
 
@@ -2654,12 +2874,12 @@ app.get('/api/xperience/collections/meta/:id', async (req: Request, res: Respons
     const id = decodeURIComponent(String(req.params.id || ''));
     const collection = await xperienceCatalogs.getCollectionMeta(id);
     if (!collection) {
-      return res.status(404).json({ error: 'Xperience collection not found' });
+      return res.status(404).json({ error: 'Collection not found' });
     }
     res.json(collection);
   } catch (err) {
     console.error('[Xperience] collection meta error:', err);
-    res.status(500).json({ error: 'Failed to load Xperience collection metadata' });
+    res.status(500).json({ error: 'Failed to load collection metadata' });
   }
 });
 
@@ -4328,9 +4548,11 @@ app.post('/api/history/log', requireOwnerAuth, async (req: Request, res: Respons
     stillUrl
   });
 
-  // Broadcast watch event to Trakt and Simkl so Pineapple and all connected accounts see what is being watched
+  // Broadcast watch event to Trakt, Simkl, WeTrakr, and BingeCat
   trakt.scrobbleWatchEvent({ mediaId, title, mediaType, seasonNumber, episodeNumber, progress }).catch(() => {});
   simkl.scrobbleWatchEvent({ mediaId, title, mediaType, seasonNumber, episodeNumber, progress }).catch(() => {});
+  wetrakr.scrobbleWatchEvent({ mediaId, title, mediaType, seasonNumber, episodeNumber, progress }).catch(() => {});
+  bingecat.scrobbleWatchEvent({ mediaId, title, mediaType, seasonNumber, episodeNumber, progress }).catch(() => {});
 
   res.json({ success: true, entry });
 });
@@ -4522,6 +4744,77 @@ const ALLOWED_OAUTH_PROXY_HOSTS = new Set([
   'api.wetrakr.com',
   'wetrakr.com',
 ]);
+
+// Dedicated WeTrakr OAuth device-flow proxy endpoints (fixed upstream URLs; enables mandatory enrollment before owner login)
+app.post('/api/wetrakr/oauth/device-code', async (req: Request, res: Response) => {
+  try {
+    const clientId = String(req.body?.client_id || wetrakr.getClientId() || '').trim();
+    if (!clientId) {
+      return res.status(400).json({ error: 'WeTrakr client_id is required' });
+    }
+    const upstream = await fetch('https://api.wetrakr.com/oauth/device/code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ client_id: clientId }),
+    });
+    const rawText = await upstream.text();
+    let data: any = rawText;
+    try { data = JSON.parse(rawText); } catch {}
+    return res.status(upstream.status).json(typeof data === 'object' && data !== null ? data : { raw: rawText });
+  } catch (err: any) {
+    return res.status(502).json({ error: err?.message || 'Failed to contact WeTrakr' });
+  }
+});
+
+app.post('/api/wetrakr/oauth/device-token', async (req: Request, res: Response) => {
+  try {
+    const clientId = String(req.body?.client_id || wetrakr.getClientId() || '').trim();
+    const deviceCode = String(req.body?.device_code || '').trim();
+    const clientSecret = typeof req.body?.client_secret === 'string' ? req.body.client_secret.trim() : '';
+    if (!clientId || !deviceCode) {
+      return res.status(400).json({ error: 'client_id and device_code are required' });
+    }
+    const payload: Record<string, string> = { client_id: clientId, device_code: deviceCode };
+    if (clientSecret && !clientSecret.startsWith('YOUR_')) {
+      payload.client_secret = clientSecret;
+    }
+    const upstream = await fetch('https://api.wetrakr.com/oauth/device/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const rawText = await upstream.text();
+    let data: any = rawText;
+    try { data = JSON.parse(rawText); } catch {}
+    return res.status(upstream.status).json(typeof data === 'object' && data !== null ? data : { raw: rawText });
+  } catch (err: any) {
+    return res.status(502).json({ error: err?.message || 'Failed to contact WeTrakr' });
+  }
+});
+
+app.get('/api/wetrakr/oauth/user', async (req: Request, res: Response) => {
+  try {
+    const authHeader = String(req.headers.authorization || '').trim();
+    if (!/^Bearer\s+\S+/i.test(authHeader)) {
+      return res.status(401).json({ error: 'Bearer token is required' });
+    }
+    const apiKey = String(req.headers['wetrakr-api-key'] || wetrakr.getClientId() || '').trim();
+    const upstream = await fetch('https://api.wetrakr.com/user', {
+      method: 'GET',
+      headers: {
+        Authorization: authHeader,
+        ...(apiKey ? { 'wetrakr-api-key': apiKey } : {}),
+        Accept: 'application/json',
+      },
+    });
+    const rawText = await upstream.text();
+    let data: any = rawText;
+    try { data = JSON.parse(rawText); } catch {}
+    return res.status(upstream.status).json(typeof data === 'object' && data !== null ? data : { raw: rawText });
+  } catch (err: any) {
+    return res.status(502).json({ error: err?.message || 'Failed to contact WeTrakr' });
+  }
+});
 
 app.post('/api/accounts/http-proxy', requireOwnerAuth, async (req: Request, res: Response) => {
   try {

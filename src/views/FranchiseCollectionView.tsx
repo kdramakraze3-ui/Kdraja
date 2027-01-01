@@ -372,10 +372,10 @@ export const FranchiseCollectionView: React.FC<FranchiseCollectionViewProps> = (
             <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
             <button
               type="button"
-              onClick={() => navigate('/collections')}
+              onClick={() => navigate('/groups')}
               className="hover:text-[var(--accent-pineapple)] transition-colors cursor-pointer font-medium whitespace-nowrap"
             >
-              Collections
+              Groups
             </button>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
             <span className="text-white font-semibold whitespace-nowrap">{franchise.name}</span>

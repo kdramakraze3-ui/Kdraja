@@ -2,16 +2,26 @@ import { tmdb } from './tmdb.js';
 import { mdblist } from './mdblist.js';
 import { trakt, TraktFeedType } from './trakt.js';
 import { db, ManualHomeRow } from './db.js';
-import { buildManualCollections } from './manual-collections.js';
+import {
+  buildManualCollections,
+  loadCollectionsBundle,
+  resetImportedCollectionsJson,
+  saveImportedCollectionsJson,
+  type LoadedCollectionsBundle
+} from './manual-collections.js';
 import { NormalizedMediaStub } from './types.js';
+import type { NuvioImportStats } from '../shared/nuvioCollectionParser.js';
 
 export interface CustomCollectionSource {
   id: string;
   title: string;
   name: string;
   genre?: string;
-  provider: 'tmdb' | 'mdblist' | 'trakt';
-  mediaType: 'MOVIE' | 'TV';
+  provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
+  mediaType: 'MOVIE' | 'TV' | 'ALL';
+  type?: 'movie' | 'series' | 'all';
+  addonId?: string;
+  catalogId?: string;
   tmdbSourceType?: 'DISCOVER' | 'COLLECTION' | 'COMPANY' | 'LIST';
   tmdbId?: number | string | null;
   mdblistId?: number;
@@ -27,23 +37,36 @@ export interface CustomCollectionSource {
 
 export interface CustomCollectionFolder {
   id: string;
+  slug?: string;
   title: string;
   subtitle?: string;
+  description?: string;
   icon?: string;
-  tileShape?: 'LANDSCAPE' | 'POSTER' | string;
+  tileShape?: 'LANDSCAPE' | 'POSTER' | 'SQUARE' | string;
   hideTitle?: boolean;
+  pinToTop?: boolean;
+  focusGlowEnabled?: boolean;
+  focusGifEnabled?: boolean;
   coverImageUrl?: string;
   titleLogoUrl?: string;
   heroBackdropUrl?: string;
+  heroVideoUrl?: string;
   coverEmoji?: string;
   sources: CustomCollectionSource[];
 }
 
 export interface CustomCollectionRecord {
   id: string;
+  slug?: string;
   name: string;
+  title?: string;
   description?: string;
   icon?: string;
+  pinToTop?: boolean;
+  focusGlowEnabled?: boolean;
+  showAllTab?: boolean;
+  viewMode?: string;
+  backdropImageUrl?: string;
   folders: CustomCollectionFolder[];
 }
 export interface OttCollectionChipSpec {
@@ -55,8 +78,22 @@ export interface OttCollectionChipSpec {
   forceType?: 'movie' | 'series';
 }
 
+const FLIXPATROL_TMDB_PROVIDERS: Record<string, string> = {
+  netflix: '8',
+  'apple-tv': '350|2',
+  hulu: '15',
+  'amazon-prime': '9|10',
+  crunchyroll: '283',
+  'discovery-plus': '520',
+  disney: '337',
+  'hbo-max': '1899|384',
+  paramount: '531|1853',
+  peacock: '386|387'
+};
+
 class CustomCollectionsService {
   private cachedCollections: CustomCollectionRecord[] | null = null;
+  private cachedBundleMeta: Omit<LoadedCollectionsBundle, 'collections'> | null = null;
   private flixpatrolCache = new Map<string, { items: NormalizedMediaStub[]; expiry: number }>();
   private flixpatrolInFlight = new Map<string, Promise<NormalizedMediaStub[]>>();
   private flixpatrolBlockedUntil = 0;
@@ -169,11 +206,99 @@ class CustomCollectionsService {
 
   private loadAndSanitize(): { collections: CustomCollectionRecord[]; cleanRaw: CustomCollectionRecord[] } {
     if (!this.cachedCollections) {
-      this.cachedCollections = buildManualCollections();
+      const bundle = loadCollectionsBundle();
+      this.cachedCollections = bundle.collections;
+      this.cachedBundleMeta = {
+        stats: bundle.stats,
+        sourceMode: bundle.sourceMode,
+        sourcePath: bundle.sourcePath
+      };
     }
     return {
       collections: this.cachedCollections,
       cleanRaw: this.cachedCollections
+    };
+  }
+
+  getCollections(): CustomCollectionRecord[] {
+    return this.loadAndSanitize().collections;
+  }
+
+  invalidateCollectionsCache() {
+    this.cachedCollections = null;
+    this.cachedBundleMeta = null;
+    this.sourceItemsCache.clear();
+    this.sourceItemsInFlight.clear();
+    this.featuredRowsCache = null;
+  }
+
+  getImportStatus(): {
+    sourceMode: 'user-import' | 'bundled-nuvio' | 'empty';
+    stats: NuvioImportStats;
+    collectionTitles: Array<{ id: string; name: string; folderCount: number; sourceCount: number }>;
+  } {
+    const { collections } = this.loadAndSanitize();
+    const meta = this.cachedBundleMeta;
+    const stats: NuvioImportStats = meta?.stats || {
+      totalCollections: collections.length,
+      totalFolders: collections.reduce((a, c) => a + c.folders.length, 0),
+      totalSources: collections.reduce((a, c) => a + c.folders.reduce((b, f) => b + f.sources.length, 0), 0),
+      byProvider: { tmdb: 0, mdblist: 0, trakt: 0, addon: 0 },
+      byMediaType: { MOVIE: 0, TV: 0, ALL: 0 }
+    };
+    return {
+      sourceMode: meta?.sourceMode || 'bundled-nuvio',
+      stats,
+      collectionTitles: collections.map(c => ({
+        id: c.id,
+        name: c.name,
+        folderCount: c.folders.length,
+        sourceCount: c.folders.reduce((s, f) => s + f.sources.length, 0)
+      }))
+    };
+  }
+
+  importNuvioJson(rawInput: unknown): {
+    sourceMode: 'user-import' | 'bundled-nuvio' | 'empty';
+    stats: NuvioImportStats;
+    collectionsCount: number;
+  } {
+    const bundle = saveImportedCollectionsJson(rawInput);
+    this.cachedCollections = bundle.collections;
+    this.cachedBundleMeta = {
+      stats: bundle.stats,
+      sourceMode: bundle.sourceMode,
+      sourcePath: bundle.sourcePath
+    };
+    this.sourceItemsCache.clear();
+    this.sourceItemsInFlight.clear();
+    this.featuredRowsCache = null;
+    return {
+      sourceMode: bundle.sourceMode,
+      stats: bundle.stats,
+      collectionsCount: bundle.collections.length
+    };
+  }
+
+  resetNuvioJson(): {
+    sourceMode: 'user-import' | 'bundled-nuvio' | 'empty';
+    stats: NuvioImportStats;
+    collectionsCount: number;
+  } {
+    const bundle = resetImportedCollectionsJson();
+    this.cachedCollections = bundle.collections;
+    this.cachedBundleMeta = {
+      stats: bundle.stats,
+      sourceMode: bundle.sourceMode,
+      sourcePath: bundle.sourcePath
+    };
+    this.sourceItemsCache.clear();
+    this.sourceItemsInFlight.clear();
+    this.featuredRowsCache = null;
+    return {
+      sourceMode: bundle.sourceMode,
+      stats: bundle.stats,
+      collectionsCount: bundle.collections.length
     };
   }
 
@@ -292,6 +417,30 @@ class CustomCollectionsService {
         subtitle: 'Family movie nights, animated studio magic, and Saturday morning cartoons',
         gradient: 'from-sky-500/75 via-amber-950/60 to-black'
       },
+      'collection-THEMES01': {
+        slug: 'themes-and-subgenres',
+        route: '/hub/themes-and-subgenres',
+        section: 'directories',
+        badge: '25 Subgenres',
+        subtitle: 'Curated micro-genres including Cyberpunk, Time Travel, Folk Horror, Heists, Neon Noir & Survival',
+        gradient: 'from-cyan-600/75 via-slate-900/70 to-black'
+      },
+      'collection-WORLDS01': {
+        slug: 'settings-and-worlds',
+        route: '/hub/settings-and-worlds',
+        section: 'directories',
+        badge: '17 Worlds',
+        subtitle: 'Atmospheric story settings from Outer Space, Dystopia, Haunted Mansions, High Seas & Arctic Wastes',
+        gradient: 'from-teal-600/75 via-slate-900/70 to-black'
+      },
+      'collection-HORROR01': {
+        slug: 'horror-vault',
+        route: '/hub/horror-vault',
+        section: 'directories',
+        badge: '20 Horror Vaults',
+        subtitle: 'Deep horror subgenres covering Cosmic Dread, Found Footage, Slashers, Folk Horror & Cult Classics',
+        gradient: 'from-red-700/80 via-zinc-950/75 to-black'
+      },
       'collection-KBP5HRRD': {
         slug: 'reality-tv',
         route: '/hub/reality-tv',
@@ -299,6 +448,46 @@ class CustomCollectionsService {
         badge: 'Unscripted TV',
         subtitle: 'High-stakes survival, culinary battles, dating series, and luxury real estate',
         gradient: 'from-fuchsia-600/75 via-zinc-900/70 to-black'
+      },
+      'collection-ERFS5GWK': {
+        slug: 'streaming-services',
+        route: '/hub/streaming-services',
+        section: 'directories',
+        badge: 'Platform Hubs',
+        subtitle: 'Netflix, Apple TV+, Max, Disney+, Prime Video, Hulu, Paramount+ & Crunchyroll',
+        gradient: 'from-sky-600/75 via-slate-900/70 to-black'
+      },
+      'collection-HFTCV0TA': {
+        slug: 'genres',
+        route: '/genres',
+        section: 'spotlights',
+        badge: 'Genres Hub',
+        subtitle: 'Action, Sci-Fi, Horror, Romance, Thriller, K-Drama, Anime & Iconic Categories',
+        gradient: 'from-purple-600/75 via-indigo-950/60 to-black'
+      },
+      'collection-b530d60c': {
+        slug: 'anime',
+        route: '/anime',
+        section: 'spotlights',
+        badge: 'Curated Anime',
+        subtitle: 'Shonen Battles, Studio Spotlights, Isekai, Slice of Life & Sports Anime',
+        gradient: 'from-orange-600/75 via-amber-900/60 to-black'
+      },
+      'collection-3UOL2OFV': {
+        slug: 'moods',
+        route: '/moods',
+        section: 'spotlights',
+        badge: 'Mood Discovery',
+        subtitle: 'Cozy & Comforting, Mind-Bending, Adrenaline Rush, Slow Burn, Tearjerkers & Vibes',
+        gradient: 'from-violet-600/75 via-indigo-950/60 to-black'
+      },
+      'collection-BASEDON1': {
+        slug: 'themes',
+        route: '/themes',
+        section: 'spotlights',
+        badge: 'Based On & Themes',
+        subtitle: 'True Stories, Video Games, Books, Comics, Mythology & Anime Adaptations',
+        gradient: 'from-emerald-600/75 via-teal-950/60 to-black'
       }
     };
 
@@ -313,41 +502,46 @@ class CustomCollectionsService {
       route: `/hub/${encodeURIComponent(fallbackSlug || colId)}`,
       section: 'directories',
       badge: 'Curated Directory',
-      subtitle: `Curated ${colName} catalog powered by TMDB & MDBList`,
+      subtitle: `Curated ${colName} catalog powered by TMDB & Trakt`,
       gradient: 'from-amber-600/70 via-stone-900/70 to-black'
     };
   }
 
   getCollectionsSummary() {
     const { collections } = this.loadAndSanitize();
-    // Collections promoted to dedicated standalone horizontal-row hubs
-    const MOVED_TO_DEDICATED_HUBS = new Set([
-      'collection-SPOTLIGHTS', // Editorial Spotlights -> /hub/spotlight
+    // Collections promoted to dedicated Thematic Hubs in getCuratedHubsDirectory()
+    const MOVED_TO_THEMATIC_HUBS = new Set([
+      'collection-SPOTLIGHTS', // Spotlight -> /hub/spotlight
       'collection-UGED6TEZ',   // Live Discovery -> /hub/discover
-      'collection-ERFS5GWK',   // Streaming Services -> /ott & /brand/:brandId
-      'collection-HFTCV0TA',   // Genres -> /genres & /genre/:slug
+      'collection-ERFS5GWK',   // Streaming Services -> /hub/streaming-services
+      'collection-HFTCV0TA',   // Genres -> /genres
       'collection-b530d60c',   // Anime -> /anime
       'collection-3UOL2OFV',   // Moods & Vibes -> /moods
-      'collection-BASEDON1',   // Based On -> /themes
-      'collection-R69FJM5K',   // International Cinema & Asian Hub -> /asian-hub & /hub/international
+      'collection-BASEDON1',   // Themes & Adaptations -> /themes
+      'collection-R69FJM5K',   // International Cinema & Asian Hub -> /hub/international & /asian-hub
       'collection-56d0517f',   // Awards -> /hub/awards
       'collection-Y2HQBZ5I',   // By Decade -> /hub/decades
       'collection-4XMJ04BX',   // Documentaries -> /hub/documentaries
       'collection-HOLIDAY1',   // Holiday & Seasonal -> /hub/holiday
+      'collection-HORROR01',   // Horror Vault -> /hub/horror-vault
+      'collection-THEMES01',   // Themes & Subgenres -> /hub/themes-and-subgenres
+      'collection-WORLDS01',   // Settings & Worlds -> /hub/settings-and-worlds
       'collection-NKKHPRKV',   // Kids & Family -> /hub/kids-family
       'collection-KBP5HRRD'    // Reality TV -> /hub/reality-tv
     ]);
     return collections
-      .filter(col => !MOVED_TO_DEDICATED_HUBS.has(col.id))
+      .filter(col => !MOVED_TO_THEMATIC_HUBS.has(col.id))
       .map(col => {
         let tmdbCount = 0;
         let mdblistCount = 0;
         let traktCount = 0;
+        let addonCount = 0;
         for (const f of col.folders) {
           for (const s of f.sources) {
             if (s.provider === 'tmdb') tmdbCount++;
             else if (s.provider === 'mdblist') mdblistCount++;
             else if (s.provider === 'trakt') traktCount++;
+            else if (s.provider === 'addon') addonCount++;
           }
         }
         const meta = this.getCollectionMeta(col.id, col.name);
@@ -373,10 +567,11 @@ class CustomCollectionsService {
           name: col.name,
           description: col.description || meta.subtitle,
           folderCount: col.folders.length,
-          sourceCount: tmdbCount + mdblistCount + traktCount,
+          sourceCount: tmdbCount + mdblistCount + traktCount + addonCount,
           tmdbCount,
           mdblistCount,
           traktCount,
+          addonCount,
           tileShape: leadArt?.tileShape || 'LANDSCAPE',
           coverImageUrl: leadArt?.coverImageUrl,
           titleLogoUrl: leadArt?.titleLogoUrl,
@@ -489,6 +684,180 @@ class CustomCollectionsService {
     return col;
   }
 
+  private async resolveAddonCatalogSource(
+    source: CustomCollectionSource,
+    page: number
+  ): Promise<{ items: NormalizedMediaStub[]; hasMore: boolean }> {
+    const catalogId = String(source.catalogId || '').trim().toLowerCase();
+    const isAllMode = source.mediaType === 'ALL' || source.type === 'all';
+    const mt: 'movie' | 'tv' =
+      source.mediaType === 'TV' || source.type === 'series' ? 'tv' : 'movie';
+
+    if (catalogId.startsWith('flixpatrol.')) {
+      // Format: flixpatrol.<service>.us.{movie|series|all}
+      const parts = catalogId.split('.');
+      const serviceSlug = parts[1] || 'all';
+      const watchProviders = FLIXPATROL_TMDB_PROVIDERS[serviceSlug];
+
+      const resolveForMediaType = async (targetMt: 'movie' | 'tv'): Promise<NormalizedMediaStub[]> => {
+        if (serviceSlug !== 'all' && page === 1) {
+          const fpItems = await this.fetchFlixPatrolTop10(serviceSlug, targetMt);
+          if (fpItems.length >= 4) return fpItems;
+        }
+        if (serviceSlug === 'all' || !watchProviders) {
+          return tmdb.getTrending(targetMt, 'day', page);
+        }
+        const filters: Record<string, any> = {
+          withWatchProviders: watchProviders,
+          watchRegion: 'US',
+          voteCountGte: serviceSlug === 'crunchyroll' ? 15 : 25
+        };
+        if (serviceSlug === 'crunchyroll') {
+          filters.withGenres = '16';
+          filters.withOriginCountry = 'JP';
+        }
+        const results = await tmdb.discoverFromCustomFilters(targetMt, 'DISCOVER', {
+          sortBy: 'popularity.desc',
+          filters,
+          page
+        });
+        if (results.length > 0) return results;
+        return tmdb.getTrending(targetMt, 'week', page);
+      };
+
+      if (isAllMode) {
+        const [movies, series] = await Promise.all([
+          resolveForMediaType('movie'),
+          resolveForMediaType('tv')
+        ]);
+        const merged: NormalizedMediaStub[] = [];
+        const seen = new Set<string>();
+        const maxLen = Math.max(movies.length, series.length);
+        for (let i = 0; i < maxLen && merged.length < 24; i++) {
+          if (i < series.length && !seen.has(series[i].id)) {
+            seen.add(series[i].id);
+            merged.push(series[i]);
+          }
+          if (i < movies.length && !seen.has(movies[i].id)) {
+            seen.add(movies[i].id);
+            merged.push(movies[i]);
+          }
+        }
+        return { items: merged, hasMore: merged.length >= 12 };
+      }
+
+      const items = await resolveForMediaType(mt);
+      return { items, hasMore: items.length >= 12 };
+    }
+
+    if (catalogId.startsWith('trakt.watchlist.')) {
+      const targetMt: 'movie' | 'tv' = catalogId.endsWith('.series') ? 'tv' : 'movie';
+      const tracked = db
+        .getTracking()
+        .filter(t => t.status === 'plan_to_watch' && t.mediaType === targetMt)
+        .map(
+          t =>
+            ({
+              id: t.mediaId,
+              tmdbId: t.tmdbId,
+              imdbId: t.imdbId,
+              title: t.title,
+              mediaType: t.mediaType,
+              posterUrl: t.posterUrl || '',
+              backdropUrl: t.posterUrl || '',
+              overview: '',
+              genres: t.genres || [],
+              voteAverage: t.rating || 0
+            }) as NormalizedMediaStub
+        );
+      if (page === 1 && tracked.length >= 8) {
+        return { items: tracked.slice(0, 24), hasMore: tracked.length > 24 };
+      }
+      const fallback = await trakt.fetchCatalog({
+        feed: 'anticipated',
+        mediaType: targetMt,
+        page,
+        limit: 24
+      });
+      const combined = page === 1 ? [...tracked, ...fallback.items.filter(i => !tracked.some(t => t.id === i.id))] : fallback.items;
+      return { items: combined.slice(0, 24), hasMore: fallback.hasMore };
+    }
+
+    if (catalogId === 'trakt.upnext' || catalogId === 'trakt.unwatched') {
+      const tracked = db
+        .getTracking()
+        .filter(
+          t =>
+            t.mediaType === 'tv' &&
+            (catalogId === 'trakt.upnext' ? t.status === 'watching' : t.status === 'plan_to_watch' || t.status === 'watching')
+        )
+        .map(
+          t =>
+            ({
+              id: t.mediaId,
+              tmdbId: t.tmdbId,
+              imdbId: t.imdbId,
+              title: t.title,
+              mediaType: 'tv',
+              posterUrl: t.posterUrl || '',
+              backdropUrl: t.posterUrl || '',
+              overview: '',
+              genres: t.genres || [],
+              voteAverage: t.rating || 0
+            }) as NormalizedMediaStub
+        );
+      if (page === 1 && tracked.length >= 8) {
+        return { items: tracked.slice(0, 24), hasMore: tracked.length > 24 };
+      }
+      const fallback = await trakt.fetchCatalog({
+        feed: 'watched_weekly',
+        mediaType: 'tv',
+        page,
+        limit: 24
+      });
+      const combined = page === 1 ? [...tracked, ...fallback.items.filter(i => !tracked.some(t => t.id === i.id))] : fallback.items;
+      return { items: combined.slice(0, 24), hasMore: fallback.hasMore };
+    }
+
+    if (catalogId === 'trakt.calendar') {
+      const now = new Date();
+      const start = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      const end = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      let items = await tmdb.discoverFromCustomFilters('tv', 'DISCOVER', {
+        sortBy: 'popularity.desc',
+        filters: {
+          'air_date.gte': start,
+          'air_date.lte': end,
+          withoutGenres: '16,10764,10767,10763'
+        },
+        page
+      });
+      if (items.length === 0) {
+        items = await tmdb.getTrending('tv', 'day', page);
+      }
+      return { items, hasMore: items.length >= 12 };
+    }
+
+    if (catalogId.startsWith('trakt.recommendations')) {
+      const targetMt: 'movie' | 'tv' = catalogId.endsWith('.shows') ? 'tv' : 'movie';
+      const res = await trakt.fetchCatalog({
+        feed: 'popular',
+        mediaType: targetMt,
+        page,
+        limit: 24
+      });
+      return { items: res.items, hasMore: res.hasMore };
+    }
+
+    const res = await trakt.fetchCatalog({
+      feed: 'trending',
+      mediaType: mt,
+      page,
+      limit: 24
+    });
+    return { items: res.items, hasMore: res.hasMore };
+  }
+
   async resolveSourceItems(
     collectionId: string,
     folderId: string,
@@ -505,9 +874,21 @@ class CustomCollectionsService {
     const { collections } = this.loadAndSanitize();
     const col = collections.find(c => c.id === collectionId);
     if (!col) return null;
-    const folder = col.folders.find(f => f.id === folderId) || col.folders[0];
+
+    let effectiveFolderId = folderId;
+    let effectiveSourceId = sourceId;
+    if (collectionId === 'collection-56d0517f') {
+      if (sourceId === 'src-oscar-best-picture') effectiveSourceId = 'src-BBZAPARA';
+      else if (sourceId === 'src-cannes-palme-dor') effectiveSourceId = 'src-UAL7EGX8';
+      else if (sourceId === 'src-awards-series') {
+        effectiveFolderId = 'folder-47ec917f';
+        effectiveSourceId = 'src-4DA906PX';
+      }
+    }
+
+    const folder = col.folders.find(f => f.id === effectiveFolderId) || col.folders[0];
     if (!folder) return null;
-    const source = folder.sources.find(s => s.id === sourceId) || folder.sources[0];
+    const source = folder.sources.find(s => s.id === effectiveSourceId) || folder.sources[0];
     if (!source) return null;
 
     const cleanPage = Math.max(1, page);
@@ -525,13 +906,19 @@ class CustomCollectionsService {
 
     const runResolve = async () => {
       const mt = source.mediaType === 'TV' ? 'tv' : 'movie';
+      const mtMode: 'movie' | 'tv' | 'all' =
+        source.mediaType === 'ALL' ? 'all' : source.mediaType === 'TV' ? 'tv' : 'movie';
       let items: NormalizedMediaStub[] = [];
       let providerHasMore = false;
 
-      if (source.provider === 'trakt') {
+      if (source.provider === 'addon') {
+        const addonRes = await this.resolveAddonCatalogSource(source, cleanPage);
+        items = addonRes.items;
+        providerHasMore = addonRes.hasMore;
+      } else if (source.provider === 'trakt') {
         const traktRes = await trakt.fetchCatalog({
           feed: source.traktFeed || (source.traktListSlug || source.traktListId ? 'list' : 'trending'),
-          mediaType: mt,
+          mediaType: mtMode,
           username: source.traktUsername,
           listSlug: source.traktListSlug,
           listId: source.traktListId,
@@ -540,6 +927,31 @@ class CustomCollectionsService {
         });
         items = traktRes.items;
         providerHasMore = traktRes.hasMore;
+
+        // Graceful fallback if an external Trakt list is temporarily unavailable or private
+        if (items.length === 0 && cleanPage === 1) {
+          if (source.filters && Object.keys(source.filters).length > 0) {
+            items = await tmdb.discoverFromCustomFilters(mt, 'DISCOVER', {
+              sortBy: source.sortBy || 'popularity.desc',
+              filters: source.filters,
+              page: cleanPage
+            });
+          } else if (col.id === 'collection-1IPJJWUO' && folder.title) {
+            items = await tmdb.getPersonCreditsByFilter(folder.title, mt, 'popularity.desc', { creditMode: 'cast' }, cleanPage);
+          } else if (col.id === 'collection-UGED6TEZ') {
+            const watchProviders = FLIXPATROL_TMDB_PROVIDERS[
+              source.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-plus$/, '-plus')
+            ];
+            if (watchProviders) {
+              items = await tmdb.discoverFromCustomFilters(mt, 'DISCOVER', {
+                sortBy: 'popularity.desc',
+                filters: { withWatchProviders: watchProviders, watchRegion: 'US', voteCountGte: 20 },
+                page: cleanPage
+              });
+            }
+          }
+          providerHasMore = items.length >= 12;
+        }
       } else if (source.provider === 'mdblist' && (source.mdblistId || source.mdblistSlug)) {
         const pageSize = 24;
         const fetched = await mdblist.fetchManualListItems({
@@ -645,23 +1057,52 @@ class CustomCollectionsService {
           }
         }
         if (items.length === 0) {
-          items = await tmdb.discoverFromCustomFilters(
-            mt,
-            source.tmdbSourceType || 'DISCOVER',
-            {
-              tmdbId: source.tmdbId,
-              sortBy: source.sortBy,
-              filters: source.filters || {},
-              page: cleanPage
+          if (mtMode === 'all') {
+            const [mov, tv] = await Promise.all([
+              tmdb.discoverFromCustomFilters('movie', source.tmdbSourceType || 'DISCOVER', {
+                tmdbId: source.tmdbId,
+                sortBy: source.sortBy,
+                filters: source.filters || {},
+                page: cleanPage
+              }),
+              tmdb.discoverFromCustomFilters('tv', source.tmdbSourceType || 'DISCOVER', {
+                tmdbId: source.tmdbId,
+                sortBy: source.sortBy,
+                filters: source.filters || {},
+                page: cleanPage
+              })
+            ]);
+            const seen = new Set<string>();
+            const maxLen = Math.max(mov.length, tv.length);
+            for (let i = 0; i < maxLen && items.length < 24; i++) {
+              if (i < mov.length && !seen.has(mov[i].id)) {
+                seen.add(mov[i].id);
+                items.push(mov[i]);
+              }
+              if (i < tv.length && !seen.has(tv[i].id)) {
+                seen.add(tv[i].id);
+                items.push(tv[i]);
+              }
             }
-          );
+          } else {
+            items = await tmdb.discoverFromCustomFilters(
+              mt,
+              source.tmdbSourceType || 'DISCOVER',
+              {
+                tmdbId: source.tmdbId,
+                sortBy: source.sortBy,
+                filters: source.filters || {},
+                page: cleanPage
+              }
+            );
+          }
         }
       }
 
       const hasMore =
         source.tmdbSourceType === 'COLLECTION'
           ? false
-          : source.provider === 'mdblist' || source.provider === 'trakt'
+          : source.provider === 'mdblist' || source.provider === 'trakt' || source.provider === 'addon'
           ? Boolean(providerHasMore || items.length >= 12)
           : items.length >= 12;
 
@@ -794,7 +1235,7 @@ class CustomCollectionsService {
     id: string;
     title: string;
     mediaType: 'movie' | 'tv';
-    provider: 'tmdb' | 'mdblist' | 'trakt';
+    provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
     badge?: string;
     subtitle: string;
   }> {
@@ -893,7 +1334,7 @@ class CustomCollectionsService {
     id: string;
     title: string;
     mediaType: 'movie' | 'tv';
-    provider: 'tmdb' | 'mdblist' | 'trakt';
+    provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
     badge?: string;
     subtitle: string;
   }> {
@@ -974,7 +1415,7 @@ class CustomCollectionsService {
     id: string;
     title: string;
     mediaType: 'movie' | 'tv';
-    provider: 'tmdb' | 'mdblist' | 'trakt';
+    provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
     badge?: string;
     subtitle: string;
   }> {
@@ -1005,7 +1446,7 @@ class CustomCollectionsService {
     id: string;
     title: string;
     mediaType: 'movie' | 'tv';
-    provider: 'tmdb' | 'mdblist' | 'trakt';
+    provider: 'tmdb' | 'mdblist' | 'trakt' | 'addon';
     badge?: string;
     subtitle: string;
   }> {
@@ -1726,11 +2167,6 @@ class CustomCollectionsService {
   }
 
   getCuratedHubsDirectory() {
-    // All legacy curated hubs cleared in favor of live Xperience Catalogs and Xperience Collection.
-    return [];
-  }
-
-  private getLegacyCuratedHubsDirectoryRemoved() {
     const { collections } = this.loadAndSanitize();
     const findCol = (id: string) => collections.find(c => c.id === id);
 
@@ -1808,23 +2244,12 @@ class CustomCollectionsService {
       ),
       buildHub(
         {
-          id: 'themes',
-          name: 'Themes & Adaptations',
-          badge: 'Based On & Themes',
-          subtitle: 'True Stories, Video Games, Books, Comics, Mythology & Anime Adaptations',
-          route: '/themes',
-          fallbackCount: 12
-        },
-        findCol('collection-BASEDON1')?.folders || []
-      ),
-      buildHub(
-        {
           id: 'genres',
           name: 'Genres Hub',
-          badge: '23 Film & Series Genres',
+          badge: `${findCol('collection-HFTCV0TA')?.folders.length || 24} Genres`,
           subtitle: 'Action, Sci-Fi, Horror, Romance, Thriller, K-Drama, Anime & Iconic Categories',
           route: '/genres',
-          fallbackCount: 23
+          fallbackCount: 24
         },
         findCol('collection-HFTCV0TA')?.folders || []
       ),
@@ -1841,6 +2266,50 @@ class CustomCollectionsService {
       ),
       buildHub(
         {
+          id: 'themes',
+          name: 'Themes & Adaptations',
+          badge: 'Based On & Themes',
+          subtitle: 'True Stories, Video Games, Books, Comics, Mythology & Anime Adaptations',
+          route: '/themes',
+          fallbackCount: 12
+        },
+        findCol('collection-BASEDON1')?.folders || []
+      ),
+      buildHub(
+        {
+          id: 'horror-vault',
+          name: 'Horror Vault',
+          badge: `${findCol('collection-HORROR01')?.folders.length || 20} Vaults`,
+          subtitle: 'Cosmic Dread, Found Footage, Slashers, Folk Horror, Psychological & Cult Classics',
+          route: '/hub/horror-vault',
+          fallbackCount: 20
+        },
+        findCol('collection-HORROR01')?.folders || []
+      ),
+      buildHub(
+        {
+          id: 'themes-and-subgenres',
+          name: 'Themes & Subgenres',
+          badge: `${findCol('collection-THEMES01')?.folders.length || 25} Subgenres`,
+          subtitle: 'Cyberpunk, Time Travel, Heists, Neon Noir, Whodunits & Survival Thrillers',
+          route: '/hub/themes-and-subgenres',
+          fallbackCount: 25
+        },
+        findCol('collection-THEMES01')?.folders || []
+      ),
+      buildHub(
+        {
+          id: 'settings-and-worlds',
+          name: 'Settings & Worlds',
+          badge: `${findCol('collection-WORLDS01')?.folders.length || 17} Worlds`,
+          subtitle: 'Outer Space, Dystopia, Haunted Estates, High Seas, Neo-Tokyo & Arctic Wastes',
+          route: '/hub/settings-and-worlds',
+          fallbackCount: 17
+        },
+        findCol('collection-WORLDS01')?.folders || []
+      ),
+      buildHub(
+        {
           id: 'spotlight',
           name: 'Spotlight',
           badge: 'Editorial Spotlights',
@@ -1849,6 +2318,17 @@ class CustomCollectionsService {
           fallbackCount: 8
         },
         findCol('collection-SPOTLIGHTS')?.folders || []
+      ),
+      buildHub(
+        {
+          id: 'streaming-services',
+          name: 'Streaming Services',
+          badge: `${findCol('collection-ERFS5GWK')?.folders.length || 10} Platforms`,
+          subtitle: 'Netflix, Apple TV+, Max, Disney+, Prime Video, Hulu, Paramount+ & Crunchyroll',
+          route: '/hub/streaming-services',
+          fallbackCount: 10
+        },
+        findCol('collection-ERFS5GWK')?.folders || []
       ),
       buildHub(
         {
@@ -1890,7 +2370,7 @@ class CustomCollectionsService {
           badge: 'Cinema Eras',
           subtitle: 'Iconic feature films curated decade by decade from the 1950s to the 2020s',
           route: '/hub/decades',
-          fallbackCount: 6
+          fallbackCount: 8
         },
         findCol('collection-Y2HQBZ5I')?.folders || []
       ),
@@ -1901,7 +2381,7 @@ class CustomCollectionsService {
           badge: 'Non-Fiction',
           subtitle: 'True Crime, Nature & Earth, Sports, Music Docs, History, Science & Investigations',
           route: '/hub/documentaries',
-          fallbackCount: 4
+          fallbackCount: 7
         },
         findCol('collection-4XMJ04BX')?.folders || []
       ),
@@ -1912,7 +2392,7 @@ class CustomCollectionsService {
           badge: 'Fresh & Trending',
           subtitle: 'Trending action hits, new crime dramas, airing series & personalized picks',
           route: '/hub/discover',
-          fallbackCount: 5
+          fallbackCount: 7
         },
         findCol('collection-UGED6TEZ')?.folders || []
       ),
@@ -1923,7 +2403,7 @@ class CustomCollectionsService {
           badge: 'Seasonal Favorites',
           subtitle: 'Festive holiday classics and spine-tingling Halloween horror',
           route: '/hub/holiday',
-          fallbackCount: 2
+          fallbackCount: 10
         },
         findCol('collection-HOLIDAY1')?.folders || []
       ),
@@ -2198,6 +2678,15 @@ class CustomCollectionsService {
       'film-composers': 'collection-COMPOS01',
       screenwriters: 'collection-WRITER01',
       writers: 'collection-WRITER01',
+      'themes-and-subgenres': 'collection-THEMES01',
+      subgenres: 'collection-THEMES01',
+      'settings-and-worlds': 'collection-WORLDS01',
+      worlds: 'collection-WORLDS01',
+      'horror-vault': 'collection-HORROR01',
+      horror: 'collection-HORROR01',
+      'streaming-services': 'collection-ERFS5GWK',
+      streaming: 'collection-ERFS5GWK',
+      ott: 'collection-ERFS5GWK',
       holiday: 'collection-HOLIDAY1',
       'holiday-seasonal': 'collection-HOLIDAY1',
       'kids-family': 'collection-NKKHPRKV',

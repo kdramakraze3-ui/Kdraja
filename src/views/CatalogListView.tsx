@@ -410,7 +410,7 @@ export const CatalogListView: React.FC<CatalogListViewProps> = ({
 
   const categorySubtitle = customSubtitle || (
     effectiveCategory === 'anime'
-      ? 'TMDB anime discovery, TVDB & Xperience metadata, and live airing schedule'
+      ? 'TMDB anime discovery, TVDB & addon metadata, and live airing schedule'
       : effectiveCategory === 'kdrama'
       ? 'Popular Korean dramas, freshly broadcast episodes, and acclaimed cinema'
       : effectiveCategory === 'tv'

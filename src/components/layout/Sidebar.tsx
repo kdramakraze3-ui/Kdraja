@@ -3,7 +3,6 @@ import {
   Home,
   Search,
   X,
-  Layers,
   Compass,
   Network,
   Settings,
@@ -22,7 +21,11 @@ import {
   Dices,
   PlayCircle,
   Globe,
-  Calendar
+  Calendar,
+  Ghost,
+  Palette,
+  FlameKindling,
+  Tv
 } from 'lucide-react';
 import { useRouter } from '../../router/index.js';
 import { Profile, TraktStatusResponse, SimklStatusResponse } from '../../types/index.js';
@@ -43,6 +46,8 @@ export type NavView =
   | 'genres'
   | 'event-hub'
   | 'announcements'
+  | 'hubs'
+  | 'curated-hub'
   | 'xperience-catalogs'
   | 'xperience-collection'
   | 'watchlist'
@@ -94,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   continueWatchingCount = 0,
   watchlistCount = 0,
   historyCount = 0,
-  groupsCount = 19
+  groupsCount = 23
 }) => {
   const { navigate } = useRouter();
   const [recentDestinations, setRecentDestinations] = useState<RecentDestination[]>(getRecentDestinations);
@@ -200,8 +205,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isGroupsActive =
     currentView === 'groups' ||
-    currentView === 'genres' ||
     currentView.startsWith('group:');
+
+  const isHubsActive =
+    currentView === 'hubs' ||
+    currentView === 'xperience-catalogs';
+
+  const isHubSlugActive = (slug: string) =>
+    currentView === `hub:${slug}` ||
+    (slug === 'genres' && currentView === 'genres') ||
+    window.location.pathname === `/${slug}` ||
+    window.location.pathname === `/hub/${slug}`;
 
   const closeAndNavigateTo = (path: string) => {
     pushedHistorySentinelRef.current = false;
@@ -446,6 +460,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             <button
               type="button"
+              onClick={() => closeAndNavigateTo('/hubs')}
+              className={navItemClass(isHubsActive)}
+            >
+              <span className="flex items-center gap-3">
+                <Film className={`w-4 h-4 shrink-0 ${isHubsActive ? 'text-zinc-950' : 'text-sky-300'}`} />
+                <span>Curated Hubs</span>
+              </span>
+            </button>
+
+            <div className="pl-4 pr-1 py-1 space-y-0.5 ml-3.5 my-1">
+              {[
+                { label: 'Anime Hub', path: '/anime', slug: 'anime', icon: Tv },
+                { label: 'Genres Hub', path: '/genres', slug: 'genres', icon: LayoutGrid },
+                { label: 'Moods & Vibes', path: '/moods', slug: 'moods', icon: Sparkles },
+                { label: 'Horror Vault', path: '/hub/horror-vault', slug: 'horror-vault', icon: Ghost },
+                { label: 'Themes & Adaptations', path: '/themes', slug: 'themes', icon: Palette },
+                { label: 'Spotlight', path: '/hub/spotlight', slug: 'spotlight', icon: FlameKindling }
+              ].map(hub => {
+                const Icon = hub.icon;
+                const active = isHubSlugActive(hub.slug);
+                return (
+                  <button
+                    key={hub.path}
+                    type="button"
+                    onClick={() => closeAndNavigateTo(hub.path)}
+                    className={`w-full min-h-[36px] px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer text-left ${
+                      active
+                        ? 'bg-white/[0.12] text-white font-semibold'
+                        : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 text-sky-300/80 shrink-0" />
+                    <span className="truncate">{hub.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
               onClick={() => closeAndNavigateTo('/groups')}
               className={navItemClass(isGroupsActive)}
             >
@@ -455,17 +509,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
               <span className={`text-[11px] tabular-nums ${isGroupsActive ? 'text-zinc-700' : 'text-zinc-500'}`}>
                 {liveGroupsCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => closeAndNavigateTo('/catalogs')}
-              className={navItemClass(currentView === 'xperience-catalogs')}
-            >
-              <span className="flex items-center gap-3">
-                <Film className={`w-4 h-4 shrink-0 ${currentView === 'xperience-catalogs' ? 'text-zinc-950' : 'text-sky-300'}`} />
-                <span>Xperience Catalogs</span>
               </span>
             </button>
 
@@ -493,17 +536,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 })}
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => closeAndNavigateTo('/collections')}
-              className={navItemClass(currentView === 'xperience-collection')}
-            >
-              <span className="flex items-center gap-3">
-                <Layers className={`w-4 h-4 shrink-0 ${currentView === 'xperience-collection' ? 'text-zinc-950' : 'text-sky-300'}`} />
-                <span>Collections</span>
-              </span>
-            </button>
           </section>
 
           {/* LIBRARY */}

@@ -14,7 +14,8 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Sparkles
 } from 'lucide-react';
 import {
   NormalizedMedia,
@@ -24,7 +25,8 @@ import {
   TrackingRecord,
   CustomList,
   WatchStatus,
-  RecommendationItem
+  RecommendationItem,
+  TrailerRecapInfo
 } from '../types/index.js';
 import { api, withPosterRefreshParam } from '../services/api.js';
 import { usePosterRefreshToken } from '../hooks/usePosterRefreshToken.js';
@@ -46,12 +48,13 @@ import {
   PosterProminentPalette
 } from '../utils/posterPalette.js';
 import { buildHeroBoundaryVars, buildPosterBoundaryVars, usePosterColorGlow } from '../hooks/usePosterColorGlow.js';
+import { isEligibleForIconicMoment } from '../utils/iconicMoment.js';
 import {
-  hasSeenIconicMoment,
-  isEligibleForIconicMoment,
-  markIconicMomentSeen,
-  shouldAutoPlayIconicMoment
-} from '../utils/iconicMoment.js';
+  ADDONS_UPDATED_EVENT,
+  formatSeasonRecapBadge,
+  formatSeasonRecapLabel,
+  normalizeSeasonRecaps
+} from '../utils/seasonRecap.js';
 
 interface FranchisePosterCardProps {
   part: {
@@ -232,6 +235,21 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isTrailerPlaying, setIsTrailerPlaying] = useState(false);
   const [resolvedTrailerKey, setResolvedTrailerKey] = useState<string | null>(null);
+  const [seasonAddonTrailerKey, setSeasonAddonTrailerKey] = useState<string | null>(null);
+  const [seasonRecaps, setSeasonRecaps] = useState<TrailerRecapInfo[]>([]);
+  const [recapAddonName, setRecapAddonName] = useState<string>('');
+  const [activeRecapVideo, setActiveRecapVideo] = useState<TrailerRecapInfo | null>(null);
+  const activeRecapVideoRef = useRef<TrailerRecapInfo | null>(null);
+  activeRecapVideoRef.current = activeRecapVideo;
+  const [addonRevision, setAddonRevision] = useState(0);
+  const [availableIconicMoment, setAvailableIconicMoment] = useState<{
+    videoId: string;
+    title: string;
+    quote?: string;
+    character?: string;
+    seasonNumber: number;
+    mediaType?: 'tv' | 'movie';
+  } | null>(null);
   const [activeIconicMoment, setActiveIconicMoment] = useState<{
     videoId: string;
     title: string;
@@ -240,6 +258,12 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
     seasonNumber: number;
     mediaType?: 'tv' | 'movie';
   } | null>(null);
+  const [iconicMomentMode, setIconicMomentMode] = useState(false);
+  const [isLoadingIconicMoment, setIsLoadingIconicMoment] = useState(false);
+  const [iconicMomentError, setIconicMomentError] = useState<string | null>(null);
+  const iconicRequestSeqRef = useRef(0);
+  const iconicMomentModeRef = useRef(false);
+  iconicMomentModeRef.current = iconicMomentMode;
   const [isSeasonSynopsisExpanded, setIsSeasonSynopsisExpanded] = useState(false);
   const [showCollectionsMenu, setShowCollectionsMenu] = useState(false);
   const [showHeroRatingMenu, setShowHeroRatingMenu] = useState(false);
@@ -259,6 +283,7 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
   const heroStageRef = useRef<HTMLElement | null>(null);
   const isTrailerPlayingRef = useRef(isTrailerPlaying);
   isTrailerPlayingRef.current = isTrailerPlaying;
+  const userPressedVideoBtnRef = useRef(false);
 
   // Resolve numeric TMDB ID if available
   const numericTmdbId = useMemo(() => {
@@ -302,14 +327,30 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
     setMoreLikeThisItems([]);
     setIsTrailerPlaying(false);
     setResolvedTrailerKey(null);
+    setSeasonAddonTrailerKey(null);
+    setSeasonRecaps([]);
+    setRecapAddonName('');
+    setActiveRecapVideo(null);
+    setAvailableIconicMoment(null);
     setActiveIconicMoment(null);
+    setIconicMomentMode(false);
+    setIsLoadingIconicMoment(false);
+    setIconicMomentError(null);
+    iconicRequestSeqRef.current += 1;
     setIsSeasonSynopsisExpanded(false);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    userPressedVideoBtnRef.current = false;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [mediaType, mediaId]);
 
   useEffect(() => {
     setSelectedSeasonNumber(initialSeason && initialSeason > 0 ? initialSeason : 1);
   }, [mediaType, mediaId, initialSeason]);
+
+  useEffect(() => {
+    const onAddonsUpdated = () => setAddonRevision(r => r + 1);
+    window.addEventListener(ADDONS_UPDATED_EVENT, onAddonsUpdated);
+    return () => window.removeEventListener(ADDONS_UPDATED_EVENT, onAddonsUpdated);
+  }, []);
 
   // Close popovers on outside click & Escape for artwork/trailer modals
   useEffect(() => {
@@ -334,6 +375,10 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
         if (isTrailerPlaying) {
           setIsTrailerPlaying(false);
           setActiveIconicMoment(null);
+          setActiveRecapVideo(null);
+          setIconicMomentMode(false);
+          setIsLoadingIconicMoment(false);
+          setIconicMomentError(null);
         }
       }
     };
@@ -343,6 +388,17 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
 
   useEffect(() => {
     setIsSeasonSynopsisExpanded(false);
+    setAvailableIconicMoment(null);
+    setActiveIconicMoment(null);
+    setActiveRecapVideo(null);
+    setIconicMomentMode(false);
+    setIsLoadingIconicMoment(false);
+    setIconicMomentError(null);
+    iconicRequestSeqRef.current += 1;
+    if (activeRecapVideoRef.current || iconicMomentModeRef.current) {
+      setIsTrailerPlaying(false);
+    }
+    userPressedVideoBtnRef.current = false;
   }, [selectedSeasonNumber]);
 
   // Fetch main title details
@@ -414,6 +470,58 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
     };
   }, [mediaType, mediaId, numericTmdbId, selectedSeasonNumber]);
 
+  // Fetch season recaps & seasonal trailer from installed addon (e.g. Streailer)
+  useEffect(() => {
+    if (mediaType !== 'tv') {
+      setSeasonRecaps([]);
+      setSeasonAddonTrailerKey(null);
+      setRecapAddonName('');
+      return;
+    }
+    const lookupId = numericTmdbId || details?.imdbId || mediaId;
+    if (!lookupId) return;
+
+    let active = true;
+    api
+      .getStreailerVideos('tv', lookupId, {
+        season: selectedSeasonNumber,
+        imdbId: details?.imdbId
+      })
+      .then(res => {
+        if (!active) return;
+        if (!res || res.disabled) {
+          setSeasonRecaps([]);
+          setSeasonAddonTrailerKey(null);
+          setRecapAddonName('');
+          if (activeRecapVideoRef.current) {
+            setIsTrailerPlaying(false);
+          }
+          setActiveRecapVideo(null);
+          return;
+        }
+        const normalized = normalizeSeasonRecaps(res.recaps, res.recap);
+        setSeasonRecaps(normalized);
+        setSeasonAddonTrailerKey(res.trailer?.key || null);
+        setRecapAddonName(res.addonName || 'Streailer');
+        if (
+          activeRecapVideoRef.current &&
+          !normalized.some(r => r.key === activeRecapVideoRef.current?.key)
+        ) {
+          setIsTrailerPlaying(false);
+          setActiveRecapVideo(null);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setSeasonRecaps([]);
+        setSeasonAddonTrailerKey(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [mediaType, mediaId, numericTmdbId, details?.imdbId, selectedSeasonNumber, addonRevision]);
+
   // One-time iconic moment clip lookup & auto-play:
   // Strictly gated to completed/ended TV series and released movies.
   useEffect(() => {
@@ -429,17 +537,12 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
       return;
     }
 
-    const storageSlot: number | 'movie' = mediaType === 'movie' ? 'movie' : selectedSeasonNumber;
-    if (hasSeenIconicMoment(canonicalId, storageSlot)) {
-      return;
-    }
-
-    let active = true;
     const seasonMeta =
       mediaType === 'tv'
         ? details.seasons?.find(s => s.seasonNumber === selectedSeasonNumber)
         : undefined;
 
+    let active = true;
     const request =
       mediaType === 'movie'
         ? api.getIconicMovieMoment({
@@ -464,15 +567,8 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
 
     request
       .then(moment => {
-        if (!active || !moment) return;
-        const canAutoPlay = shouldAutoPlayIconicMoment({
-          hasMoment: Boolean(moment.videoId),
-          alreadySeen: hasSeenIconicMoment(canonicalId, storageSlot),
-          isTrailerPlaying: isTrailerPlayingRef.current
-        });
-        if (!canAutoPlay) return;
-        markIconicMomentSeen(canonicalId, storageSlot);
-        setActiveIconicMoment({
+        if (!active || !moment || !moment.videoId) return;
+        setAvailableIconicMoment({
           videoId: moment.videoId,
           title: moment.title,
           quote: moment.quote,
@@ -480,8 +576,6 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
           seasonNumber: moment.seasonNumber,
           mediaType
         });
-        setIsTrailerPlaying(true);
-        scrollToHeroStageIfOffscreen();
       })
       .catch(() => {
         // Silent no-op when no iconic clip is matched
@@ -699,20 +793,151 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
     }
   };
 
+  const primarySeasonRecap = seasonRecaps[0] || null;
+  const isPlayingRecap = isTrailerPlaying && Boolean(activeRecapVideo);
+  const isPlayingIconic = isTrailerPlaying && !activeRecapVideo && iconicMomentMode;
+  const isPlayingOfficialTrailer = isTrailerPlaying && !activeRecapVideo && !iconicMomentMode;
+
+  const closeBackdropPlayer = () => {
+    iconicRequestSeqRef.current += 1;
+    setIsTrailerPlaying(false);
+    setActiveIconicMoment(null);
+    setActiveRecapVideo(null);
+    setIconicMomentMode(false);
+    setIsLoadingIconicMoment(false);
+    setIconicMomentError(null);
+  };
+
   const handleToggleSeriesTrailer = () => {
+    userPressedVideoBtnRef.current = true;
     setShowHeroRatingMenu(false);
     setShowCollectionsMenu(false);
-    if (activeIconicMoment && isTrailerPlaying) {
-      setActiveIconicMoment(null);
-      setIsTrailerPlaying(false);
+    if (isPlayingOfficialTrailer) {
+      closeBackdropPlayer();
       return;
     }
+    iconicRequestSeqRef.current += 1;
+    setIconicMomentMode(false);
+    setIsLoadingIconicMoment(false);
+    setIconicMomentError(null);
     setActiveIconicMoment(null);
-    setIsTrailerPlaying(prev => {
-      const next = !prev;
-      if (next) scrollToHeroStageIfOffscreen();
-      return next;
-    });
+    setActiveRecapVideo(null);
+    setIsTrailerPlaying(true);
+    scrollToHeroStageIfOffscreen();
+  };
+
+  const handlePlaySeasonRecap = (recap: TrailerRecapInfo) => {
+    userPressedVideoBtnRef.current = true;
+    setShowHeroRatingMenu(false);
+    setShowCollectionsMenu(false);
+    if (isTrailerPlaying && activeRecapVideo?.key === recap.key) {
+      closeBackdropPlayer();
+      return;
+    }
+    iconicRequestSeqRef.current += 1;
+    setIconicMomentMode(false);
+    setIsLoadingIconicMoment(false);
+    setIconicMomentError(null);
+    setActiveIconicMoment(null);
+    setActiveRecapVideo(recap);
+    setIsTrailerPlaying(true);
+    scrollToHeroStageIfOffscreen();
+  };
+
+  const handleToggleIconicMoment = async () => {
+    userPressedVideoBtnRef.current = true;
+    setShowHeroRatingMenu(false);
+    setShowCollectionsMenu(false);
+    if (isPlayingIconic) {
+      closeBackdropPlayer();
+      return;
+    }
+
+    setActiveRecapVideo(null);
+    setIconicMomentMode(true);
+    setIconicMomentError(null);
+    setIsTrailerPlaying(true);
+    scrollToHeroStageIfOffscreen();
+
+    if (
+      availableIconicMoment &&
+      (mediaType === 'movie' || availableIconicMoment.seasonNumber === selectedSeasonNumber)
+    ) {
+      setActiveIconicMoment(availableIconicMoment);
+      setIsLoadingIconicMoment(false);
+      return;
+    }
+
+    if (!numericTmdbId || numericTmdbId <= 0 || !details?.title) {
+      setActiveIconicMoment(null);
+      setIsLoadingIconicMoment(false);
+      setIconicMomentError('No iconic moment clip found for this title.');
+      return;
+    }
+
+    const seq = ++iconicRequestSeqRef.current;
+    const seasonMeta =
+      mediaType === 'tv'
+        ? details.seasons?.find(s => s.seasonNumber === selectedSeasonNumber)
+        : undefined;
+
+    setActiveIconicMoment(null);
+    setIsLoadingIconicMoment(true);
+
+    try {
+      const moment =
+        mediaType === 'movie'
+          ? await api.getIconicMovieMoment({
+              tmdbId: numericTmdbId,
+              title: details.title,
+              mediaId: canonicalId,
+              imdbId: details.imdbId,
+              year: details.year,
+              status: details.status,
+              releaseDate: details.releaseDate,
+              manual: true
+            })
+          : await api.getIconicSeasonMoment({
+              tmdbId: numericTmdbId,
+              seasonNumber: selectedSeasonNumber,
+              title: details.title,
+              mediaId: canonicalId,
+              imdbId: details.imdbId,
+              seasonName: seasonMeta?.name,
+              year: details.year,
+              status: details.status,
+              manual: true
+            });
+
+      if (iconicRequestSeqRef.current !== seq) return;
+      setIsLoadingIconicMoment(false);
+
+      if (moment && moment.videoId) {
+        const mapped = {
+          videoId: moment.videoId,
+          title: moment.title,
+          quote: moment.quote,
+          character: moment.character,
+          seasonNumber: moment.seasonNumber,
+          mediaType
+        };
+        setAvailableIconicMoment(mapped);
+        setActiveIconicMoment(mapped);
+        setIconicMomentError(null);
+      } else {
+        setActiveIconicMoment(null);
+        setIconicMomentError(
+          mediaType === 'tv'
+            ? `No iconic moment clip found for Season ${selectedSeasonNumber}.`
+            : 'No iconic moment clip found for this title.'
+        );
+      }
+    } catch {
+      if (iconicRequestSeqRef.current !== seq) return;
+      setIsLoadingIconicMoment(false);
+      setActiveIconicMoment(null);
+      setIconicMomentError('Could not load iconic moment right now.');
+    }
   };
 
   const effectiveMoreLikeThis: Array<NormalizedMediaStub & { matchScore?: number; reason?: string; fromSimkl?: boolean }> = useMemo(() => {
@@ -928,7 +1153,7 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
           backgroundImage:
             'radial-gradient(ellipse 80% 50% at 20% 10%, var(--accent-glow) 0%, transparent 64%), linear-gradient(180deg, var(--details-gradient-mid) 0%, var(--details-canvas) 60%, #0d101b 100%)'
         }}
-        className="min-h-screen animate-smooth-in pb-24"
+        className="min-h-screen pb-24"
       >
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 md:px-7 pt-2 sm:pt-3 pb-4">
           <div className="p-1.5 sm:p-2.5 rounded-[22px] sm:rounded-[30px] hero-glass-shell hero-glow-boundary">
@@ -968,41 +1193,25 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
   return (
     <div
       style={cssVars}
-      className="relative isolate title-details-typography text-[#fafaf5] transition-colors duration-500 pb-36 min-h-screen overflow-x-clip animate-smooth-in"
+      className="relative isolate title-details-typography text-[#fafaf5] pb-36 min-h-screen overflow-x-clip"
     >
-      {/* Atmospheric Luminous Canvas Backdrop Layer (prevents flat full-black screen background) */}
+      {/* Atmospheric Luminous Canvas Backdrop Layer (GPU-light gradients, zero fullscreen CSS blur lag) */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         style={{
           backgroundColor: 'var(--details-canvas)',
           backgroundImage:
-            'linear-gradient(180deg, var(--details-gradient-mid) 0%, var(--details-canvas) 58%, #0d101b 100%)'
+            'radial-gradient(ellipse 85% 55% at 16% 10%, var(--accent-glow) 0%, transparent 62%), radial-gradient(ellipse 80% 50% at 86% 24%, var(--accent-secondary-glow) 0%, transparent 64%), radial-gradient(ellipse 90% 60% at 50% 92%, var(--details-gradient-wash) 0%, transparent 72%), linear-gradient(180deg, var(--details-gradient-mid) 0%, var(--details-canvas) 58%, #0d101b 100%)'
         }}
-      >
-        {(backdrop || poster) && (
-          <img
-            src={backdrop || poster}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center opacity-[0.34] blur-[64px] scale-115 saturate-[1.35] brightness-[0.88]"
-          />
-        )}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              'radial-gradient(ellipse 85% 55% at 16% 10%, var(--accent-glow) 0%, transparent 62%), radial-gradient(ellipse 80% 50% at 86% 24%, var(--accent-secondary-glow) 0%, transparent 64%), radial-gradient(ellipse 90% 60% at 50% 92%, var(--details-gradient-wash) 0%, transparent 72%), linear-gradient(180deg, rgba(12, 16, 28, 0.36) 0%, rgba(11, 14, 24, 0.62) 48%, rgba(10, 13, 22, 0.82) 100%)'
-          }}
-        />
-      </div>
+      />
 
       {/* 1. FROSTED GLASS-ENCLOSED HERO SHOWCASE */}
-      <div className="relative z-10 max-w-[1440px] mx-auto px-0 sm:px-6 md:px-7 pt-0 sm:pt-3 pb-3 sm:pb-4">
-        {/* Subtle Outer Ambient Glow (tablet/desktop) */}
+      <div className="relative z-30 max-w-[1440px] mx-auto px-0 sm:px-6 md:px-7 pt-0 sm:pt-3 pb-3 sm:pb-4">
+        {/* Subtle Outer Ambient Glow (tablet/desktop, zero CSS blur filter cost) */}
         <div
           aria-hidden="true"
-          className="hidden sm:block pointer-events-none absolute inset-x-6 -top-1 bottom-0 rounded-[34px] hero-bleed-glow blur-2xl opacity-85 -z-10"
+          className="hidden sm:block pointer-events-none absolute inset-x-4 -top-2 -bottom-2 rounded-[36px] hero-bleed-glow -z-10"
         />
 
         <section
@@ -1013,12 +1222,7 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
           {/* Inner Frosted Glass Frame */}
           <div className="relative w-full rounded-none sm:rounded-[20px] sm:hero-glass-viewport bg-[#090b10] border-0 border-b border-white/[0.08] sm:border sm:border-white/[0.2]">
             {/* Clear Visible Backdrop Stage + Floating Top Bar + Bottom-Left Written Identity */}
-            <div className="relative w-full min-h-[360px] sm:min-h-[430px] md:min-h-[470px] lg:min-h-[510px] rounded-none sm:rounded-t-[20px] overflow-visible flex flex-col justify-between">
-              {/* Luminous Side Glow Blooms Flowing Outward */}
-              <div aria-hidden="true" className="hidden sm:block absolute -left-32 -right-32 top-0 bottom-0 pointer-events-none z-0 overflow-visible">
-                <div className="absolute left-0 top-0 bottom-0 w-64 bg-[var(--accent-glow)] blur-[90px] opacity-85" />
-                <div className="absolute right-0 top-0 bottom-0 w-64 bg-[var(--accent-secondary-glow)] blur-[90px] opacity-85" />
-              </div>
+            <div className="relative z-10 w-full min-h-[360px] sm:min-h-[430px] md:min-h-[470px] lg:min-h-[510px] rounded-none sm:rounded-t-[20px] overflow-hidden flex flex-col justify-between">
 
               {/* High-Visibility Backdrop Artwork */}
               <div aria-hidden="true" className="absolute inset-0 z-[1] overflow-hidden rounded-none sm:rounded-t-[16px]">
@@ -1285,40 +1489,56 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                 </div>
               </div>
 
-              {/* Inline Backdrop Video Player (official trailer or one-time iconic season moment) */}
+              {/* Inline Backdrop Video Player (normal official trailer, season recap, or iconic moment) */}
               <BackdropTrailerPlayer
                 isOpen={isTrailerPlaying}
-                onClose={() => {
-                  setIsTrailerPlaying(false);
-                  setActiveIconicMoment(null);
-                }}
+                onClose={closeBackdropPlayer}
                 title={title}
                 mediaType={mediaType}
                 mediaId={details?.id || mediaId}
                 tmdbId={numericTmdbId}
+                imdbId={details?.imdbId}
+                seasonNumber={undefined}
                 subtitleBadge={
-                  activeIconicMoment
-                    ? activeIconicMoment.mediaType === 'movie'
-                      ? 'Iconic Moment'
-                      : `S${activeIconicMoment.seasonNumber} Iconic Moment`
-                    : 'Trailer'
+                  activeRecapVideo
+                    ? formatSeasonRecapBadge(activeRecapVideo)
+                    : iconicMomentMode
+                      ? mediaType === 'movie'
+                        ? 'Iconic Moment'
+                        : `S${activeIconicMoment?.seasonNumber ?? selectedSeasonNumber} Iconic Moment`
+                      : 'Trailer'
                 }
                 captionText={
-                  activeIconicMoment
-                    ? activeIconicMoment.quote
-                      ? `${activeIconicMoment.quote}${activeIconicMoment.character ? ` — ${activeIconicMoment.character}` : ''}`
-                      : activeIconicMoment.title
-                    : undefined
+                  activeRecapVideo
+                    ? activeRecapVideo.name
+                    : iconicMomentMode && activeIconicMoment
+                      ? activeIconicMoment.quote
+                        ? `${activeIconicMoment.quote}${activeIconicMoment.character ? ` — ${activeIconicMoment.character}` : ''}`
+                        : activeIconicMoment.title
+                      : undefined
                 }
-                autoMuted={Boolean(activeIconicMoment)}
-                initialTrailerKey={activeIconicMoment ? activeIconicMoment.videoId : resolvedTrailerKey}
+                autoMuted={false}
+                externalLoading={iconicMomentMode ? isLoadingIconicMoment : false}
+                externalError={iconicMomentMode ? iconicMomentError : null}
+                fallbackSearchQuery={
+                  iconicMomentMode
+                    ? `${title}${mediaType === 'tv' ? ` season ${selectedSeasonNumber}` : ''} iconic scene`
+                    : `${title} official trailer`
+                }
+                initialTrailerKey={
+                  activeRecapVideo
+                    ? activeRecapVideo.key
+                    : iconicMomentMode
+                      ? activeIconicMoment?.videoId || null
+                      : resolvedTrailerKey || null
+                }
                 className="rounded-none sm:rounded-t-[20px]"
               />
             </div>
 
-            {/* Bottom Inline Frosted Controls Rail */}
-            <div className="relative z-20 hero-controls-rail rounded-none sm:rounded-b-[20px] px-4 sm:px-7 md:px-8 py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
-              <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 min-w-0">
+            {/* Bottom Inline Frosted Controls Rail (higher z-30 so popovers float cleanly above both video player & content below) */}
+            <div className="relative z-30 hero-controls-rail rounded-none sm:rounded-b-[20px] px-4 sm:px-7 md:px-8 py-3 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
+              <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={handlePrimaryWatch}
@@ -1349,22 +1569,69 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                   }}
                 />
 
-                {(resolvedTrailerKey || numericTmdbId) && (
+                {(resolvedTrailerKey || seasonAddonTrailerKey || numericTmdbId || details?.imdbId) && (
                   <button
                     type="button"
+                    data-testid="hero-trailer-btn"
                     onClick={handleToggleSeriesTrailer}
                     className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 min-h-[40px] sm:min-h-[42px] rounded-xl border text-xs sm:text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                      isTrailerPlaying
+                      isPlayingOfficialTrailer
                         ? 'bg-white text-zinc-950 border-white font-bold'
                         : 'bg-white/12 hover:bg-white/20 border-white/20 text-white'
                     }`}
                   >
-                    {isTrailerPlaying ? (
+                    {isPlayingOfficialTrailer ? (
                       <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                     ) : (
                       <Film className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--details-accent-bright)] shrink-0" />
                     )}
-                    <span>{isTrailerPlaying ? 'Stop' : 'Trailer'}</span>
+                    <span>{isPlayingOfficialTrailer ? 'Stop Trailer' : 'Trailer'}</span>
+                  </button>
+                )}
+
+                {mediaType === 'tv' && primarySeasonRecap && (
+                  <button
+                    type="button"
+                    data-testid="hero-season-recap-btn"
+                    onClick={() => handlePlaySeasonRecap(primarySeasonRecap)}
+                    title={primarySeasonRecap.name}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 min-h-[40px] sm:min-h-[42px] rounded-xl border text-xs sm:text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+                      isTrailerPlaying && activeRecapVideo?.key === primarySeasonRecap.key
+                        ? 'bg-white text-zinc-950 border-white font-bold'
+                        : 'bg-white/10 hover:bg-white/20 border-white/18 text-white'
+                    }`}
+                  >
+                    {isTrailerPlaying && activeRecapVideo?.key === primarySeasonRecap.key ? (
+                      <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current text-[var(--details-accent-bright)] shrink-0" />
+                    )}
+                    <span>
+                      {isTrailerPlaying && activeRecapVideo?.key === primarySeasonRecap.key
+                        ? 'Stop Recap'
+                        : formatSeasonRecapLabel(primarySeasonRecap)}
+                    </span>
+                  </button>
+                )}
+
+                {(numericTmdbId || details?.imdbId || details?.title) && (
+                  <button
+                    type="button"
+                    data-testid="hero-iconic-moment-btn"
+                    onClick={handleToggleIconicMoment}
+                    title={availableIconicMoment?.title || 'Watch Iconic Moment'}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 min-h-[40px] sm:min-h-[42px] rounded-xl border text-xs sm:text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+                      isPlayingIconic
+                        ? 'bg-white text-zinc-950 border-white font-bold'
+                        : 'bg-white/10 hover:bg-white/20 border-white/18 text-white'
+                    }`}
+                  >
+                    {isPlayingIconic ? (
+                      <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[var(--details-accent-bright)] shrink-0" />
+                    )}
+                    <span>{isPlayingIconic ? 'Stop Moment' : 'Iconic Moment'}</span>
                   </button>
                 )}
 
@@ -1383,7 +1650,7 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                   </button>
 
                   {showHeroRatingMenu && (
-                    <div className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2 w-64 rounded-2xl bg-[#11131a]/95 backdrop-blur-xl border border-white/20 shadow-2xl p-3.5 z-50 flex flex-col gap-2.5 animate-smooth-in">
+                    <div className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2 w-64 rounded-2xl bg-[#11131a]/98 border border-white/20 shadow-2xl p-3.5 z-50 flex flex-col gap-2.5">
                       <div className="flex items-center justify-between text-xs font-semibold text-zinc-300">
                         <span>Your Rating</span>
                         <span className="font-mono tabular-nums" style={{ color: 'var(--details-accent-bright)' }}>
@@ -1448,7 +1715,7 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                   </button>
 
                   {showCollectionsMenu && (
-                    <div className="absolute right-0 bottom-full mb-2 w-60 rounded-2xl bg-[#11131a]/95 backdrop-blur-xl border border-white/20 shadow-2xl p-2 z-50 flex flex-col gap-1 animate-smooth-in">
+                    <div className="absolute right-0 bottom-full mb-2 w-60 rounded-2xl bg-[#11131a]/98 border border-white/20 shadow-2xl p-2 z-50 flex flex-col gap-1">
                       <span className="text-xs font-semibold text-zinc-400 px-2.5 py-1">
                         Save to Collection
                       </span>
@@ -1653,6 +1920,42 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                 </div>
               )}
 
+              {seasonRecaps.length > 0 && (
+                <div
+                  data-testid="season-recap-bar"
+                  className="pt-1 flex flex-wrap items-center gap-2"
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400 mr-1">
+                    Season Recap{recapAddonName ? ` · ${recapAddonName}` : ''}
+                  </span>
+                  {seasonRecaps.map(recap => {
+                    const isPlayingThisRecap =
+                      isTrailerPlaying && activeRecapVideo?.key === recap.key;
+                    return (
+                      <button
+                        key={recap.key}
+                        type="button"
+                        onClick={() => handlePlaySeasonRecap(recap)}
+                        title={recap.name}
+                        aria-pressed={isPlayingThisRecap}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-semibold border transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                          isPlayingThisRecap
+                            ? 'bg-white text-zinc-950 border-white font-bold'
+                            : 'bg-white/[0.06] hover:bg-white/[0.14] border-white/15 text-zinc-100'
+                        }`}
+                      >
+                        {isPlayingThisRecap ? (
+                          <X className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <Play className="w-3 h-3 fill-current text-[var(--details-accent-bright)] shrink-0" />
+                        )}
+                        <span>{formatSeasonRecapLabel(recap)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {selectedSeasonOverview && (
                 <div className="pt-1 max-w-3xl">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400 mb-1">
@@ -1689,18 +1992,26 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                 </div>
               )}
 
-            {/* Horizontal Episodes Carousel */}
+            {/* Vertical Episodes List Skeleton (matches loaded row height so switching seasons never jumps scroll) */}
             {isLoadingSeason ? (
-              <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
-                {[1, 2, 3, 4].map(n => (
+              <div className="flex flex-col gap-3.5">
+                {Array.from({ length: Math.min(10, Math.max(6, selectedSeasonSummary?.episodeCount || 8)) }).map((_, idx) => (
                   <div
-                    key={n}
-                    className="flex-none w-[285px] sm:w-[315px] rounded-2xl bg-white/[0.04] animate-pulse border border-white/[0.06] overflow-hidden"
+                    key={idx}
+                    className="w-full rounded-2xl border border-white/[0.08] bg-zinc-900/75 p-3.5 sm:p-4 flex items-center justify-between gap-4 animate-pulse"
                   >
-                    <div className="aspect-video w-full bg-white/[0.05]" />
-                    <div className="p-4 space-y-2">
-                      <div className="h-4 w-2/3 rounded bg-white/[0.07]" />
-                      <div className="h-3 w-full rounded bg-white/[0.05]" />
+                    <div className="flex items-center gap-3.5 flex-1 min-w-0">
+                      <div className="w-8 h-6 rounded bg-white/[0.06] shrink-0" />
+                      <div className="aspect-video w-[140px] sm:w-[180px] rounded-xl bg-white/[0.06] shrink-0" />
+                      <div className="flex-1 space-y-2 min-w-0">
+                        <div className="h-3 w-28 rounded bg-white/[0.06]" />
+                        <div className="h-4 w-56 max-w-full rounded bg-white/[0.08]" />
+                        <div className="h-3 w-full max-w-md rounded bg-white/[0.05]" />
+                      </div>
+                    </div>
+                    <div className="hidden sm:flex items-center gap-2.5 shrink-0">
+                      <div className="h-9 w-20 rounded-xl bg-white/[0.08]" />
+                      <div className="h-9 w-9 rounded-xl bg-white/[0.06]" />
                     </div>
                   </div>
                 ))}
@@ -1724,10 +2035,10 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                   return (
                     <div
                       key={ep.id}
-                      className={`group/ep relative w-full rounded-2xl border backdrop-blur-2xl transition-all duration-300 p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl ${
+                      className={`group/ep relative w-full rounded-2xl border transition-colors duration-200 p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg ${
                         isEpWatched
-                          ? 'bg-zinc-900/90 border-white/40 ring-1 ring-white/20'
-                          : 'bg-zinc-900/75 border-white/15 hover:border-white/30 hover:bg-zinc-900/90'
+                          ? 'bg-zinc-900/95 border-white/40 ring-1 ring-white/20'
+                          : 'bg-[#10131c]/92 border-white/14 hover:border-white/30 hover:bg-[#141824]'
                       }`}
                     >
                       <button
@@ -1752,19 +2063,19 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                             aspectRatio="backdrop"
                             mediaType="episode"
                             title={ep.title}
-                            className="w-full h-full object-cover group-hover/ep:scale-105 transition-transform duration-500 ease-out"
+                            className="w-full h-full object-cover group-hover/ep:scale-105 transition-transform duration-300 ease-out"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
 
                           <span
                             aria-hidden="true"
-                            className="absolute inset-0 m-auto w-10 h-10 rounded-full bg-white text-black flex items-center justify-center opacity-0 group-hover/ep:opacity-100 transition-opacity duration-300 shadow-xl transform group-hover/ep:scale-110"
+                            className="absolute inset-0 m-auto w-10 h-10 rounded-full bg-white text-black flex items-center justify-center opacity-0 group-hover/ep:opacity-100 transition-opacity duration-200 shadow-xl"
                           >
                             <Play className="w-4 h-4 fill-current ml-0.5" />
                           </span>
 
                           {ep.runtime ? (
-                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur-md text-[10px] font-mono font-bold text-zinc-200">
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/85 text-[10px] font-mono font-bold text-zinc-200">
                               {ep.runtime}m
                             </span>
                           ) : null}

@@ -243,7 +243,7 @@ export const CatalogPickerModal: React.FC<CatalogPickerModalProps> = ({
     if (!onSelectTitles) return;
     const picked = previewItems.filter(i => selectedTitleIds.has(i.id));
     if (picked.length === 0) return;
-    onSelectTitles(picked, activeCatalog?.displayName || 'Xperience Catalog');
+    onSelectTitles(picked, activeCatalog?.displayName || 'Curated Catalog');
     onClose();
   };
 
@@ -261,7 +261,7 @@ export const CatalogPickerModal: React.FC<CatalogPickerModalProps> = ({
         <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#0f1017]">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold font-display text-white">
-              {title || (mode === 'titles' ? 'Pick Titles from Xperience Catalogs' : 'Select Xperience Catalog')}
+              {title || (mode === 'titles' ? 'Pick Titles from Catalogs' : 'Select Catalog')}
             </h2>
             <p className="text-xs text-stone-400">
               {subtitle || 'Browse Root Group → Folder → Catalog → Titles without altering source definitions'}
@@ -325,7 +325,7 @@ export const CatalogPickerModal: React.FC<CatalogPickerModalProps> = ({
             {loadingTree ? (
               <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-400">
                 <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-                <span className="text-xs">Loading Xperience hierarchy...</span>
+                <span className="text-xs">Loading hubs &amp; collections...</span>
               </div>
             ) : searchQuery.trim() ? (
               <div className="space-y-2">
@@ -712,7 +712,7 @@ export const CatalogPickerModal: React.FC<CatalogPickerModalProps> = ({
               </div>
             ) : previewItems.length === 0 ? (
               <div className="p-6 rounded-xl bg-white/[0.02] border border-white/10 text-xs text-stone-400 text-center">
-                No items returned by Xperience for this catalog.
+                No items returned for this catalog.
               </div>
             ) : (
               <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">

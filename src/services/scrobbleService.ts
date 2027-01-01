@@ -1,6 +1,48 @@
 import { getTokenData, getEffectiveServiceConfig, universalHttp } from './accountsAuth.js';
 import { api } from './api.js';
 
+export const BINGECAT_SYNC_STORAGE_KEY = 'pineapple_token_bingecat';
+export const BINGECAT_DEFAULT_PROFILE_ID = '50312';
+
+export interface BingecatSyncConfig {
+  access_token?: string;
+  client_id?: string;
+  profile_id?: string;
+  connected_at?: string;
+}
+
+export function getBingecatSyncConfig(): BingecatSyncConfig {
+  try {
+    const raw = localStorage.getItem(BINGECAT_SYNC_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      access_token: typeof parsed?.access_token === 'string' ? parsed.access_token : undefined,
+      client_id: typeof parsed?.client_id === 'string' ? parsed.client_id : undefined,
+      profile_id: typeof parsed?.profile_id === 'string' && parsed.profile_id.trim()
+        ? parsed.profile_id.trim()
+        : BINGECAT_DEFAULT_PROFILE_ID,
+      connected_at: typeof parsed?.connected_at === 'string' ? parsed.connected_at : undefined
+    };
+  } catch {
+    return { profile_id: BINGECAT_DEFAULT_PROFILE_ID };
+  }
+}
+
+export function saveBingecatSyncConfig(config: Partial<BingecatSyncConfig>) {
+  const existing = getBingecatSyncConfig();
+  const merged: BingecatSyncConfig = {
+    ...existing,
+    ...config,
+    profile_id: config.profile_id?.trim() || existing.profile_id || BINGECAT_DEFAULT_PROFILE_ID,
+    connected_at: existing.connected_at || new Date().toISOString()
+  };
+  localStorage.setItem(BINGECAT_SYNC_STORAGE_KEY, JSON.stringify(merged));
+}
+
+export function clearBingecatSyncConfig() {
+  localStorage.removeItem(BINGECAT_SYNC_STORAGE_KEY);
+}
+
 export interface ScrobbleEventParams {
   mediaId: string;
   title: string;
@@ -48,7 +90,13 @@ class ScrobbleService {
       const trakt = getTokenData('trakt');
       const simkl = getTokenData('simkl');
       const wetrakr = getTokenData('wetrakr');
-      return Boolean(trakt.access_token || simkl.access_token || wetrakr.access_token);
+      const bingecat = getBingecatSyncConfig();
+      return Boolean(
+        trakt.access_token ||
+        simkl.access_token ||
+        wetrakr.access_token ||
+        (bingecat.access_token && bingecat.client_id)
+      );
     } catch {
       return false;
     }
@@ -139,6 +187,7 @@ class ScrobbleService {
       const trakt = getTokenData('trakt');
       const simkl = getTokenData('simkl');
       const wetrakr = getTokenData('wetrakr');
+      const bingecat = getBingecatSyncConfig();
 
       const matchTmdb = params.mediaId?.match(/tmdb-(movie|tv)-(\d+)/) || params.mediaId?.match(/(\d+)$/);
       const numericTmdbId = matchTmdb ? parseInt(matchTmdb[matchTmdb.length - 1], 10) : undefined;
@@ -157,7 +206,10 @@ class ScrobbleService {
         clientTokens: {
           trakt: trakt.access_token,
           simkl: simkl.access_token,
-          wetrakr: wetrakr.access_token
+          wetrakr: wetrakr.access_token,
+          bingecat: bingecat.access_token,
+          bingecatClientId: bingecat.client_id,
+          bingecatProfileId: bingecat.profile_id || BINGECAT_DEFAULT_PROFILE_ID
         }
       }).catch(() => {});
 
@@ -267,21 +319,22 @@ class ScrobbleService {
           };
         }
 
+        const wetrakrCfg = getEffectiveServiceConfig('wetrakr');
+        const wetrakrHeaders: Record<string, string> = {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${wetrakr.access_token}`,
+          ...(wetrakrCfg.clientId ? { 'wetrakr-api-key': wetrakrCfg.clientId } : {})
+        };
+
         universalHttp(`https://api.wetrakr.com/scrobble/${wetrakrAction}`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${wetrakr.access_token}`
-          },
+          headers: wetrakrHeaders,
           body: JSON.stringify(payload)
         }).catch(() => {
           if (action === 'stop' || progress >= 80) {
             universalHttp('https://api.wetrakr.com/sync/history', {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${wetrakr.access_token}`
-              },
+              headers: wetrakrHeaders,
               body: JSON.stringify(
                 isMovie
                   ? { movies: [{ title: params.title, ids: numericTmdbId ? { tmdb: numericTmdbId } : {}, watched_at: new Date().toISOString() }] }
@@ -303,6 +356,42 @@ class ScrobbleService {
             }).catch(() => {});
           }
         });
+      }
+
+      if (
+        bingecat.access_token &&
+        bingecat.client_id &&
+        numericTmdbId &&
+        (action === 'stop' || progress >= 80)
+      ) {
+        const profileId = (bingecat.profile_id || BINGECAT_DEFAULT_PROFILE_ID).trim();
+        const watchedAt = new Date().toISOString();
+        const bcPayload = isMovie
+          ? { movies: [{ ids: { tmdb: numericTmdbId }, watched_at: watchedAt }] }
+          : {
+              shows: [
+                {
+                  ids: { tmdb: numericTmdbId },
+                  seasons: [
+                    {
+                      number: params.seasonNumber || 1,
+                      episodes: [{ number: params.episodeNumber || 1, watched_at: watchedAt }]
+                    }
+                  ]
+                }
+              ]
+            };
+        universalHttp(`https://bingecat.com/api/v1/profiles/${encodeURIComponent(profileId)}/sync/history`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${bingecat.access_token}`,
+            'bingecat-api-key': bingecat.client_id,
+            'bingecat-api-version': '1'
+          },
+          body: JSON.stringify(bcPayload)
+        }).catch(() => {});
       }
     } catch (err) {
       console.warn('[ScrobbleService] Dispatch warning:', err);

@@ -409,11 +409,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }
 
         if (!isBackground && forceRefresh && configChanged) {
-          onShowToast?.('Homepage synced with latest Xperience configuration');
+          onShowToast?.('Homepage synced with latest configuration');
         }
       } catch (err: any) {
         if (runId === loadRunRef.current && !isBackground) {
-          setCatalogError(err?.message || 'Failed to sync Xperience homepage configuration');
+          setCatalogError(err?.message || 'Failed to sync homepage configuration');
         }
       } finally {
         syncInFlightRef.current = false;
@@ -943,15 +943,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
         density: 'comfortable'
       },
       {
-        id: 'home-event-hub',
-        kind: 'event-hub',
+        id: 'home-watch-next',
+        kind: 'watch-next',
         enabled: true,
         pinned: false,
         featured: false,
-        displayTitle: 'Event Hub',
-        subtitle: 'Live releases, premieres, and upcoming schedule',
-        cardStyle: 'spotlight',
-        visibleCount: 12,
+        displayTitle: 'Watch Next',
+        subtitle: 'Next episodes and active series',
+        cardStyle: 'landscape',
+        visibleCount: 20,
         density: 'comfortable'
       },
       {
@@ -966,28 +966,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
         visibleCount: 20,
         density: 'comfortable'
       },
+      ...xperienceRows,
       {
-        id: 'home-watch-next',
-        kind: 'watch-next',
+        id: 'home-event-hub',
+        kind: 'event-hub',
         enabled: true,
         pinned: false,
         featured: false,
-        displayTitle: 'Watch Next',
-        subtitle: 'Next episodes and active series',
-        cardStyle: 'landscape',
-        visibleCount: 20,
-        density: 'comfortable'
-      },
-      {
-        id: 'home-recently-watched',
-        kind: 'recently-watched',
-        enabled: true,
-        pinned: false,
-        featured: false,
-        displayTitle: 'Recently Watched',
-        subtitle: 'Your recent playback history',
-        cardStyle: 'landscape',
-        visibleCount: 20,
+        displayTitle: 'Event Hub',
+        subtitle: 'Live releases, premieres, and upcoming schedule',
+        cardStyle: 'spotlight',
+        visibleCount: 12,
         density: 'comfortable'
       },
       {
@@ -1002,17 +991,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
         visibleCount: 20,
         density: 'comfortable'
       },
-      ...xperienceRows,
       {
-        id: 'home-recommendations',
-        kind: 'recommendations',
+        id: 'home-recently-watched',
+        kind: 'recently-watched',
         enabled: true,
         pinned: false,
         featured: false,
-        displayTitle: 'Recommended For You',
-        subtitle: 'Based on your watch activity',
+        displayTitle: 'Recently Watched',
+        subtitle: 'Your recent playback history',
         cardStyle: 'landscape',
-        visibleCount: 16,
+        visibleCount: 20,
         density: 'comfortable'
       }
     ];
@@ -1103,7 +1091,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             id: row.catalogSource.catalogId,
             type: row.catalogSource.type,
             name: row.catalogSource.originalName || row.displayTitle,
-            groupLabel: row.subtitle || 'Xperience Catalog',
+            groupLabel: row.subtitle || 'Curated Catalog',
             genre: row.catalogSource.genre
           });
         }
@@ -1237,7 +1225,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const payload = {
       path: seeAllRoute,
       title: displayTitle || `${cfg.name} — ${typeLabel}`,
-      subtitle: `Xperience Home · ${typeLabel} · ${cfg.id}`,
+      subtitle: `Curated Home · ${typeLabel} · ${cfg.id}`,
       items,
       backTo: '/'
     };
@@ -1452,7 +1440,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         getCatalogItems={getHomeHeroCatalogItems}
         fallbackEyebrow="Featured Today"
         fallbackTitle="Pineapple+ Streaming"
-        fallbackSubtitle="Stream featured releases, trending titles, and Xperience Home catalogs with Nuvio sync."
+        fallbackSubtitle="Stream featured releases, trending titles, and curated Home catalogs with Nuvio sync."
         trackingMap={trackingMap}
         onSelectMedia={handleSelect}
         onWatchNow={handleWatchNow}
@@ -1581,7 +1569,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="mx-3.5 sm:mx-7 p-3.5 rounded-2xl bg-white/[0.04] border border-white/15 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs text-zinc-200">
             <AlertCircle className="w-4 h-4 text-zinc-300 shrink-0" />
-            <span>Live Xperience sync unavailable ({liveSyncError}). Showing last local configuration.</span>
+            <span>Live catalog sync unavailable ({liveSyncError}). Showing last local configuration.</span>
           </div>
           <button
             type="button"
@@ -1617,10 +1605,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="mx-3.5 sm:mx-7 p-8 rounded-2xl bg-[#0c0d13] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base sm:text-lg font-bold font-display text-white">
-              No Xperience Home rows are currently enabled
+              No Home rows are currently enabled
             </h2>
             <p className="text-xs sm:text-sm text-stone-400">
-              Your live Xperience Home configuration currently contains 0 rows. Enable rows or collections in Xperience and refresh, or browse all groups directly.
+              Your live Home configuration currently contains 0 rows. Enable rows or collections and refresh, or browse all hubs directly.
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -1802,72 +1790,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             );
           }
 
-          // 1c. My List
+          // 1c. My List (shown when watchlist has saved items)
           if (row.kind === 'my-list') {
-            if (myListItems.length === 0) {
-              const emptyBackdrop =
-                upcomingItems[0]?.backdropUrl ||
-                heroCatalogItems[0]?.nativeBackdropUrl ||
-                heroCatalogItems[0]?.backdropUrl ||
-                '';
-              return (
-                <section key={row.id} className="w-full px-3.5 sm:px-7 py-2.5">
-                  <div className="p-1 sm:p-1.5 rounded-[20px] sm:rounded-[24px] hero-glass-shell">
-                    <div className="relative rounded-[15px] sm:rounded-[18px] overflow-hidden bg-[#08090f] border border-white/[0.12]">
-                      {emptyBackdrop && (
-                        <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden">
-                          <MediaImage
-                            src={emptyBackdrop}
-                            alt=""
-                            aspectRatio="backdrop"
-                            disableCustomPattern
-                            className="!aspect-auto w-full h-full object-cover object-center opacity-45 brightness-[0.92] saturate-[1.08]"
-                          />
-                          <div
-                            className="absolute inset-0"
-                            style={{
-                              background:
-                                'linear-gradient(90deg, rgba(6,7,11,0.94) 0%, rgba(6,7,11,0.78) 55%, rgba(6,7,11,0.64) 100%)'
-                            }}
-                          />
-                        </div>
-                      )}
-                      <div className="relative z-10 px-4 sm:px-6 py-4 sm:py-5 flex flex-wrap items-center justify-between gap-4">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-300 font-semibold">
-                            <Bookmark className="w-3.5 h-3.5 shrink-0" />
-                            <span>Personal Queue</span>
-                          </div>
-                          <h2 className="text-base sm:text-lg font-bold font-display text-white">
-                            {row.displayTitle || 'My List'}
-                          </h2>
-                          <p className="text-xs sm:text-sm text-stone-300 max-w-xl">
-                            Save movies and series from any row or details page to keep your watchlist synced here.
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => navigate('/discover')}
-                            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            <span>Explore Discover</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigate('/watchlist')}
-                            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            <span>Open Watchlist</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              );
-            }
+            if (myListItems.length === 0) return null;
             const filteredMyList = sortCatalog(filterHomeItems(myListItems), homeFilter.sort);
             if (filteredMyList.length === 0 && homeActiveFilterCount > 0) return null;
             return (
@@ -1911,63 +1836,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             );
           }
 
-          // 1e. Recently Watched
+          // 1e. Recently Watched (shown when watch history has entries)
           if (row.kind === 'recently-watched') {
-            if (recentlyWatchedItems.length === 0) {
-              if (homeActiveFilterCount > 0) return null;
-              const historyBackdrop =
-                upcomingItems[1]?.backdropUrl ||
-                upcomingItems[0]?.backdropUrl ||
-                heroCatalogItems[1]?.nativeBackdropUrl ||
-                heroCatalogItems[0]?.backdropUrl ||
-                '';
-              return (
-                <section key={row.id} className="w-full px-3.5 sm:px-7 py-2">
-                  <div className="relative rounded-2xl overflow-hidden bg-[#090a10] border border-white/[0.1]">
-                    {historyBackdrop && (
-                      <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden">
-                        <MediaImage
-                          src={historyBackdrop}
-                          alt=""
-                          aspectRatio="backdrop"
-                          disableCustomPattern
-                          className="!aspect-auto w-full h-full object-cover object-center opacity-35"
-                        />
-                        <div
-                          className="absolute inset-0"
-                          style={{
-                            background:
-                              'linear-gradient(90deg, rgba(6,7,11,0.95) 0%, rgba(6,7,11,0.82) 60%, rgba(6,7,11,0.72) 100%)'
-                          }}
-                        />
-                      </div>
-                    )}
-                    <div className="relative z-10 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-300 font-semibold">
-                          <History className="w-3 h-3 shrink-0" />
-                          <span>Activity Log</span>
-                        </div>
-                        <h2 className="text-sm sm:text-base font-bold font-display text-white">
-                          {row.displayTitle || 'Recently Watched'}
-                        </h2>
-                        <p className="text-xs text-stone-300">
-                          Movies and episodes you finish or log will appear here automatically.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => navigate('/history')}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <span>Watch History</span>
-                        <ChevronRight className="w-3.5 h-3.5 text-zinc-300" />
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              );
-            }
+            if (recentlyWatchedItems.length === 0) return null;
             const filteredRecently = sortCatalog(filterHomeItems(recentlyWatchedItems), homeFilter.sort);
             if (filteredRecently.length === 0) return null;
             return (
@@ -2205,7 +2076,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               type: src.type,
               name: src.originalName || row.displayTitle,
               group: src.groupSlug,
-              groupLabel: row.subtitle || 'Xperience Catalog',
+              groupLabel: row.subtitle || 'Curated Catalog',
               genre: src.genre
             };
 

@@ -38,8 +38,8 @@ android {
         applicationId "com.pineapple.nuvio"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode((project.findProperty("PINEAPPLE_VERSION_CODE") ?: System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger())
-        versionName(project.findProperty("PINEAPPLE_VERSION_NAME") ?: System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0")
+        versionCode(((project.findProperty("PINEAPPLE_VERSION_CODE") ?: System.getenv("ANDROID_VERSION_CODE") ?: "1").toString().trim() ?: "1").toInteger())
+        versionName(((project.findProperty("PINEAPPLE_VERSION_NAME") ?: System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0").toString().trim() ?: "1.0.0"))
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'

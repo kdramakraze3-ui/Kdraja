@@ -8,6 +8,8 @@ import {
   XPERIENCE_MANIFEST_URL
 } from './addons.js';
 import { NormalizedMediaStub } from './types.js';
+import { isAiRecommendationCatalog, isBecauseYouWatchedCatalog } from '../shared/bingecatUtils.js';
+export { isBecauseYouWatchedCatalog, isAiRecommendationCatalog };
 
 export type XperienceCatalogGroupId =
   | 'featured'
@@ -42,14 +44,6 @@ export interface XperienceCatalogDescriptor {
   manifestOrder: number;
   genre?: string | null;
   widgetId?: string;
-}
-
-export function isBecauseYouWatchedCatalog(
-  c: Pick<XperienceCatalogDescriptor, 'id' | 'name' | 'addonId'>
-): boolean {
-  const isBingecat = c.addonId === BINGECAT_ADDON_ID || /^aicat_/i.test(c.id);
-  if (!isBingecat) return false;
-  return /^aicat_because_watched_home_/i.test(c.id) || /^because\s+you\s+watched\b/i.test((c.name || '').trim());
 }
 
 export interface XperienceCollectionSearchHit {
@@ -334,9 +328,14 @@ class XperienceCatalogsService {
           const hasNonOptionalExtra =
             extraArr.some(e => e?.isRequired === true && !(e?.name === 'genre' && genres.length === 0)) ||
             extraRequired.some(name => !(name === 'genre' && genres.length === 0));
+          const isAiRec = isAiRecommendationCatalog({
+            id: String(c.id),
+            name: String(c.name || c.id),
+            addonId: opts.addonId
+          });
           const discoverOnly = Boolean(c.discoverOnly ?? c.discover_only);
           const explicitShowInHome = typeof c.showInHome === 'boolean' ? c.showInHome : undefined;
-          const isHomeCatalog = discoverOnly
+          const isHomeCatalog = isAiRec || discoverOnly
             ? false
             : explicitShowInHome !== undefined
             ? explicitShowInHome
@@ -423,7 +422,9 @@ class XperienceCatalogsService {
     catalogs: XperienceCatalogDescriptor[];
   }> {
     const allCatalogs = await this.getManifestCatalogs(forceRefresh);
-    const homeCatalogs = allCatalogs.filter(c => c.isHomeCatalog && !isBecauseYouWatchedCatalog(c));
+    const homeCatalogs = allCatalogs.filter(
+      c => c.isHomeCatalog && !isBecauseYouWatchedCatalog(c) && !isAiRecommendationCatalog(c)
+    );
     return {
       totalCatalogs: allCatalogs.length,
       homeCatalogCount: homeCatalogs.length,
@@ -521,35 +522,9 @@ class XperienceCatalogsService {
     return { ...res, catalog: descriptor };
   }
 
-  async searchCollections(query: string): Promise<XperienceCollectionSearchHit[]> {
-    const q = query.trim();
-    if (!q) return [];
-    const cacheKey = q.toLowerCase();
-    const cached = this.searchCache.get(cacheKey);
-    if (cached && cached.expiry > Date.now()) {
-      return cached.items;
-    }
-
-    const baseUrl = getActiveXperienceBaseUrl();
-    const url = `${baseUrl}/catalog/movie/xperience.search.collections/search=${encodeURIComponent(q)}.json`;
-    const data = await fetchJsonWithTimeout<{ metas?: any[] }>(url, 6500);
-    const hits: XperienceCollectionSearchHit[] = (Array.isArray(data?.metas) ? data.metas : [])
-      .filter(m => m?.id && m?.name)
-      .map(m => ({
-        id: String(m.id),
-        type: m.type === 'series' ? 'series' : 'movie',
-        name: String(m.name),
-        posterUrl: isUsableExternalImage(m.posterFallback)
-          ? m.posterFallback
-          : isUsableExternalImage(m.poster)
-          ? m.poster
-          : '',
-        description: String(m.description || ''),
-        itemCountLabel: m.releaseInfo ? `${m.releaseInfo} titles` : undefined
-      }));
-
-    this.searchCache.set(cacheKey, { items: hits, expiry: Date.now() + 10 * 60 * 1000 });
-    return hits;
+  async searchCollections(_query: string): Promise<XperienceCollectionSearchHit[]> {
+    // New Xperience apple eniP addon does not provide a collections catalog
+    return [];
   }
 
   async getCollectionMeta(collectionId: string): Promise<{

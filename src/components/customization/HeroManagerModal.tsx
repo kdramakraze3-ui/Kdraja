@@ -694,7 +694,7 @@ export const HeroManagerModal: React.FC<HeroManagerModalProps> = ({
                     Manual Hero Slides ({slides.length})
                   </h3>
                   <p className="text-xs text-stone-400">
-                    Drag or use arrows to reorder slides. Pick any movie or series from Xperience catalogs.
+                    Drag or use arrows to reorder slides. Pick any movie or series from Curated catalogs.
                   </p>
                 </div>
 

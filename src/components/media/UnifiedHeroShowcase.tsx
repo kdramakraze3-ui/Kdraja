@@ -541,7 +541,10 @@ export const UnifiedHeroShowcase: React.FC<UnifiedHeroShowcaseProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => setIsTrailerOpen(prevOpen => !prevOpen)}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setIsTrailerOpen(prevOpen => !prevOpen);
+                      }}
                       aria-label={isTrailerOpen ? 'Stop trailer' : 'Watch trailer'}
                       title={isTrailerOpen ? 'Stop trailer' : 'Trailer'}
                       className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 min-w-[44px] min-h-[44px] sm:min-h-[42px] sm:min-w-0 px-0 sm:px-4 py-2 rounded-xl active:scale-[0.97] text-xs sm:text-sm font-semibold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
@@ -642,6 +645,7 @@ export const UnifiedHeroShowcase: React.FC<UnifiedHeroShowcaseProps> = ({
               mediaType={item.mediaType === 'tv' ? 'tv' : 'movie'}
               mediaId={item.id}
               tmdbId={item.tmdbId}
+              imdbId={item.imdbId}
               className="rounded-none sm:rounded-[22px]"
             />
           )}

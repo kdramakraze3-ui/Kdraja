@@ -383,7 +383,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </div>
       )}
 
-      {/* Matching Xperience Hubs & Folders */}
+      {/* Matching Curated Hubs & Folders */}
       {matchingCatalogDestinations.length > 0 && (
         <section className="mb-6">
           <div className="flex items-center justify-between mb-2.5">

@@ -1,5 +1,6 @@
 import { NormalizedMediaStub } from './index.js';
 import { SortOption } from '../utils/catalogSort.js';
+import { isAiRecommendationCatalog } from '../../shared/bingecatUtils.js';
 
 export type RowCardStyle =
   | 'landscape'
@@ -287,6 +288,18 @@ export function normalizePageLayoutConfig(
   };
 }
 
+function isHomeAiExcludedRow(row: RowConfig): boolean {
+  if (row.kind === 'recommendations') return true;
+  if (row.kind === 'xperience-catalog' && row.catalogSource) {
+    return isAiRecommendationCatalog({
+      id: row.catalogSource.catalogId,
+      name: row.catalogSource.originalName || row.displayTitle,
+      type: row.catalogSource.type
+    });
+  }
+  return false;
+}
+
 /**
  * Reconciles any saved local layout with newer Xperience Home configuration so that
  * additions, removals, reorders, title/description edits, visibility changes, and
@@ -298,25 +311,48 @@ export function reconcilePageLayoutWithXperience(
 ): PageLayoutConfig {
   const utilityTopKinds: RowKind[] = [
     'continue-watching',
-    'event-hub',
-    'my-list',
     'watch-next',
-    'recently-watched',
-    'upcoming'
+    'my-list'
   ];
+  const utilityBottomKinds: RowKind[] = [
+    'event-hub',
+    'upcoming',
+    'recently-watched'
+  ];
+  const isHomeScope = xperienceDefault.scopeKey === 'home';
 
-  if (!xperienceDefault.sourceSignature) return persisted;
+  const sanitizeHomeRows = (rows: RowConfig[]): RowConfig[] =>
+    isHomeScope ? rows.filter(r => !isHomeAiExcludedRow(r)) : rows;
+
+  if (!xperienceDefault.sourceSignature) {
+    const cleaned = sanitizeHomeRows(persisted.rows);
+    return cleaned.length !== persisted.rows.length
+      ? { ...persisted, rows: sortRowsWithPinned(cleaned), updatedAt: new Date().toISOString() }
+      : persisted;
+  }
+
   if (persisted.sourceSignature === xperienceDefault.sourceSignature) {
-    if (xperienceDefault.scopeKey === 'home') {
-      const existingKinds = new Set(persisted.rows.map(r => r.kind));
+    if (isHomeScope) {
+      const cleanedRows = sanitizeHomeRows(persisted.rows);
+      const existingKinds = new Set(cleanedRows.map(r => r.kind));
       const missingTop = utilityTopKinds
         .filter(kind => !existingKinds.has(kind))
         .map(kind => xperienceDefault.rows.find(r => r.kind === kind))
         .filter((r): r is RowConfig => Boolean(r));
-      if (missingTop.length > 0) {
-        const cwIdx = persisted.rows.findIndex(r => r.kind === 'continue-watching');
-        const nextRows = [...persisted.rows];
-        nextRows.splice(cwIdx >= 0 ? cwIdx + 1 : 0, 0, ...missingTop);
+      const missingBottom = utilityBottomKinds
+        .filter(kind => !existingKinds.has(kind))
+        .map(kind => xperienceDefault.rows.find(r => r.kind === kind))
+        .filter((r): r is RowConfig => Boolean(r));
+
+      if (missingTop.length > 0 || missingBottom.length > 0 || cleanedRows.length !== persisted.rows.length) {
+        const nextRows = [...cleanedRows];
+        if (missingTop.length > 0) {
+          const cwIdx = nextRows.findIndex(r => r.kind === 'continue-watching');
+          nextRows.splice(cwIdx >= 0 ? cwIdx + 1 : 0, 0, ...missingTop);
+        }
+        if (missingBottom.length > 0) {
+          nextRows.push(...missingBottom);
+        }
         return {
           ...persisted,
           rows: sortRowsWithPinned(nextRows),
@@ -349,7 +385,7 @@ export function reconcilePageLayoutWithXperience(
     return match;
   };
 
-  const syncedXperienceRows: RowConfig[] = xperienceDefault.rows
+  const syncedXperienceRows: RowConfig[] = sanitizeHomeRows(xperienceDefault.rows)
     .filter(r => r.kind === 'folder-group' || r.kind === 'xperience-catalog')
     .map(xpRow => {
       const prev = findMatchingSavedRow(xpRow);
@@ -366,7 +402,7 @@ export function reconcilePageLayoutWithXperience(
       };
     });
 
-  const userAddedOrDuplicatedRows: RowConfig[] = persisted.rows.filter(
+  const userAddedOrDuplicatedRows: RowConfig[] = sanitizeHomeRows(persisted.rows).filter(
     p =>
       !usedSavedIds.has(p.id) &&
       (p.kind === 'folder-group' || p.kind === 'xperience-catalog') &&
@@ -382,10 +418,19 @@ export function reconcilePageLayoutWithXperience(
   }
   mergedRows.push(...syncedXperienceRows, ...userAddedOrDuplicatedRows);
 
-  const utilityRecs =
-    persisted.rows.find(r => r.kind === 'recommendations') ||
-    xperienceDefault.rows.find(r => r.kind === 'recommendations');
-  if (utilityRecs) mergedRows.push(utilityRecs);
+  for (const kind of utilityBottomKinds) {
+    const row =
+      persisted.rows.find(r => r.kind === kind) ||
+      xperienceDefault.rows.find(r => r.kind === kind);
+    if (row) mergedRows.push(row);
+  }
+
+  if (!isHomeScope) {
+    const utilityRecs =
+      persisted.rows.find(r => r.kind === 'recommendations') ||
+      xperienceDefault.rows.find(r => r.kind === 'recommendations');
+    if (utilityRecs) mergedRows.push(utilityRecs);
+  }
 
   const dedupedRows: RowConfig[] = [];
   const seenRowIds = new Set<string>();

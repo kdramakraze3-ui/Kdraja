@@ -5,6 +5,7 @@ import {
   EMBED_SERVER_IDS,
   getEmbedServersCatalog
 } from '../utils/embedServers.js';
+import { isAiRecommendationCatalog } from '../../shared/bingecatUtils.js';
 import {
   ASIAN_COUNTRIES,
   ASIAN_DRAMA_ADDON_ID,
@@ -53,12 +54,145 @@ const TMDB_API_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG_W500 = 'https://image.tmdb.org/t/p/w500';
 const TMDB_IMG_ORIG = 'https://image.tmdb.org/t/p/original';
 
-const XPERIENCE_ADDON_ID = 'app.xperience.68052c2e-17e1-4f28-a702-702c024e22cb';
+const XPERIENCE_ADDON_ID = 'app.xperience.3ad60bbe-80cd-49e5-849b-50d7eb5fba8d';
 const XPERIENCE_MANIFEST_URL =
-  'https://xperience-app.com/manifest/68052c2e-17e1-4f28-a702-702c024e22cb/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiI2ODA1MmMyZS0xN2UxLTRmMjgtYTcwMi03MDJjMDI0ZTIyY2IiLCJraWQiOiJiNWMyNmZiYi0zNTBlLTQ3MGYtYjRlZC0yYTk0NjI5YmQxNTYiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.8AjiA2rT6jDMfyngqXLt_pm3XBtshLR7-FWaaDTWNUs/manifest.json';
-const BINGECAT_ADDON_ID = 'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio';
+  'https://xperience-app.com/manifest/3ad60bbe-80cd-49e5-849b-50d7eb5fba8d/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiIzYWQ2MGJiZS04MGNkLTQ5ZTUtODQ5Yi01MGQ3ZWI1ZmJhOGQiLCJraWQiOiIyOGQzZWUwMS0wNWQ3LTRjNDItODBiMi0wMmIzOGEwYTNiOGMiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.5xiFtU6wQC29CcKlNjt1yi-_Hi8IxrqbyM51D9RcPVw/manifest.json';
+const BINGECAT_ADDON_ID = 'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio.p50312';
 const BINGECAT_MANIFEST_URL =
-  'https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/nuvio/manifest.json?bcv=210';
+  'https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/50312/nuvio/manifest.json?bcv=1';
+const STREAILER_ADDON_ID = 'org.streailer.trailer';
+const STREAILER_MANIFEST_URL =
+  'https://streailer.elfhosted.com/%7B%22language%22%3A%22en-US%22%2C%22playerTarget%22%3A%22internal%22%2C%22externalLink%22%3Afalse%2C%22showRecap%22%3Atrue%2C%22onlyRecaps%22%3Afalse%7D/manifest.json';
+const STREAILER_YT_RE = /^[A-Za-z0-9_-]{11}$/;
+const STREAILER_DONATION_RE = /donation|donate|support the servers/i;
+
+function parseEmbeddedStreailerStreams(streams: any[], seasonNumber?: number) {
+  let trailer: any = null;
+  const recaps: any[] = [];
+  const seen = new Set<string>();
+  for (const s of Array.isArray(streams) ? streams : []) {
+    if (!s || (typeof s.externalUrl === 'string' && s.externalUrl.trim())) continue;
+    if (STREAILER_DONATION_RE.test(`${s.name || ''} ${s.title || ''} ${s.description || ''}`)) continue;
+    const ytId = typeof s.ytId === 'string' ? s.ytId.trim() : '';
+    if (!STREAILER_YT_RE.test(ytId) || seen.has(ytId)) continue;
+    seen.add(ytId);
+    const rawName = String(s.name || '').trim();
+    const rawTitle = String(s.title || s.description || '').trim();
+    const group = String(s.behaviorHints?.bingeGroup || '').toLowerCase();
+    if (group === 'recap' || /recap/i.test(rawName)) {
+      const m = `${rawName} ${rawTitle}`.match(/recap\s*(?:season|s)?\s*(\d+)/i);
+      recaps.push({
+        key: ytId,
+        name: rawTitle || 'Season Recap',
+        site: 'YouTube',
+        type: 'Recap',
+        source: 'streailer',
+        seasonNumber,
+        recapSeasonNumber: m ? parseInt(m[1], 10) : undefined,
+      });
+    } else if (!trailer) {
+      trailer = {
+        key: ytId,
+        name: rawTitle || (seasonNumber !== undefined ? `Season ${seasonNumber} Trailer` : 'Official Trailer'),
+        site: 'YouTube',
+        type: 'Trailer',
+        source: 'streailer',
+        seasonNumber,
+      };
+    }
+  }
+  return { trailer, recaps, primaryRecap: recaps[0] || null };
+}
+
+async function fetchEmbeddedStreailerVideos(
+  db: any,
+  mediaType: 'movie' | 'tv',
+  rawId: string,
+  seasonNumber?: number,
+  imdbId?: string | null
+) {
+  const allAddons = Array.isArray(db?.installedAddons) ? db.installedAddons : [];
+  const addon = allAddons.find(
+    (a: any) =>
+      a?.id === STREAILER_ADDON_ID ||
+      String(a?.manifestUrl || '').includes('streailer.elfhosted.com') ||
+      String(a?.manifest?.name || '').toLowerCase().includes('streailer')
+  );
+  if ((addon && addon.enabled === false) || (allAddons.length > 0 && !addon)) {
+    return {
+      trailer: null,
+      recaps: [],
+      primaryRecap: null,
+      addonName: addon?.manifest?.name || 'Streailer',
+      disabled: true,
+    };
+  }
+  const manifestUrl = String(addon?.manifestUrl || STREAILER_MANIFEST_URL);
+  const addonName = String(addon?.manifest?.name || 'Streailer | ElfHosted');
+  let showRecap = true;
+  let onlyRecaps = false;
+  for (const part of manifestUrl.split('/')) {
+    try {
+      const dec = decodeURIComponent(part || '');
+      if (dec.trim().startsWith('{')) {
+        const parsedCfg = JSON.parse(dec);
+        showRecap = parsedCfg?.showRecap !== false;
+        onlyRecaps = parsedCfg?.onlyRecaps === true;
+        break;
+      }
+    } catch {}
+  }
+  const baseUrl = manifestUrl
+    .replace(/\/manifest\.json(?:\?.*)?$/i, '')
+    .replace(/\/+$/, '');
+  const stremioType = mediaType === 'tv' ? 'series' : 'movie';
+  const effectiveSeason = mediaType === 'tv' ? (seasonNumber !== undefined && seasonNumber >= 1 ? seasonNumber : 1) : undefined;
+  const ids: string[] = [];
+  if (imdbId && /^tt\d+$/i.test(imdbId.trim())) ids.push(imdbId.trim());
+  if (/^tt\d+$/i.test(rawId)) ids.push(rawId);
+  else if (/^\d+$/.test(rawId)) ids.push(`tmdb:${rawId}`);
+
+  const queryOnce = async (id: string, season?: number) => {
+    const streamId = mediaType === 'tv' ? `${id}:${season ?? 1}:1` : id;
+    const url = `${baseUrl}/stream/${stremioType}/${encodeURIComponent(streamId)}.json`;
+    try {
+      const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 5500);
+      if (!res.ok) return { trailer: null, recaps: [], primaryRecap: null };
+      const data = await res.json();
+      return parseEmbeddedStreailerStreams(data?.streams || [], season);
+    } catch {
+      return { trailer: null, recaps: [], primaryRecap: null };
+    }
+  };
+
+  for (const id of ids) {
+    const parsed = await queryOnce(id, effectiveSeason);
+    const filteredRecaps = showRecap ? parsed.recaps : [];
+    const filteredTrailer = onlyRecaps ? null : parsed.trailer;
+    if (filteredTrailer || filteredRecaps.length > 0) {
+      if (!onlyRecaps && mediaType === 'tv' && effectiveSeason && effectiveSeason > 1 && !filteredTrailer) {
+        const s1 = await queryOnce(id, 1);
+        if (s1.trailer) {
+          return {
+            trailer: s1.trailer,
+            recaps: filteredRecaps,
+            primaryRecap: filteredRecaps[0] || null,
+            addonName,
+            disabled: false,
+          };
+        }
+      }
+      return {
+        trailer: filteredTrailer,
+        recaps: filteredRecaps,
+        primaryRecap: filteredRecaps[0] || null,
+        addonName,
+        disabled: false,
+      };
+    }
+  }
+  return { trailer: null, recaps: [], primaryRecap: null, addonName, disabled: false };
+}
 
 const TMDB_GENRE_MAP: Record<number, string> = {
   28: 'Action',
@@ -231,10 +365,32 @@ const DEFAULT_ADDONS = [
     manifest: {
       id: XPERIENCE_ADDON_ID,
       name: 'Xperience',
-      version: '0.1.1796995336535',
-      description: '"Doom1.2": custom movie & series catalogs built with Xperience.',
-      resources: ['catalog', 'meta', 'subtitles'],
+      version: '0.1.1798786151471',
+      description: '"apple eniP": custom movie & series catalogs built with Xperience.',
+      resources: ['catalog', 'meta', 'subtitles', 'player'],
       types: ['movie', 'series'],
+      catalogs: [
+        { id: 'discover_all_movies', type: 'movie', name: 'Movies' },
+        { id: 'discover_all_series', type: 'series', name: 'Series' },
+        { id: 'xperience.search', type: 'movie', name: 'Results' },
+        { id: 'xperience.search', type: 'series', name: 'Results' },
+      ],
+    },
+  },
+  {
+    id: STREAILER_ADDON_ID,
+    manifestUrl: STREAILER_MANIFEST_URL,
+    enabled: true,
+    installedAt: new Date().toISOString(),
+    manifest: {
+      id: STREAILER_ADDON_ID,
+      name: 'Streailer | ElfHosted',
+      version: '1.5.0',
+      description: 'Trailers and TV season recaps without relying on TMDB.',
+      resources: ['stream'],
+      types: ['movie', 'series'],
+      idPrefixes: ['tt', 'tmdb:', 'kitsu:'],
+      catalogs: [],
     },
   },
   {
@@ -244,9 +400,9 @@ const DEFAULT_ADDONS = [
     installedAt: new Date().toISOString(),
     manifest: {
       id: BINGECAT_ADDON_ID,
-      name: 'Bingecat AI Assistant - Uiuiu',
-      version: '1.0.0',
-      description: 'Curated streaming catalogs and personalized recommendations.',
+      name: 'Bingecat AI Assistant - Cinema',
+      version: '1.48.0',
+      description: 'AI-generated movie and series catalogs personalized for you.',
       resources: ['catalog'],
       types: ['movie', 'series'],
     },
@@ -465,31 +621,6 @@ async function ensureSeedLoaded(): Promise<SeedBundle | null> {
       } catch {
         // try next URL
       }
-    }
-
-    // Fallback: try direct bundled Xperience JSON if embedded-seed.json wasn't generated yet (dev mode)
-    try {
-      const res = await rawFetch('/assets/aistudio/xperience-doom1-2-collections_a71ca4b6.json');
-      if (res.ok) {
-        const groups = await res.json();
-        if (Array.isArray(groups)) {
-          cachedSeedBundle = {
-            version: 1,
-            generatedAt: new Date().toISOString(),
-            db: getDefaultDb(),
-            events: [],
-            verifiedEssentials: {},
-            newsHub: null,
-            collections: [],
-            xperienceRawGroups: groups,
-            brands: [],
-            franchises: [],
-          };
-          return cachedSeedBundle;
-        }
-      }
-    } catch {
-      // ignore
     }
 
     return null;
@@ -850,6 +981,7 @@ function getActiveXperienceAddon(db: EmbeddedDb) {
     db.installedAddons.find(
       a =>
         a.enabled !== false &&
+        String(a.id || '') !== 'app.xperience.68052c2e-17e1-4f28-a702-702c024e22cb' &&
         (String(a.id || '').includes('xperience') || String(a.manifestUrl || '').includes('xperience-app.com'))
     ) || {
       id: XPERIENCE_ADDON_ID,
@@ -865,12 +997,13 @@ function getActiveBingecatAddon(db: EmbeddedDb) {
     db.installedAddons.find(
       a =>
         a.enabled !== false &&
+        String(a.id || '') !== 'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio' &&
         (String(a.id || '').includes('aicat') || String(a.manifestUrl || '').includes('bingecat.com'))
     ) || {
       id: BINGECAT_ADDON_ID,
       manifestUrl: BINGECAT_MANIFEST_URL,
       enabled: true,
-      manifest: DEFAULT_ADDONS[1].manifest,
+      manifest: DEFAULT_ADDONS.find(a => a.id === BINGECAT_ADDON_ID)!.manifest,
     }
   );
 }
@@ -1200,7 +1333,7 @@ async function buildXperienceHomeState(seed: SeedBundle | null, db: EmbeddedDb, 
       }
     }
   } catch (err: any) {
-    liveSyncError = err?.message || 'Offline — using bundled Xperience data';
+    liveSyncError = err?.message || 'Offline — using bundled catalog data';
   }
 
   if (bcManifestCatalogs.length === 0) {
@@ -1242,14 +1375,14 @@ async function buildXperienceHomeState(seed: SeedBundle | null, db: EmbeddedDb, 
   const rawGroups =
     Array.isArray(liveWidgetsGroups) && liveWidgetsGroups.length > 0
       ? liveWidgetsGroups
-      : Array.isArray(seed?.xperienceRawGroups)
-      ? seed!.xperienceRawGroups
       : [];
 
   const { allGroups, homeGroups, stats } = normalizeRawXperienceRootGroups(rawGroups, catalogLookup);
 
-  // Determine home catalogs: manifest catalogs marked for Home + curated defaults
-  const homeCatalogsRaw = allCatalogs.filter(c => c.isHomeCatalog && !c.requiresSearch);
+  // Determine home catalogs: manifest catalogs marked for Home + curated defaults (excluding AI recommendation lists that belong in For You)
+  const homeCatalogsRaw = allCatalogs.filter(
+    c => c.isHomeCatalog && !c.requiresSearch && !isAiRecommendationCatalog(c)
+  );
   // Prioritize key trending / curated / Bingecat catalogs first while keeping a clean cap for fast Home rendering
   const prioritizedHomeCatalogs = homeCatalogsRaw
     .filter(c => !c.id.startsWith('actor_') && !c.id.startsWith('director_') && !c.id.startsWith('discover_all_'))
@@ -1972,6 +2105,7 @@ async function fetchAddonStreams(
 
   const enabledAddons = db.installedAddons.filter(a => {
     if (a.enabled === false) return false;
+    if (a.id === STREAILER_ADDON_ID || String(a.manifestUrl || '').includes('streailer.elfhosted.com')) return false;
     const status = getDynamicAddonExpiryStatus(a);
     if (status.isDynamic && status.needsRenewal) return false;
     return true;
@@ -3173,13 +3307,13 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
     });
   }
 
-  // --- Curated Custom Collections & Hubs (powered by Xperience groups) ---
+  // --- Curated Custom Collections & Hubs ---
   if (pathname === '/api/custom-collections' || pathname === '/api/curated-hubs') {
     const state = await buildXperienceHomeState(seed, db, false);
     const hubs = state.allGroups.map((g: any) => ({
       id: g.slug,
       slug: g.slug,
-      route: `/xperience/group/${g.slug}`,
+      route: `/hub/${encodeURIComponent(g.slug)}`,
       section: 'directories',
       badge: `${g.folderCount} Folders`,
       name: g.title,
@@ -3200,7 +3334,7 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
         coverImageUrl: f.coverImageUrl,
         titleLogoUrl: f.titleLogoUrl,
         heroBackdropUrl: f.heroBackdropUrl,
-        route: `/xperience/group/${g.slug}/${f.slug}`,
+        route: `/hub/${encodeURIComponent(g.slug)}/${encodeURIComponent(f.slug)}`,
       })),
       previewFolders: g.folders.slice(0, 8).map((f: any) => ({
         id: f.slug,
@@ -3211,7 +3345,7 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
         coverImageUrl: f.coverImageUrl,
         titleLogoUrl: f.titleLogoUrl,
         heroBackdropUrl: f.heroBackdropUrl,
-        route: `/xperience/group/${g.slug}/${f.slug}`,
+        route: `/hub/${encodeURIComponent(g.slug)}/${encodeURIComponent(f.slug)}`,
       })),
     }));
     if (pathname === '/api/curated-hubs') return jsonResponse({ hubs });
@@ -3528,17 +3662,61 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
       });
     }
 
+    const streailerMatch = pathname.match(/^\/api\/streailer\/(movie|tv|series)\/([^/]+)\/videos$/);
+    if (streailerMatch) {
+      const mediaKind: 'movie' | 'tv' = streailerMatch[1] === 'movie' ? 'movie' : 'tv';
+      const rawId = decodeURIComponent(streailerMatch[2]);
+      const rawSeason = search.get('season');
+      const parsedSeason = rawSeason !== null ? parseInt(rawSeason, 10) : NaN;
+      const seasonNum =
+        mediaKind === 'tv' && Number.isInteger(parsedSeason) && parsedSeason >= 0 ? parsedSeason : undefined;
+      const imdbId = search.get('imdbId');
+      const result = await fetchEmbeddedStreailerVideos(db, mediaKind, rawId, seasonNum, imdbId);
+      return jsonResponse({
+        trailer: result.trailer,
+        recap: result.primaryRecap,
+        recaps: result.recaps,
+        source: 'streailer',
+        addonName: result.addonName || 'Streailer',
+        disabled: Boolean(result.disabled),
+      });
+    }
+
     const trailerMatch = pathname.match(/^\/api\/tmdb\/(movie|tv)\/(\d+)\/trailer$/);
     if (trailerMatch) {
-      if (hasTmdbCredentials(db)) {
-        const mediaKind = trailerMatch[1];
-        const tmdbNumericId = trailerMatch[2];
-        const rawSeason = search.get('season');
-        const parsedSeason = rawSeason !== null ? parseInt(rawSeason, 10) : NaN;
-        const seasonNum =
-          mediaKind === 'tv' && Number.isInteger(parsedSeason) && parsedSeason >= 0 ? parsedSeason : undefined;
-        const strict = search.get('strict') === '1' || search.get('strict') === 'true';
+      const mediaKind = trailerMatch[1] as 'movie' | 'tv';
+      const tmdbNumericId = trailerMatch[2];
+      const rawSeason = search.get('season');
+      const parsedSeason = rawSeason !== null ? parseInt(rawSeason, 10) : NaN;
+      const seasonNum =
+        mediaKind === 'tv' && Number.isInteger(parsedSeason) && parsedSeason >= 0 ? parsedSeason : undefined;
+      const strict = search.get('strict') === '1' || search.get('strict') === 'true';
+      const imdbId = search.get('imdbId');
 
+      const streailer = await fetchEmbeddedStreailerVideos(db, mediaKind, tmdbNumericId, seasonNum, imdbId);
+      if (streailer.trailer) {
+        const requestedSeason = mediaKind === 'tv' && seasonNum !== undefined && seasonNum >= 1 ? seasonNum : undefined;
+        const isFallback = Boolean(
+          requestedSeason !== undefined &&
+          streailer.trailer.seasonNumber !== undefined &&
+          streailer.trailer.seasonNumber !== requestedSeason
+        );
+        if (!strict || !isFallback) {
+          return jsonResponse({
+            key: streailer.trailer.key,
+            name: streailer.trailer.name,
+            site: 'YouTube',
+            type: 'Trailer',
+            source: 'streailer',
+            seasonNumber: streailer.trailer.seasonNumber ?? seasonNum,
+            isFallback,
+            recap: streailer.primaryRecap,
+            recaps: streailer.recaps,
+          });
+        }
+      }
+
+      if (hasTmdbCredentials(db)) {
         const pickBest = (list: any[]) => {
           const yt = list.filter((v: any) => v?.site === 'YouTube' && v?.key);
           if (yt.length === 0) return null;
@@ -3561,8 +3739,11 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
                 name: seasonBest.name || `Season ${seasonNum} Trailer`,
                 site: seasonBest.site,
                 type: seasonBest.type,
+                source: 'tmdb',
                 seasonNumber: seasonNum,
-                isFallback: false
+                isFallback: false,
+                recap: streailer.primaryRecap,
+                recaps: streailer.recaps,
               });
             }
           } catch {
@@ -3588,11 +3769,16 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
               name: namedBest.name || `Season ${seasonNum} Trailer`,
               site: namedBest.site,
               type: namedBest.type,
+              source: 'tmdb',
               seasonNumber: seasonNum,
-              isFallback: false
+              isFallback: false,
+              recap: streailer.primaryRecap,
+              recaps: streailer.recaps,
             });
           }
-          if (strict) return jsonResponse({ key: null });
+          if (strict) {
+            return jsonResponse({ key: null, recap: streailer.primaryRecap, recaps: streailer.recaps });
+          }
         }
 
         const trailer = pickBest(videos);
@@ -3603,12 +3789,15 @@ async function handleEmbeddedApiRequest(urlStr: string, init?: RequestInit): Pro
                 name: trailer.name,
                 site: trailer.site,
                 type: trailer.type,
-                isFallback: seasonNum !== undefined
+                source: 'tmdb',
+                isFallback: seasonNum !== undefined,
+                recap: streailer.primaryRecap,
+                recaps: streailer.recaps,
               }
-            : { key: null }
+            : { key: null, recap: streailer.primaryRecap, recaps: streailer.recaps }
         );
       }
-      return jsonResponse({ key: null });
+      return jsonResponse({ key: null, recap: streailer.primaryRecap, recaps: streailer.recaps });
     }
 
     const personMatch = pathname.match(/^\/api\/tmdb\/person\/(\d+)$/);

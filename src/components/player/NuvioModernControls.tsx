@@ -20,7 +20,8 @@ import {
   Lock,
   ArrowLeft,
   Cpu,
-  PictureInPicture2
+  PictureInPicture2,
+  Crosshair
 } from 'lucide-react';
 import { AddonStreamItem } from '../../types/index.js';
 import { StremioSeekBar } from './StremioSeekBar.js';
@@ -90,6 +91,7 @@ export interface NuvioModernControlsProps {
   onTogglePiP?: () => void;
   onLockScreen: () => void;
   onOpenEngineSwitcher: () => void;
+  onOpenManualSubtitleSync?: () => void;
   onInteract?: () => void;
 }
 
@@ -140,6 +142,7 @@ export const NuvioModernControls: React.FC<NuvioModernControlsProps> = React.mem
   onTogglePiP,
   onLockScreen,
   onOpenEngineSwitcher,
+  onOpenManualSubtitleSync,
   onInteract
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -335,7 +338,11 @@ export const NuvioModernControls: React.FC<NuvioModernControlsProps> = React.mem
           {onClose && (
             <button
               type="button"
-              onClick={onClose}
+              data-testid="player-back-btn"
+              onClick={e => {
+                e.stopPropagation();
+                onClose();
+              }}
               aria-label="Go back"
               title="Back"
               className={`${isCompactHeight ? 'w-9 h-9' : 'w-12 h-12'} rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/12 transition-colors cursor-pointer`}
@@ -609,6 +616,23 @@ export const NuvioModernControls: React.FC<NuvioModernControlsProps> = React.mem
               >
                 <Subtitles className="w-5 h-5" />
               </button>
+
+              {onOpenManualSubtitleSync && (
+                <button
+                  type="button"
+                  data-testid="modern-subtitle-sync-btn"
+                  onClick={() => {
+                    onInteract?.();
+                    onOpenManualSubtitleSync();
+                  }}
+                  aria-label="Manual subtitle sync"
+                  title="Manual subtitle sync"
+                  style={actionCircleStyle(activeMenu === 'subtitleSync')}
+                  className={actionBtnClass(activeMenu === 'subtitleSync')}
+                >
+                  <Crosshair className="w-5 h-5" />
+                </button>
+              )}
 
               {/* Audio */}
               <button

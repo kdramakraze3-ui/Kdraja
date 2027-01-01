@@ -847,7 +847,7 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-white">WeTrakr</h3>
-                  <span className="text-[11px] text-zinc-500">Unified tracker &amp; lists</span>
+                  <span className="text-[11px] text-amber-300/85">Required tracker &amp; lists</span>
                 </div>
               </div>
 
@@ -856,14 +856,14 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                   <CheckCircle className="w-3.5 h-3.5" /> Connected
                 </span>
               ) : (
-                <span className="text-[11px] font-mono font-medium text-zinc-400">
-                  Not connected
+                <span className="text-[11px] font-mono font-medium text-amber-400">
+                  Required
                 </span>
               )}
             </div>
 
             <p className="text-xs text-zinc-400 leading-relaxed">
-              Import watch history, ratings, and lists from WeTrakr with real-time playback scrobble sync.
+              Enrollment with WeTrakr is required to use the app. Disconnecting will return you to the enrollment screen until you reconnect.
             </p>
 
             {wetrakrToken.access_token && (

@@ -111,7 +111,7 @@ export const XperienceCatalogsView: React.FC<XperienceCatalogsViewProps> = ({
           }
         }
       } catch (err: any) {
-        setDirectoryError(err?.message || 'Unable to load Xperience catalog directory.');
+        setDirectoryError(err?.message || 'Unable to load catalog directory.');
       } finally {
         setDirectoryLoading(false);
       }
@@ -286,10 +286,10 @@ export const XperienceCatalogsView: React.FC<XperienceCatalogsViewProps> = ({
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-white/10">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold tracking-wider text-zinc-400">
-            {isGenreMode ? 'Xperience Genres · Landscape Rows' : 'Xperience Addon · Landscape Rows'}
+            {isGenreMode ? 'Genres · Landscape Rows' : 'Curated Hubs · Landscape Rows'}
           </p>
           <h1 className="text-2xl sm:text-4xl font-black font-display text-white tracking-tight">
-            {isGenreMode ? 'Genres' : 'Xperience Catalogs'}
+            {isGenreMode ? 'Genres' : 'Curated Catalogs'}
           </h1>
           <p className="text-xs sm:text-sm text-stone-400 max-w-2xl leading-relaxed">
             {isGenreMode
@@ -331,7 +331,7 @@ export const XperienceCatalogsView: React.FC<XperienceCatalogsViewProps> = ({
               placeholder={
                 isGenreMode
                   ? 'Filter genre rows (e.g. Action, Horror, Sci-Fi, Romance)...'
-                  : 'Filter Xperience rows (e.g. Netflix, Oscar, Anime, A24, 90s, Horror)...'
+                  : 'Filter catalog rows (e.g. Netflix, Oscar, Anime, A24, 90s, Horror)...'
               }
               className="w-full h-10 pl-10 pr-4 rounded-xl bg-white/5 border border-white/10 text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-white/40 transition-colors"
             />

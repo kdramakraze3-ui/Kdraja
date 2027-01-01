@@ -61,8 +61,6 @@ const DEFERRED_SEED_FILES = new Set([
   'content_region_cache.json',
   'event_timeline_cache.json',
   'verified_essentials_cache.json',
-  'xperience-doom1-2-collections_a71ca4b6.json',
-  'xperience-doom1-2-collections__1__58fb5e2c.json',
 ]);
 
 function copyDirMissing(srcDir, destDir, deferFiles) {

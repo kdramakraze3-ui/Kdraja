@@ -5,6 +5,7 @@ import { api } from '../services/api.js';
 import { classifyStreamSource } from '../utils/streamUrlResolver.js';
 import { scrobbleService } from '../services/scrobbleService.js';
 import { useRouter } from '../router/index.js';
+import { exitImmersiveFullscreen } from '../services/androidNative.js';
 import { StreamVideoPlayer } from '../components/media/StreamVideoPlayer.js';
 import { shouldEmitProgressUpdate } from '../utils/stremioPlayerLogic.js';
 import {
@@ -29,7 +30,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   sourceId,
   onTrackingUpdated
 }) => {
-  const { query, navigate } = useRouter();
+  const { query, navigate, canGoBack } = useRouter();
 
   const isMovie = mediaType === 'movie';
   const effectiveSeason = isMovie ? 1 : (seasonNumber || 1);
@@ -237,7 +238,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     try {
       sessionStorage.removeItem('pineapple_active_stream');
     } catch {}
-    navigate(`/player/tv/${encodeURIComponent(mediaId)}/${seasonNum}/${epNum}`);
+    navigate(`/player/tv/${encodeURIComponent(mediaId)}/${seasonNum}/${epNum}`, { replace: true });
   }, [mediaId, navigate]);
 
   const mediaTitle = mediaDetails?.title || mediaDetails?.name || 'Pineapple Media';
@@ -324,9 +325,58 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     }
   }, [activeStream, currentRouteKey, mediaId, mediaType, mediaTitle, mediaDetails, episodeDetails, effectiveSeason, effectiveEpisode, episodeTitle, isMovie, onTrackingUpdated]);
 
-  const handleClosePlayer = useCallback(() => {
-    history.back();
+  const fallbackBackRoute = useMemo(() => {
+    if (mediaId) {
+      return `/details/${mediaType}/${encodeURIComponent(mediaId)}`;
+    }
+    return '/';
+  }, [mediaType, mediaId]);
+
+  const closeFallbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeFallbackTimerRef.current !== null) {
+        window.clearTimeout(closeFallbackTimerRef.current);
+        closeFallbackTimerRef.current = null;
+      }
+    };
   }, []);
+
+  const handleClosePlayer = useCallback(() => {
+    try {
+      const doc = document as any;
+      if (doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement) {
+        const exitFn = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen;
+        if (typeof exitFn === 'function') {
+          Promise.resolve(exitFn.call(doc)).catch(() => {});
+        }
+      }
+      void exitImmersiveFullscreen();
+    } catch {}
+
+    const prevPath = window.location.pathname;
+    if (canGoBack && window.history.length > 1) {
+      window.history.back();
+      if (closeFallbackTimerRef.current !== null) {
+        window.clearTimeout(closeFallbackTimerRef.current);
+      }
+      closeFallbackTimerRef.current = window.setTimeout(() => {
+        closeFallbackTimerRef.current = null;
+        const curPath = window.location.pathname;
+        if (
+          curPath === prevPath ||
+          curPath.startsWith('/player') ||
+          curPath.startsWith('/stream') ||
+          curPath.startsWith('/watch')
+        ) {
+          navigate(fallbackBackRoute, { replace: true });
+        }
+      }, 150);
+    } else {
+      navigate(fallbackBackRoute, { replace: true });
+    }
+  }, [canGoBack, fallbackBackRoute, navigate]);
 
   const handleProgressTick = useCallback((pos: number, dur: number, pct: number) => {
     persistProgress(pos, dur, pct, false);
@@ -369,6 +419,16 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   if (isLoadingStreams) {
     return (
       <div className="fixed inset-0 bg-[#050507] z-50 flex flex-col items-center justify-center">
+        <button
+          type="button"
+          data-testid="player-back-btn"
+          onClick={handleClosePlayer}
+          aria-label="Go back"
+          title="Back"
+          className="absolute top-4 right-5 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
         <Loader2 className="w-12 h-12 text-amber-400 animate-spin mb-4" />
         <p className="text-sm font-medium text-zinc-300">Resolving playback source & subtitles...</p>
       </div>

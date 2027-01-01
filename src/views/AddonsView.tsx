@@ -72,24 +72,36 @@ interface CuratedAddonEntry {
 
 const REPOSITORY_ADDONS: CuratedAddonEntry[] = [
   {
-    id: 'app.xperience.68052c2e-17e1-4f28-a702-702c024e22cb',
+    id: 'app.xperience.3ad60bbe-80cd-49e5-849b-50d7eb5fba8d',
     name: 'Xperience',
-    version: '0.1.1796443877217',
-    description: '"Doom1.2": custom movie & series catalogs, unified metadata, subtitles, and player support for IMDb, TMDB, TVDB, Kitsu, MAL, AniList, and AniDB.',
+    version: '0.1.1798786151471',
+    description: '"apple eniP": custom movie & series catalogs, unified metadata, subtitles, and player support.',
     resources: ['catalog', 'meta', 'subtitles'],
     manifestUrl:
-      'https://xperience-app.com/manifest/68052c2e-17e1-4f28-a702-702c024e22cb/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiI2ODA1MmMyZS0xN2UxLTRmMjgtYTcwMi03MDJjMDI0ZTIyY2IiLCJraWQiOiJiNWMyNmZiYi0zNTBlLTQ3MGYtYjRlZC0yYTk0NjI5YmQxNTYiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.8AjiA2rT6jDMfyngqXLt_pm3XBtshLR7-FWaaDTWNUs/manifest.json',
+      'https://xperience-app.com/manifest/3ad60bbe-80cd-49e5-849b-50d7eb5fba8d/eyJhbGciOiJIUzI1NiJ9.eyJwaWQiOiIzYWQ2MGJiZS04MGNkLTQ5ZTUtODQ5Yi01MGQ3ZWI1ZmJhOGQiLCJraWQiOiIyOGQzZWUwMS0wNWQ3LTRjNDItODBiMi0wMmIzOGEwYTNiOGMiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZWE3ZmEzNmUtZGE4NC00NWMyLWI5YmMtNDVhYmE3ODU3NDgxIiwiaWF0IjowfQ.5xiFtU6wQC29CcKlNjt1yi-_Hi8IxrqbyM51D9RcPVw/manifest.json',
     author: 'Xperience (Final Meta Addon)',
     category: 'catalogs',
     isPopular: true
   },
   {
-    id: 'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio',
-    name: 'Bingecat AI Assistant - Uiuiu',
+    id: 'org.streailer.trailer',
+    name: 'Streailer | ElfHosted',
+    version: '1.5.0',
+    description: 'Trailers and TV season recaps without relying on TMDB (en-US, internal player, recaps enabled).',
+    resources: ['stream'],
+    manifestUrl:
+      'https://streailer.elfhosted.com/%7B%22language%22%3A%22en-US%22%2C%22playerTarget%22%3A%22internal%22%2C%22externalLink%22%3Afalse%2C%22showRecap%22%3Atrue%2C%22onlyRecaps%22%3Afalse%7D/manifest.json',
+    author: 'Streailer | ElfHosted',
+    category: 'streams',
+    isPopular: true
+  },
+  {
+    id: 'com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio.p50312',
+    name: 'Bingecat AI Assistant - Cinema',
     version: '1.48.0',
-    description: 'AI-generated movie and series catalogs personalized for you (130+ catalogs: AI Recommendations, Because You Watched, Trending Daily, For You, Directors & Writers).',
+    description: 'AI-generated movie and series catalogs personalized for you (16 curated Cinema catalogs: Trending Weekly, AI Recommendations, Because You Watched, and genre picks).',
     resources: ['catalog'],
-    manifestUrl: 'https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/nuvio/manifest.json?bcv=210',
+    manifestUrl: 'https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/50312/nuvio/manifest.json?bcv=1',
     author: 'Bingecat AI',
     category: 'catalogs',
     isPopular: true

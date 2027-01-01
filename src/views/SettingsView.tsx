@@ -26,7 +26,9 @@ import {
   Bug,
   ListChecks,
   Globe,
-  Sliders
+  Sliders,
+  Upload,
+  RotateCcw
 } from 'lucide-react';
 import { ProviderSettings, Profile } from '../types/index.js';
 import { api } from '../services/api.js';
@@ -73,10 +75,89 @@ interface SettingsViewProps {
   onShowToast?: (message: string) => void;
 }
 
-const AdvancedSettingsPanel: React.FC = () => {
+const AdvancedSettingsPanel: React.FC<{
+  onCollectionsUpdated?: () => void;
+  onShowToast?: (message: string) => void;
+}> = ({ onCollectionsUpdated, onShowToast }) => {
+  const { navigate } = useRouter();
   const [isRestoring, setIsRestoring] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
   const [checkResult, setCheckResult] = useState<any | null>(null);
+
+  const [nuvioStatus, setNuvioStatus] = useState<{
+    sourceMode: 'user-import' | 'bundled-nuvio' | 'empty';
+    stats: {
+      totalCollections: number;
+      totalFolders: number;
+      totalSources: number;
+      byProvider: Record<'tmdb' | 'mdblist' | 'trakt' | 'addon', number>;
+      byMediaType: Record<'MOVIE' | 'TV' | 'ALL', number>;
+    };
+    collectionTitles: Array<{ id: string; name: string; folderCount: number; sourceCount: number }>;
+  } | null>(null);
+  const [isImportingNuvio, setIsImportingNuvio] = useState(false);
+  const [isResettingNuvio, setIsResettingNuvio] = useState(false);
+  const [nuvioNotice, setNuvioNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [pastedJson, setPastedJson] = useState('');
+  const nuvioFileRef = React.useRef<HTMLInputElement | null>(null);
+
+  const loadNuvioStatus = async () => {
+    try {
+      const status = await api.getNuvioCollectionsStatus();
+      setNuvioStatus(status);
+    } catch {}
+  };
+
+  const handleNuvioPayloadImport = async (rawPayload: unknown) => {
+    setIsImportingNuvio(true);
+    setNuvioNotice(null);
+    try {
+      const res = await api.importNuvioCollections(rawPayload);
+      const msg = `Imported ${res.stats.totalCollections} collections · ${res.stats.totalFolders} folders · ${res.stats.totalSources} sources.`;
+      setNuvioNotice({ ok: true, text: msg });
+      setShowPasteBox(false);
+      setPastedJson('');
+      await loadNuvioStatus();
+      onCollectionsUpdated?.();
+      onShowToast?.(msg);
+    } catch (err: any) {
+      const errMsg = err?.message || 'Failed to import Nuvio collection JSON.';
+      setNuvioNotice({ ok: false, text: errMsg });
+      onShowToast?.(errMsg);
+    } finally {
+      setIsImportingNuvio(false);
+    }
+  };
+
+  const handleNuvioFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await handleNuvioPayloadImport(text);
+    } catch (err: any) {
+      setNuvioNotice({ ok: false, text: err?.message || 'Could not read selected file.' });
+    }
+  };
+
+  const handleResetNuvioBundle = async () => {
+    setIsResettingNuvio(true);
+    setNuvioNotice(null);
+    try {
+      const res = await api.resetNuvioCollections();
+      const msg = `Restored default Nuvio bundle (${res.stats.totalCollections} collections · ${res.stats.totalFolders} folders).`;
+      setNuvioNotice({ ok: true, text: msg });
+      await loadNuvioStatus();
+      onCollectionsUpdated?.();
+      onShowToast?.(msg);
+    } catch (err: any) {
+      setNuvioNotice({ ok: false, text: err?.message || 'Could not restore default Nuvio bundle.' });
+    } finally {
+      setIsResettingNuvio(false);
+    }
+  };
 
   const handleRestore = async () => {
     setIsRestoring(true);
@@ -102,10 +183,158 @@ const AdvancedSettingsPanel: React.FC = () => {
 
   useEffect(() => {
     handleCheck();
+    loadNuvioStatus();
   }, []);
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Nuvio Custom Collection Importer */}
+      <div className="p-6 rounded-2xl nuvio-glass-surface border border-white/10 flex flex-col gap-5 shadow-xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-400/15 text-amber-300 border border-amber-400/30 flex items-center justify-center shrink-0">
+              <Layers className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold font-display text-white">
+                Nuvio Custom Collections Import
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5 tabular-nums">
+                {nuvioStatus
+                  ? `${nuvioStatus.sourceMode === 'user-import' ? 'Custom JSON Import' : 'Bundled Nuvio Export'} · ${nuvioStatus.stats.totalCollections} collections · ${nuvioStatus.stats.totalFolders} folders · ${nuvioStatus.stats.totalSources} sources`
+                  : 'Loading active collection bundle...'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <input
+              ref={nuvioFileRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleNuvioFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => nuvioFileRef.current?.click()}
+              disabled={isImportingNuvio || isResettingNuvio}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{isImportingNuvio ? 'Importing...' : 'Import JSON File'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPasteBox(prev => !prev)}
+              disabled={isImportingNuvio}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 hover:text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>{showPasteBox ? 'Hide JSON Paste' : 'Paste JSON'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleResetNuvioBundle}
+              disabled={isResettingNuvio || isImportingNuvio}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${isResettingNuvio ? 'animate-spin' : ''}`} />
+              <span>Restore Default Bundle</span>
+            </button>
+          </div>
+        </div>
+
+        {nuvioNotice && (
+          <div
+            className={`p-3 rounded-xl border text-xs font-medium ${
+              nuvioNotice.ok
+                ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+            }`}
+          >
+            {nuvioNotice.text}
+          </div>
+        )}
+
+        {showPasteBox && (
+          <div className="space-y-3 p-4 rounded-xl bg-black/40 border border-white/10">
+            <label htmlFor="nuvio-json-paste" className="block text-xs font-semibold text-zinc-200">
+              Paste Nuvio Custom Collection JSON export
+            </label>
+            <textarea
+              id="nuvio-json-paste"
+              value={pastedJson}
+              onChange={e => setPastedJson(e.target.value)}
+              rows={6}
+              placeholder='Paste JSON array or { "collections": [...] } export...'
+              className="w-full p-3 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-400"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPasteBox(false)}
+                className="px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-semibold text-zinc-300 cursor-pointer whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!pastedJson.trim() || isImportingNuvio}
+                onClick={() => handleNuvioPayloadImport(pastedJson)}
+                className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                {isImportingNuvio ? 'Importing...' : 'Apply JSON'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {nuvioStatus && (
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5">
+                <span className="text-zinc-400 block text-[11px]">TMDB Sources</span>
+                <span className="text-lg font-bold font-mono text-white tabular-nums">
+                  {nuvioStatus.stats.byProvider.tmdb}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5">
+                <span className="text-zinc-400 block text-[11px]">Trakt Lists</span>
+                <span className="text-lg font-bold font-mono text-white tabular-nums">
+                  {nuvioStatus.stats.byProvider.trakt}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5">
+                <span className="text-zinc-400 block text-[11px]">Addon Catalogs</span>
+                <span className="text-lg font-bold font-mono text-white tabular-nums">
+                  {nuvioStatus.stats.byProvider.addon}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5">
+                <span className="text-zinc-400 block text-[11px]">MDBList Catalogs</span>
+                <span className="text-lg font-bold font-mono text-white tabular-nums">
+                  {nuvioStatus.stats.byProvider.mdblist}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 text-xs text-zinc-400">
+              <span className="truncate">
+                Includes {nuvioStatus.collectionTitles.slice(0, 6).map(c => c.name).join(' · ')}
+                {nuvioStatus.collectionTitles.length > 6 ? ` · +${nuvioStatus.collectionTitles.length - 6} more` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/groups')}
+                className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300 font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Browse All Groups</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="p-6 rounded-2xl bg-[#08140e] border border-emerald-500/20 flex flex-col gap-6 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
@@ -126,7 +355,7 @@ const AdvancedSettingsPanel: React.FC = () => {
             type="button"
             onClick={handleRestore}
             disabled={isRestoring}
-            className="px-4 py-2 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-semibold text-xs transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {isRestoring ? 'Restoring...' : 'Restore default collections'}
           </button>
@@ -866,7 +1095,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       ) : activeSection === 'advanced' ? (
-        <AdvancedSettingsPanel />
+        <AdvancedSettingsPanel onCollectionsUpdated={onRefreshData} onShowToast={onShowToast} />
       ) : (
         <>
           {/* =========================================================================
