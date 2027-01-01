@@ -33,6 +33,19 @@ test('Android synced Node server boots standalone with CORS-safe loopback & unlo
     false,
     'Android server.cjs must not hardcode /tmp/pineapple-* paths; use os.tmpdir() instead'
   );
+  // Guard against unguarded fileURLToPath(import.meta.url) -> fileURLToPath(emptyObj.url)
+  const unguardedFileUrlCalls = Array.from(
+    bundleSource.matchAll(/fileURLToPath\)\(([A-Za-z0-9_$]+)\.url\)/g)
+  ).filter(m => {
+    const start = Math.max(0, (m.index ?? 0) - 80);
+    const ctx = bundleSource.slice(start, m.index ?? 0);
+    return !ctx.includes(`typeof ${m[1]}?.url=="string"`) && !ctx.includes(`typeof ${m[1]}.url=="string"`);
+  });
+  assert.equal(
+    unguardedFileUrlCalls.length,
+    0,
+    `Android server.cjs contains unguarded fileURLToPath(*.url) calls: ${unguardedFileUrlCalls.map(m => m[0]).join(', ')}`
+  );
 
   // Verify no bloated Screenshot_* captures leaked into seed-files
   const seedAssetsDir = path.join(androidNodeDir, 'seed-files', 'public', 'assets', 'aistudio');

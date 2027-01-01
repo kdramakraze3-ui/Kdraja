@@ -85,7 +85,7 @@
       "mediaId": "tmdb-tv-209867",
       "mediaType": "tv",
       "title": "Solo Leveling",
-      "status": "plan_to_watch",
+      "status": "untracked",
       "genres": [
         "Animation",
         "Fantasy",
@@ -94,7 +94,8 @@
       "year": 2024,
       "posterUrl": "https://image.tmdb.org/t/p/w500/geCRueV3ElhRTr0xtJuPxJ8PGWP.jpg",
       "createdAt": "2026-12-13T05:55:42.934Z",
-      "updatedAt": "2026-12-13T05:55:42.934Z"
+      "updatedAt": "2027-01-01T07:25:11.355Z",
+      "backdropUrl": "https://image.tmdb.org/t/p/w500/geCRueV3ElhRTr0xtJuPxJ8PGWP.jpg"
     },
     {
       "mediaId": "tmdb-tv-326247",
@@ -120,10 +121,98 @@
       ],
       "createdAt": "2026-12-15T08:49:09.701Z",
       "updatedAt": "2026-12-15T08:49:09.701Z"
+    },
+    {
+      "mediaId": "tmdb-tv-312359",
+      "mediaType": "tv",
+      "title": "Dragon Ball Super: Beerus",
+      "status": "plan_to_watch",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/3brrJ6mSESdGh1uo2YON9tDVXXB.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/kIDWT8gOEu6AufLKvT3Zq0gRodh.jpg",
+      "year": 2026,
+      "genres": [
+        "Animation",
+        "Action & Adventure",
+        "Sci-Fi & Fantasy"
+      ],
+      "createdAt": "2027-01-01T10:30:34.096Z",
+      "updatedAt": "2027-01-01T10:30:34.096Z"
     }
   ],
   "watchHistory": [],
   "continueWatching": [
+    {
+      "mediaId": "tmdb-tv-5920",
+      "title": "The Mentalist",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt1196946?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/rJFqKcmMSttdNP58l0dVzY2NcTA.jpg",
+      "stillUrl": "https://image.tmdb.org/t/p/w780/eYZFLJwBzvoHp3sKFmo4NJbSSf6.jpg",
+      "mediaType": "tv",
+      "season": 4,
+      "episode": 17,
+      "currentSeason": 4,
+      "currentEpisode": 17,
+      "episodeTitle": "Cheap Burgundy",
+      "currentEpisodeTitle": "Cheap Burgundy",
+      "progress": 5,
+      "progressPercent": 5,
+      "duration": 2584,
+      "totalDurationSeconds": 2584,
+      "playbackSeconds": 131,
+      "completedEpisode": false,
+      "isCatchUp": false,
+      "updatedAt": "2027-01-01T09:17:13.238Z",
+      "lastWatchedAt": "2027-01-01T09:17:13.238Z",
+      "nextEpisode": {
+        "seasonNumber": 4,
+        "episodeNumber": 2,
+        "title": "Little Red Book",
+        "stillUrl": "https://image.tmdb.org/t/p/w780/cqz32gA4KSvraRU9wLPdgbVsT4F.jpg",
+        "airDate": "2011-09-29"
+      },
+      "unwatchedEpisodesCount": 80,
+      "caughtUp": false
+    },
+    {
+      "mediaId": "1399",
+      "title": "Game of Thrones",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt0944947?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/zZqpAXxVSBtxV9qPBcscfXBcL2w.jpg",
+      "stillUrl": "https://image.tmdb.org/t/p/w780/9hGF3WUkBf7cSjMg0cdMDHJkByd.jpg",
+      "mediaType": "tv",
+      "season": 1,
+      "episode": 1,
+      "currentSeason": 1,
+      "currentEpisode": 1,
+      "episodeTitle": "Winter Is Coming",
+      "currentEpisodeTitle": "Winter Is Coming",
+      "progress": 1,
+      "progressPercent": 1,
+      "duration": 3702,
+      "totalDurationSeconds": 3702,
+      "playbackSeconds": 10,
+      "completedEpisode": false,
+      "isCatchUp": false,
+      "updatedAt": "2027-01-01T09:09:51.067Z",
+      "lastWatchedAt": "2027-01-01T09:09:51.067Z"
+    },
+    {
+      "mediaId": "tt38773219",
+      "title": "Ebenezer",
+      "posterUrl": "https://pictorium.elfhosted.com/api/poster/movie/tt38773219?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/274ahmbkJSzdmcWrWSTu9DFv5rp.jpg",
+      "stillUrl": "",
+      "mediaType": "movie",
+      "progress": 1,
+      "progressPercent": 1,
+      "duration": 7192,
+      "totalDurationSeconds": 7192,
+      "playbackSeconds": 29,
+      "completedEpisode": false,
+      "isCatchUp": false,
+      "updatedAt": "2027-01-01T08:32:32.793Z",
+      "lastWatchedAt": "2027-01-01T08:32:32.793Z"
+    },
     {
       "mediaId": "tmdb-tv-254630",
       "title": "12 12 12",
@@ -186,38 +275,6 @@
       "isCatchUp": false,
       "updatedAt": "2026-12-31T06:46:48.796Z",
       "lastWatchedAt": "2026-12-31T06:46:48.796Z"
-    },
-    {
-      "mediaId": "tmdb-tv-5920",
-      "title": "The Mentalist",
-      "posterUrl": "https://pictorium.elfhosted.com/api/poster/series/tt1196946?u=f13adbf9-b477-4e8c-8141-ec85379d2675&live=1&rv=4994819846&api_key=fadaea59bd39472938039d3b1a9aec82&mdblist_key=ej3ebypuygsxyaov03mu0kdxa&shape=portrait",
-      "backdropUrl": "https://image.tmdb.org/t/p/original/rJFqKcmMSttdNP58l0dVzY2NcTA.jpg",
-      "stillUrl": "https://image.tmdb.org/t/p/w780/3cwaUBQmOSjCMjMqDIpaT5jOopu.jpg",
-      "mediaType": "tv",
-      "season": 4,
-      "episode": 10,
-      "currentSeason": 4,
-      "currentEpisode": 10,
-      "episodeTitle": "Fugue in Red",
-      "currentEpisodeTitle": "Fugue in Red",
-      "progress": 1,
-      "progressPercent": 1,
-      "duration": 2548,
-      "totalDurationSeconds": 2548,
-      "playbackSeconds": 38,
-      "completedEpisode": false,
-      "isCatchUp": false,
-      "updatedAt": "2026-12-30T14:31:54.593Z",
-      "lastWatchedAt": "2026-12-30T14:31:54.593Z",
-      "nextEpisode": {
-        "seasonNumber": 4,
-        "episodeNumber": 2,
-        "title": "Little Red Book",
-        "stillUrl": "https://image.tmdb.org/t/p/w780/cqz32gA4KSvraRU9wLPdgbVsT4F.jpg",
-        "airDate": "2011-09-29"
-      },
-      "unwatchedEpisodesCount": 80,
-      "caughtUp": false
     },
     {
       "mediaId": "550",
@@ -588,9 +645,9 @@
       "updatedAt": "2026-12-24T11:13:25.810Z"
     },
     "event-quote-24h-v32:movie-1440769-the-beekeeper-2": {
-      "value": "{\"timestamp\":1798787126306,\"quote\":{\"text\":\"He's been busy.\",\"source\":\"tagline\"}}",
+      "value": "{\"timestamp\":1798788188205,\"quote\":{\"text\":\"He's been busy.\",\"source\":\"tagline\"}}",
       "method": "event-quote-24h",
-      "updatedAt": "2027-01-01T07:05:26.306Z"
+      "updatedAt": "2027-01-01T07:23:08.205Z"
     },
     "event-quote-24h-v32:movie-1384758-ice-age-boiling-point": {
       "value": "{\"timestamp\":1797086107714,\"quote\":{\"text\":\"Coming in hot.\",\"source\":\"tagline\"}}",
@@ -635,7 +692,7 @@
     "realquote-v32:tmdb-tv-1405:s2": {
       "value": "{\"line\":null,\"type\":\"none\"}",
       "method": "none",
-      "updatedAt": "2026-12-26T11:35:34.987Z"
+      "updatedAt": "2027-01-01T08:07:32.162Z"
     },
     "iconic-moment-v1:tv:1405:s2": {
       "value": "{\"moment\":{\"videoId\":\"maqxG4S633I\",\"title\":\"Dexter Drugs The Jaw Splitter I Dexter: Resurrection I S2EP4 I 1080p\",\"channelName\":\"xQR\",\"durationText\":\"1:16\",\"durationSeconds\":76,\"seasonNumber\":2,\"source\":\"scene-search\"}}",
@@ -645,7 +702,7 @@
     "realquote-v32:tmdb-tv-1405:s3": {
       "value": "{\"line\":null,\"type\":\"none\"}",
       "method": "none",
-      "updatedAt": "2026-12-26T11:35:41.912Z"
+      "updatedAt": "2027-01-01T08:07:44.632Z"
     },
     "iconic-moment-v1:tv:1405:s3": {
       "value": "{\"moment\":{\"videoId\":\"hdDG1mcXUT4\",\"title\":\"Dexter Faces Off with Miguel (S3, E10) | Dexter | SHOWTIME on Paramount+\",\"channelName\":\"SHOWTIME\",\"durationText\":\"4:06\",\"durationSeconds\":246,\"seasonNumber\":3,\"source\":\"scene-search\"}}",
@@ -746,6 +803,151 @@
       "value": "{\"moment\":{\"videoId\":\"ayv4UHJ89oQ\",\"title\":\"12 12 12 Season 1 Episode 8 Ending Scene '$100 Million for Jack's Soul'\",\"channelName\":\"Screen Town\",\"durationText\":\"0:35\",\"durationSeconds\":35,\"seasonNumber\":1,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
       "method": "iconic-moment-hit",
       "updatedAt": "2026-12-31T14:16:29.309Z"
+    },
+    "realquote-v32:tmdb-tv-19885:s1": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:21:16.269Z"
+    },
+    "iconic-moment-v2:tv:19885:s1": {
+      "value": "{\"moment\":{\"videoId\":\"4V3NOuVctrs\",\"title\":\"Sherlock and Mycroft Hat deduction scene\",\"channelName\":\"Bosoye Kehinde\",\"durationText\":\"2:55\",\"durationSeconds\":175,\"seasonNumber\":1,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:21:17.705Z"
+    },
+    "realquote-v32:tmdb-tv-19885:s2": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:21:34.375Z"
+    },
+    "iconic-moment-v2:tv:19885:s2": {
+      "value": "{\"moment\":{\"videoId\":\"NEVgqykJjrg\",\"title\":\"First Clip From Sherlock Special | Sherlock | BBC\",\"channelName\":\"Sherlock\",\"durationText\":\"1:28\",\"durationSeconds\":88,\"seasonNumber\":2,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:21:35.794Z"
+    },
+    "realquote-v32:tmdb-tv-19885:s3": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:22:16.418Z"
+    },
+    "iconic-moment-v2:tv:19885:s3": {
+      "value": "{\"moment\":{\"videoId\":\"mdG1O9z5TFI\",\"title\":\"Sherlock season 3 bomb scene\",\"channelName\":\"dRusTTT\",\"durationText\":\"1:25\",\"durationSeconds\":85,\"seasonNumber\":3,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:22:17.863Z"
+    },
+    "realquote-v32:tmdb-tv-19885:s4": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:22:30.553Z"
+    },
+    "iconic-moment-v2:tv:19885:s4": {
+      "value": "{\"moment\":{\"videoId\":\"irQwoDipvVs\",\"title\":\"Sherlock (The Final Problem) Ending Scene S4 E3 The Finale\",\"channelName\":\"Brands\",\"durationText\":\"0:27\",\"durationSeconds\":27,\"seasonNumber\":4,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:22:32.092Z"
+    },
+    "realquote-v32:tmdb-movie-127585": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:26:13.854Z"
+    },
+    "iconic-moment-v2:movie:127585": {
+      "value": "{\"moment\":{\"videoId\":\"T9GFyZ5LREQ\",\"title\":\"QuickSilver Kitchen Scene - X-Men: Days Of Future Past (2014) Movie Clip HD\",\"channelName\":\"TopMovieClips\",\"durationText\":\"2:49\",\"durationSeconds\":169,\"seasonNumber\":0,\"mediaType\":\"movie\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:26:14.620Z"
+    },
+    "realquote-v32:tmdb-movie-13": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:36:10.517Z"
+    },
+    "iconic-moment-v2:movie:13": {
+      "value": "{\"moment\":{\"videoId\":\"bSMxl1V8FSg\",\"title\":\"Forrest Gump (1994) - Run, Forrest, Run! Scene | Movieclips\",\"channelName\":\"Movieclips\",\"durationText\":\"2:23\",\"durationSeconds\":143,\"seasonNumber\":0,\"mediaType\":\"movie\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:36:11.259Z"
+    },
+    "realquote-v32:tmdb-tv-1396:s1": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:52:09.280Z"
+    },
+    "iconic-moment-v2:tv:1396:s1": {
+      "value": "{\"moment\":{\"videoId\":\"njtfNPB-YKg\",\"title\":\"Breaking Bad - Dealing With Tuco Scene (S1E7) | Rotten Tomatoes TV\",\"channelName\":\"Rotten Tomatoes TV\",\"durationText\":\"2:58\",\"durationSeconds\":178,\"seasonNumber\":1,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:52:10.872Z"
+    },
+    "realquote-v32:tmdb-tv-1396:s5": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T07:54:24.652Z"
+    },
+    "iconic-moment-v2:tv:1396:s5": {
+      "value": "{\"moment\":{\"videoId\":\"NLScfl_-VBY\",\"title\":\"Breaking Bad Season 5: Episode 8: I want my life back HD CLIP\",\"channelName\":\"Binge Society\",\"durationText\":\"2:33\",\"durationSeconds\":153,\"seasonNumber\":5,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T07:54:26.315Z"
+    },
+    "iconic-moment-v2:tv:1405:s2": {
+      "value": "{\"moment\":{\"videoId\":\"hcWKTw6CbjI\",\"title\":\"Doakes finds out Dexter is The Bay Harbor Butcher | Dexter 2x9 | 4k 60fps\",\"channelName\":\"ᴛꜱ-ᴛɪᴍᴇʟɪɴᴇ\",\"durationText\":\"1:49\",\"durationSeconds\":109,\"seasonNumber\":2,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T08:07:34.014Z"
+    },
+    "iconic-moment-v2:tv:1405:s3": {
+      "value": "{\"moment\":{\"videoId\":\"hdDG1mcXUT4\",\"title\":\"Dexter Faces Off with Miguel (S3, E10) | Dexter | SHOWTIME on Paramount+\",\"channelName\":\"SHOWTIME\",\"durationText\":\"4:06\",\"durationSeconds\":246,\"seasonNumber\":3,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T08:07:46.271Z"
+    },
+    "realquote-v32:tmdb-tv-1399:s1": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T08:07:56.481Z"
+    },
+    "iconic-moment-v2:tv:1399:s1": {
+      "value": "{\"moment\":{\"videoId\":\"EzM_TQqlY3w\",\"title\":\"Game of Thrones: Season 1 - Episode 5 Clip #1 (HBO)\",\"channelName\":\"GameofThrones\",\"durationText\":\"0:54\",\"durationSeconds\":54,\"seasonNumber\":1,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T08:07:57.880Z"
+    },
+    "realquote-v32:tmdb-tv-1405:s4": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T08:08:29.841Z"
+    },
+    "iconic-moment-v2:tv:1405:s4": {
+      "value": "{\"moment\":{\"videoId\":\"Pu7eG_eD4Hg\",\"title\":\"Dexter Season 4 - Trinity Mustang Scene\",\"channelName\":\"komputerwelt\",\"durationText\":\"0:53\",\"durationSeconds\":53,\"seasonNumber\":4,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T08:08:31.426Z"
+    },
+    "realquote-v32:tmdb-movie-1280115": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T08:10:21.759Z"
+    },
+    "iconic-moment-v2:movie:1280115": {
+      "value": "{\"moment\":{\"videoId\":\"4iX9M2s2gzc\",\"title\":\"WAY OF THE WARRIOR KID Clip - 'You Learned' Scene (2026) Chris Pratt, Action, Drama Movie [4K]\",\"channelName\":\"Clip Feed and Trailer Feed\",\"durationText\":\"1:22\",\"durationSeconds\":82,\"seasonNumber\":0,\"mediaType\":\"movie\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T08:10:22.523Z"
+    },
+    "realquote-v32:tmdb-tv-1399:s2": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T08:17:40.473Z"
+    },
+    "iconic-moment-v2:tv:1399:s2": {
+      "value": "{\"moment\":{\"videoId\":\"dSXhZItSVpI\",\"title\":\"Game of Thrones season 2 -Tyrion OWNS Joffrey AGAIN!!!!\",\"channelName\":\"kindahokey\",\"durationText\":\"0:45\",\"durationSeconds\":45,\"seasonNumber\":2,\"mediaType\":\"tv\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T08:17:41.978Z"
+    },
+    "realquote-v32:tmdb-movie-1003596": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T08:22:14.563Z"
+    },
+    "iconic-moment-v2:movie:1003596": {
+      "value": "{\"moment\":{\"videoId\":\"kUm8Q4k6QcE\",\"title\":\"Avengers: Doomsday - Official 'You Messed With The Wrong Earth' Clip (2026) James Marsden\",\"channelName\":\"IGN\",\"durationText\":\"0:45\",\"durationSeconds\":45,\"seasonNumber\":0,\"mediaType\":\"movie\",\"source\":\"scene-search\"}}",
+      "method": "iconic-moment-hit",
+      "updatedAt": "2027-01-01T08:22:15.611Z"
+    },
+    "realquote-v32:tmdb-tv-60059:s1": {
+      "value": "{\"line\":null,\"type\":\"none\"}",
+      "method": "none",
+      "updatedAt": "2027-01-01T08:44:58.314Z"
     }
   },
   "installedAddons": [
@@ -2583,21 +2785,384 @@
       }
     },
     {
-      "id": "com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio",
-      "manifestUrl": "https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/nuvio/manifest.json?bcv=210",
+      "id": "com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio.p50312",
+      "manifestUrl": "https://bingecat.com/stremio/0b9bd9cb-5f2f-42e6-827d-46f911741fbe/50312/nuvio/manifest.json?bcv=1",
       "isBuiltIn": true,
       "enabled": true,
       "installedAt": "2026-01-01T00:00:00Z",
       "manifest": {
-        "id": "com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio",
-        "name": "Bingecat AI Assistant - Uiuiu",
+        "id": "com.aicat.0b9bd9cb-5f2f-42e6-827d-46f911741fbe.nuvio.p50312",
+        "name": "Bingecat AI Assistant - Cinema",
         "version": "1.48.0",
         "description": "AI-generated movie and series catalogs personalized for you",
         "resources": [
           "catalog"
         ],
-        "types": [],
-        "catalogs": [],
+        "types": [
+          "movie",
+          "series"
+        ],
+        "catalogs": [
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "genre",
+                "options": [
+                  "Drama",
+                  "Comedy",
+                  "Action",
+                  "Thriller",
+                  "Adventure",
+                  "Sci-Fi",
+                  "Fantasy",
+                  "Crime",
+                  "Horror",
+                  "Romance",
+                  "Family",
+                  "Animation",
+                  "Mystery",
+                  "Biography",
+                  "History",
+                  "Musical",
+                  "Sport",
+                  "War",
+                  "Music",
+                  "Documentary",
+                  "Western",
+                  "Short"
+                ],
+                "optionsLimit": 1
+              },
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_streamservice_18930305",
+            "name": "Trending Weekly",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "genre",
+                "options": [
+                  "Drama",
+                  "Comedy",
+                  "Action",
+                  "Thriller",
+                  "Animation",
+                  "Crime",
+                  "Adventure",
+                  "Fantasy",
+                  "Romance",
+                  "Mystery",
+                  "Sci-Fi",
+                  "Horror",
+                  "Family",
+                  "History",
+                  "Reality-TV",
+                  "Game-Show",
+                  "Documentary",
+                  "Sport",
+                  "Music",
+                  "War",
+                  "Short",
+                  "Biography",
+                  "Talk-Show",
+                  "Musical",
+                  "Western",
+                  "News",
+                  "Sci-Fi & Fantasy",
+                  "Action & Adventure",
+                  "Reality",
+                  "War & Politics"
+                ],
+                "optionsLimit": 1
+              },
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_streamservice_18930306",
+            "name": "Trending Weekly",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "genre",
+                "options": [
+                  "Drama",
+                  "Thriller",
+                  "Action",
+                  "Comedy",
+                  "Adventure",
+                  "Crime",
+                  "Sci-Fi",
+                  "Fantasy",
+                  "Animation",
+                  "Family",
+                  "Horror",
+                  "Romance",
+                  "Mystery",
+                  "Biography",
+                  "History",
+                  "Musical",
+                  "Music",
+                  "Documentary",
+                  "Sport",
+                  "War"
+                ],
+                "optionsLimit": 1
+              },
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_streamservice_18930321",
+            "name": "Top Watched Movies of The Week",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "genre",
+                "options": [
+                  "Animation",
+                  "Adventure",
+                  "Action",
+                  "Fantasy",
+                  "Drama",
+                  "Comedy",
+                  "Thriller",
+                  "Horror",
+                  "Sci-Fi"
+                ],
+                "optionsLimit": 1
+              },
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_streamservice_18930325",
+            "name": "Top 10 Anime of the Week",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "genre",
+                "options": [
+                  "Drama",
+                  "Comedy",
+                  "Action",
+                  "Thriller",
+                  "Biography",
+                  "Adventure",
+                  "Crime",
+                  "Sport",
+                  "Documentary",
+                  "History",
+                  "Musical",
+                  "Romance",
+                  "War",
+                  "Animation",
+                  "Family",
+                  "Fantasy",
+                  "Horror",
+                  "Mystery",
+                  "Sci-Fi",
+                  "Music"
+                ],
+                "optionsLimit": 1
+              },
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_284256",
+            "name": "AI Recommendations",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "genre",
+                "options": [
+                  "Drama",
+                  "Comedy",
+                  "Adventure",
+                  "Fantasy",
+                  "Action",
+                  "Sci-Fi",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Animation",
+                  "History",
+                  "Romance",
+                  "Documentary",
+                  "Horror",
+                  "Sport",
+                  "Family",
+                  "Biography",
+                  "Game-Show",
+                  "Music",
+                  "Musical",
+                  "War"
+                ],
+                "optionsLimit": 1
+              },
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_284257",
+            "name": "AI Recommendations",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_because_watched_home_series_v14877924",
+            "name": "Because you watched The Mentalist",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148520",
+            "name": "Action Thrillers",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148521",
+            "name": "Great Documentaries",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148522",
+            "name": "Great Documentaries",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148523",
+            "name": "Mystery Thrillers",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148524",
+            "name": "Remarkable Lives",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148525",
+            "name": "Remarkable Lives",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148526",
+            "name": "Romantic Comedies to Fall in Love With",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "series"
+          },
+          {
+            "extra": [
+              {
+                "isRequired": false,
+                "name": "skip"
+              }
+            ],
+            "id": "aicat_list_for_you_1148527",
+            "name": "Science Fiction Beyond Imagination",
+            "pageSize": 50,
+            "showInHome": true,
+            "type": "movie"
+          }
+        ],
         "idPrefixes": [
           "tt",
           "tmdb:",
@@ -4953,6 +5518,25 @@
       "imdbId": "tt32375763",
       "confidenceScore": 95,
       "resolvedAt": "2026-12-31T14:16:37.011Z"
+    },
+    {
+      "internalId": "movie-13",
+      "title": "TMDB 13",
+      "mediaType": "movie",
+      "tmdbId": 13,
+      "imdbId": "tt0109830",
+      "confidenceScore": 95,
+      "resolvedAt": "2027-01-01T07:36:55.225Z"
+    },
+    {
+      "internalId": "tv-224377",
+      "title": "TMDB 224377",
+      "mediaType": "tv",
+      "tmdbId": 224377,
+      "tvdbId": 433637,
+      "imdbId": "tt13918446",
+      "confidenceScore": 95,
+      "resolvedAt": "2027-01-01T08:30:53.193Z"
     }
   ],
   "users": [],
@@ -7227,8 +7811,8 @@
       "quotes": [],
       "defaultQuoteIndex": -1,
       "status": "ready",
-      "generatedAt": "2026-12-26T11:35:34.960Z",
-      "nextRetryAt": 1798306534960,
+      "generatedAt": "2027-01-01T08:07:32.155Z",
+      "nextRetryAt": 1798812452155,
       "sources": {
         "synopsisSource": "Curated Synopsis",
         "quoteSource": "None"
@@ -7246,8 +7830,8 @@
       "quotes": [],
       "defaultQuoteIndex": -1,
       "status": "ready",
-      "generatedAt": "2026-12-26T11:35:41.889Z",
-      "nextRetryAt": 1798306541889,
+      "generatedAt": "2027-01-01T08:07:44.625Z",
+      "nextRetryAt": 1798812464625,
       "sources": {
         "synopsisSource": "Curated Synopsis",
         "quoteSource": "None"
@@ -7414,6 +7998,268 @@
       "status": "ready",
       "generatedAt": "2026-12-31T14:16:27.941Z",
       "nextRetryAt": 1798748187941,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt1475582:s1": {
+      "key": "v32_tt1475582:s1",
+      "imdbId": "tt1475582",
+      "seasonNumber": 1,
+      "titleName": "Sherlock",
+      "synopsis": "When a chance encounter brings soldier John Watson into Sherlock's life, it's apparent the two men couldn't be more different, but Sherlock's intellect coupled with John's pragmatism soon forges an unbreakable alliance as they investigate a series of baffling cases together.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:21:16.262Z",
+      "nextRetryAt": 1798809676262,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt1475582:s2": {
+      "key": "v32_tt1475582:s2",
+      "imdbId": "tt1475582",
+      "seasonNumber": 2,
+      "titleName": "Sherlock",
+      "synopsis": "A Royal scandal, a dazzling game of cat and mouse. The seductive Irene Adler is cold, calculating, brilliant. Has Sherlock finally met his match?",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:21:34.368Z",
+      "nextRetryAt": 1798809694368,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt1475582:s3": {
+      "key": "v32_tt1475582:s3",
+      "imdbId": "tt1475582",
+      "seasonNumber": 3,
+      "titleName": "Sherlock",
+      "synopsis": "Sherlock is back, but will things ever be the same again?",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:22:16.412Z",
+      "nextRetryAt": 1798809736412,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt1475582:s4": {
+      "key": "v32_tt1475582:s4",
+      "imdbId": "tt1475582",
+      "seasonNumber": 4,
+      "titleName": "Sherlock",
+      "synopsis": "The fourth series begins with the nation’s favourite detective, the mercurial Sherlock Holmes, back once more on British soil, as Doctor Watson and his wife, Mary, prepare for their biggest ever challenge - becoming parents for the first time.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:22:30.546Z",
+      "nextRetryAt": 1798809750546,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt1877832": {
+      "key": "v32_tt1877832",
+      "imdbId": "tt1877832",
+      "titleName": "X-Men: Days of Future Past",
+      "synopsis": "The ultimate X-Men ensemble fights a war for the survival of the species across two time periods as they join forces with their younger selves in an epic battle that must change the past – to save our future.",
+      "synopsisSource": "tmdb",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:26:13.848Z",
+      "nextRetryAt": 1798809973848,
+      "sources": {
+        "synopsisSource": "TMDB Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt0109830": {
+      "key": "v32_tt0109830",
+      "imdbId": "tt0109830",
+      "titleName": "Forrest Gump",
+      "synopsis": "A man with a low IQ has accomplished great things in his life and been present during significant historic events—in each case, far exceeding what anyone imagined he could do. But despite all he has achieved, his one true love eludes him.",
+      "synopsisSource": "tmdb",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:36:10.511Z",
+      "nextRetryAt": 1798810570511,
+      "sources": {
+        "synopsisSource": "TMDB Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt0903747:s1": {
+      "key": "v32_tt0903747:s1",
+      "imdbId": "tt0903747",
+      "seasonNumber": 1,
+      "titleName": "Breaking Bad",
+      "synopsis": "High school chemistry teacher Walter White's life is suddenly transformed by a dire medical diagnosis. Street-savvy former student Jesse Pinkman \"teaches\" Walter a new trade.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:52:09.273Z",
+      "nextRetryAt": 1798811529273,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt0903747:s5": {
+      "key": "v32_tt0903747:s5",
+      "imdbId": "tt0903747",
+      "seasonNumber": 5,
+      "titleName": "Breaking Bad",
+      "synopsis": "Walt is faced with the prospect of moving on in a world without his enemy. As the pressure of a criminal life starts to build, Skyler struggles to keep Walt’s terrible secrets. Facing resistance from sometime adversary and former Fring lieutenant Mike, Walt tries to keep his world from falling apart even as his DEA Agent brother in law, Hank, finds numerous leads that could blaze a path straight to Walt.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T07:54:24.646Z",
+      "nextRetryAt": 1798811664646,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt0944947:s1": {
+      "key": "v32_tt0944947:s1",
+      "imdbId": "tt0944947",
+      "seasonNumber": 1,
+      "titleName": "Game of Thrones",
+      "synopsis": "Trouble is brewing in the Seven Kingdoms of Westeros. For the driven inhabitants of this visionary world, control of Westeros' Iron Throne holds the lure of great power. But in a land where the seasons can last a lifetime, winter is coming...and beyond the Great Wall that protects them, an ancient evil has returned. In Season One, the story centers on three primary areas: the Stark and the Lannister families, whose designs on controlling the throne threaten a tenuous peace; the dragon princess Daenerys, heir to the former dynasty, who waits just over the Narrow Sea with her malevolent brother Viserys; and the Great Wall--a massive barrier of ice where a forgotten danger is stirring.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T08:07:56.473Z",
+      "nextRetryAt": 1798812476473,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt0773262:s4": {
+      "key": "v32_tt0773262:s4",
+      "imdbId": "tt0773262",
+      "seasonNumber": 4,
+      "titleName": "Dexter",
+      "synopsis": "Dexter as a father and husband struggles to figure out how to survive for years to come. He seeks to learn from Arthur Mitchell, a serial killer and family man, who has murdered for over thirty years without being discovered.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T08:08:29.834Z",
+      "nextRetryAt": 1798812509834,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt32213169": {
+      "key": "v32_tt32213169",
+      "imdbId": "tt32213169",
+      "titleName": "Way of the Warrior Kid",
+      "synopsis": "Jake is an injured Navy SEAL who becomes a mentor for his shy, struggling nephew Marc. Using the principles of his military training, Jake teaches Marc how to be a Warrior Kid as he enters high school.",
+      "synopsisSource": "tmdb",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T08:10:21.753Z",
+      "nextRetryAt": 1798812621753,
+      "sources": {
+        "synopsisSource": "TMDB Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt0944947:s2": {
+      "key": "v32_tt0944947:s2",
+      "imdbId": "tt0944947",
+      "seasonNumber": 2,
+      "titleName": "Game of Thrones",
+      "synopsis": "The cold winds of winter are rising in Westeros...war is coming...and five kings continue their savage quest for control of the all-powerful Iron Throne. With winter fast approaching, the coveted Iron Throne is occupied by the cruel Joffrey, counseled by his conniving mother Cersei and uncle Tyrion. But the Lannister hold on the Throne is under assault on many fronts. Meanwhile, a new leader is rising among the wildings outside the Great Wall, adding new perils for Jon Snow and the order of the Night's Watch.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T08:17:40.466Z",
+      "nextRetryAt": 1798813060466,
+      "sources": {
+        "synopsisSource": "TMDB Season Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt21357150": {
+      "key": "v32_tt21357150",
+      "imdbId": "tt21357150",
+      "titleName": "Avengers: Doomsday",
+      "synopsis": "Beloved heroes from three distinct universes are set on a deadly collision course and face an existential threat unlike anything they've ever encountered.",
+      "synopsisSource": "tmdb",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T08:22:14.557Z",
+      "nextRetryAt": 1798813334557,
+      "sources": {
+        "synopsisSource": "TMDB Overview",
+        "quoteSource": "None"
+      },
+      "verifiedCount": 0,
+      "aiCount": 0
+    },
+    "v32_tt3032476:s1": {
+      "key": "v32_tt3032476:s1",
+      "imdbId": "tt3032476",
+      "seasonNumber": 1,
+      "titleName": "Better Call Saul",
+      "synopsis": "Jimmy McGill was a small-time lawyer, hustling to make ends meet. This is how the search for his destiny and the story of Saul Goodman collide.",
+      "synopsisSource": "tmdb_season",
+      "quotes": [],
+      "defaultQuoteIndex": -1,
+      "status": "ready",
+      "generatedAt": "2027-01-01T08:44:58.308Z",
+      "nextRetryAt": 1798814698308,
       "sources": {
         "synopsisSource": "TMDB Season Overview",
         "quoteSource": "None"
@@ -7753,6 +8599,390 @@
         }
       ],
       "updatedAt": "2026-12-12T16:17:11.874Z"
+    },
+    "home": {
+      "scopeKey": "home",
+      "hero": {
+        "visible": true,
+        "mode": "auto",
+        "rotationSeconds": 7,
+        "sourceType": "mixed",
+        "sourceCatalog": {
+          "type": "movie",
+          "catalogId": "aicat_streamservice_18930305",
+          "displayName": "Trending Weekly — Movies"
+        },
+        "sourceCatalogs": [
+          {
+            "type": "movie",
+            "catalogId": "aicat_streamservice_18930305",
+            "displayName": "Trending Weekly — Movies"
+          },
+          {
+            "type": "series",
+            "catalogId": "aicat_streamservice_18930306",
+            "displayName": "Trending Weekly — Series",
+            "genre": null,
+            "groupSlug": "bingecat",
+            "folderTitle": "Bingecat AI Assistant"
+          }
+        ],
+        "slides": []
+      },
+      "rows": [
+        {
+          "id": "home-continue-watching",
+          "kind": "continue-watching",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Continue Watching",
+          "subtitle": "Pick up where you left off",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable"
+        },
+        {
+          "id": "home-event-hub",
+          "kind": "event-hub",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Event Hub",
+          "subtitle": "Live releases, premieres, and upcoming schedule",
+          "cardStyle": "spotlight",
+          "visibleCount": 12,
+          "density": "comfortable"
+        },
+        {
+          "id": "home-my-list",
+          "kind": "my-list",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "My List",
+          "subtitle": "Saved movies & series in your watchlist",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable"
+        },
+        {
+          "id": "home-watch-next",
+          "kind": "watch-next",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Watch Next",
+          "subtitle": "Next episodes and active series",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable"
+        },
+        {
+          "id": "home-recently-watched",
+          "kind": "recently-watched",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Recently Watched",
+          "subtitle": "Your recent playback history",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable"
+        },
+        {
+          "id": "home-upcoming",
+          "kind": "upcoming",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Upcoming Releases",
+          "subtitle": "Premieres and theatrical arrivals",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable"
+        },
+        {
+          "id": "home-cat-movie-aicat_streamservice_18930305",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Trending Weekly — Movies",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "movie",
+            "catalogId": "aicat_streamservice_18930305",
+            "genre": null,
+            "originalName": "Trending Weekly",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-series-aicat_streamservice_18930306",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Trending Weekly — Series",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "series",
+            "catalogId": "aicat_streamservice_18930306",
+            "genre": null,
+            "originalName": "Trending Weekly",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-movie-aicat_list_284256",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "AI Recommendations — Movies",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "movie",
+            "catalogId": "aicat_list_284256",
+            "genre": null,
+            "originalName": "AI Recommendations",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-series-aicat_list_284257",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "AI Recommendations — Series",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "series",
+            "catalogId": "aicat_list_284257",
+            "genre": null,
+            "originalName": "AI Recommendations",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-movie-aicat_list_284260",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Latest movies for you — Movies",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "movie",
+            "catalogId": "aicat_list_284260",
+            "genre": null,
+            "originalName": "Latest movies for you",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-series-aicat_list_284261",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Latest series for you — Series",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "series",
+            "catalogId": "aicat_list_284261",
+            "genre": null,
+            "originalName": "Latest series for you",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-movie-aicat_list_for_you_1148520",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Action Thrillers — Movies",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "movie",
+            "catalogId": "aicat_list_for_you_1148520",
+            "genre": null,
+            "originalName": "Action Thrillers",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-series-aicat_list_for_you_1148521",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Great Documentaries — Series",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "series",
+            "catalogId": "aicat_list_for_you_1148521",
+            "genre": null,
+            "originalName": "Great Documentaries",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-movie-aicat_list_for_you_1148522",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Great Documentaries — Movies",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "movie",
+            "catalogId": "aicat_list_for_you_1148522",
+            "genre": null,
+            "originalName": "Great Documentaries",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-series-aicat_list_for_you_1148523",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Mystery Thrillers — Series",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "series",
+            "catalogId": "aicat_list_for_you_1148523",
+            "genre": null,
+            "originalName": "Mystery Thrillers",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-movie-aicat_list_for_you_1148524",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Remarkable Lives — Movies",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "movie",
+            "catalogId": "aicat_list_for_you_1148524",
+            "genre": null,
+            "originalName": "Remarkable Lives",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-series-aicat_list_for_you_1148525",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Remarkable Lives — Series",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "series",
+            "catalogId": "aicat_list_for_you_1148525",
+            "genre": null,
+            "originalName": "Remarkable Lives",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-series-aicat_list_for_you_1148526",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Romantic Comedies to Fall in Love With — Series",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "series",
+            "catalogId": "aicat_list_for_you_1148526",
+            "genre": null,
+            "originalName": "Romantic Comedies to Fall in Love With",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-cat-movie-aicat_list_for_you_1148527",
+          "kind": "xperience-catalog",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Science Fiction Beyond Imagination — Movies",
+          "subtitle": "Bingecat AI Assistant",
+          "cardStyle": "landscape",
+          "visibleCount": 20,
+          "density": "comfortable",
+          "catalogSource": {
+            "type": "movie",
+            "catalogId": "aicat_list_for_you_1148527",
+            "genre": null,
+            "originalName": "Science Fiction Beyond Imagination",
+            "groupSlug": "bingecat"
+          }
+        },
+        {
+          "id": "home-recommendations",
+          "kind": "recommendations",
+          "enabled": true,
+          "pinned": false,
+          "featured": false,
+          "displayTitle": "Recommended For You",
+          "subtitle": "Based on your watch activity",
+          "cardStyle": "landscape",
+          "visibleCount": 16,
+          "density": "comfortable"
+        }
+      ],
+      "sourceSignature": "9ee5840284d4094d",
+      "updatedAt": "2027-01-01T07:18:55.393Z"
     }
   },
   "ownerVault": {

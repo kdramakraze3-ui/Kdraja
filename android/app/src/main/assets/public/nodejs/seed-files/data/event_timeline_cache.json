@@ -1,6 +1,6 @@
 {
-  "discoveredAt": "2027-01-01T07:05:25.815Z",
-  "expiresAt": 1798808725815,
+  "discoveredAt": "2027-01-01T07:52:10.399Z",
+  "expiresAt": 1798811530399,
   "region": "US",
   "refIso": "2027-01-01",
   "events": [
@@ -118,7 +118,7 @@
       "logoUrl": "https://image.tmdb.org/t/p/original/vfRXOVbdKLnEwGCve8COzejTGAq.png",
       "mediaType": "movie",
       "tmdbId": 1401586,
-      "popularity": 20.5651,
+      "popularity": 20.1508,
       "overview": "Just when life in Green Hills seems back to normal, a mysterious hammer-wielding hedgehog named Amy arrives to deliver a warning; Sonic's arch nemesis Dr. Robotnik is alive and planning to rewrite history in order to rule the world. Now it's up to Sonic and his friends, along with Shadow, to embark on a high-speed thrill ride through time to stop Robotnik and his seemingly unstoppable new creation.",
       "tagline": "It's time.",
       "genres": [

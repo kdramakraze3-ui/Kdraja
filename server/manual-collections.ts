@@ -7,7 +7,10 @@ import {
   parseNuvioCollectionJson
 } from '../shared/nuvioCollectionParser.js';
 
-const __filename = fileURLToPath(import.meta.url);
+const __filename =
+  typeof import.meta?.url === 'string' && import.meta.url
+    ? fileURLToPath(import.meta.url)
+    : path.resolve(process.cwd(), 'server', 'manual-collections.cjs');
 const __dirname = path.dirname(__filename);
 
 const USER_IMPORTED_FILE = 'nuvio_custom_collections.json';
@@ -22,6 +25,7 @@ function findBundledNuvioJsonPath(): string | null {
     path.resolve(process.cwd(), 'public', 'assets', 'aistudio', BUNDLED_NUVIO_FILENAME),
     path.resolve(process.cwd(), 'seed-files', 'public', 'assets', 'aistudio', BUNDLED_NUVIO_FILENAME),
     path.resolve(__dirname, '..', 'public', 'assets', 'aistudio', BUNDLED_NUVIO_FILENAME),
+    path.resolve(__dirname, 'public', 'assets', 'aistudio', BUNDLED_NUVIO_FILENAME),
     path.resolve(__dirname, 'seed-files', 'public', 'assets', 'aistudio', BUNDLED_NUVIO_FILENAME),
     path.resolve(__dirname, '..', 'seed-files', 'public', 'assets', 'aistudio', BUNDLED_NUVIO_FILENAME)
   ];
