@@ -17,8 +17,15 @@ const nodeRequire = createRequire(
 
 let resolvedFfmpegBinCache: string | null | undefined;
 
-function getAndroidNativeLibDirs(): string[] {
+export function resetFfmpegResolutionCache(): void {
+  resolvedFfmpegBinCache = undefined;
+}
+
+export function getAndroidNativeLibDirs(): string[] {
   const dirs = new Set<string>();
+  if (process.env.PINEAPPLE_NATIVE_LIB_DIR && process.env.PINEAPPLE_NATIVE_LIB_DIR.trim()) {
+    dirs.add(process.env.PINEAPPLE_NATIVE_LIB_DIR.trim());
+  }
   const ldPath = process.env.LD_LIBRARY_PATH || '';
   for (const entry of ldPath.split(':')) {
     const clean = entry.trim();
@@ -28,9 +35,13 @@ function getAndroidNativeLibDirs(): string[] {
     if (fs.existsSync('/proc/self/maps')) {
       const maps = fs.readFileSync('/proc/self/maps', 'utf8');
       for (const line of maps.split('\n')) {
-        const m = line.match(/(\/[^\s]+\/(?:libnode|libcapacitor-nodejs|libffmpeg)\.so)\b/);
+        const m = line.match(/(\/[^\s]+\/(?:libnode|libcapacitor-nodejs|libnative-lib|libffmpeg)\.so)\b/);
         if (m?.[1]) {
           dirs.add(path.dirname(m[1]));
+        }
+        const appLibMatch = line.match(/(\/data\/app\/[^\s]+\/lib\/[^\s/]+)\/[^\s]+\.so\b/);
+        if (appLibMatch?.[1]) {
+          dirs.add(appLibMatch[1]);
         }
       }
     }

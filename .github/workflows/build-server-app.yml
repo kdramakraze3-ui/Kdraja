@@ -170,6 +170,27 @@ jobs:
           grep -q "capawesome-capacitor-nodejs" android/capacitor.settings.gradle
           grep -q '"startMode": "manual"' android/app/src/main/assets/capacitor.config.json
 
+      - name: Bundle Android native FFmpeg binary + codecs for Server APK
+        env:
+          REQUESTED_ABIS: ${{ github.event.inputs.abi_filters || 'arm64-v8a' }}
+        run: |
+          FFMPEG_RELEASE="https://github.com/husen-hn/ffmpeg-android-binary/releases/download/v2.0.0"
+          IFS=',' read -ra ABIS <<< "$REQUESTED_ABIS"
+          for RAW_ABI in "${ABIS[@]}"; do
+            ABI="$(echo "$RAW_ABI" | xargs)"
+            [ -n "$ABI" ] || continue
+            TMP_FF="/tmp/ffmpeg-android-${ABI}"
+            rm -rf "$TMP_FF" && mkdir -p "$TMP_FF" "android/app/src/main/jniLibs/${ABI}"
+            curl -fsSL "${FFMPEG_RELEASE}/${ABI}.zip" -o "${TMP_FF}/ffmpeg.zip"
+            unzip -q -o "${TMP_FF}/ffmpeg.zip" -d "${TMP_FF}/out"
+            cp "${TMP_FF}/out/${ABI}/bin/ffmpeg" "android/app/src/main/jniLibs/${ABI}/libffmpeg.so"
+            chmod 755 "android/app/src/main/jniLibs/${ABI}/libffmpeg.so"
+            cp "${TMP_FF}/out/${ABI}/lib/"*.so "android/app/src/main/jniLibs/${ABI}/"
+            chmod 755 "android/app/src/main/jniLibs/${ABI}/"*.so
+            ls -lh "android/app/src/main/jniLibs/${ABI}/"
+            rm -rf "$TMP_FF"
+          done
+
       - name: Build Separate Server Android APK
         working-directory: android
         env:

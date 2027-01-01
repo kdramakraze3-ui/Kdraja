@@ -110,6 +110,7 @@ import {
   createAudioTrackController,
   createHlsBufferMonitor,
   createPlaybackWatchdog,
+  decideWebViewFailoverTarget,
   describeNuvioEngineLabel,
   detectAnimeContent,
   detectHdrContent,
@@ -1131,6 +1132,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
   });
   const triedFallbackKeysRef = useRef<Set<string>>(new Set());
   const hls416RetryRef = useRef<{ key: string; retried: boolean }>({ key: '', retried: false });
+  const exoAutoFallbackTriedRef = useRef<{ key: string; tried: boolean }>({ key: '', tried: false });
 
   useEffect(() => {
     const streamKey = String(stream?.id || stream?.url || stream?.directUrl || '');
@@ -1143,6 +1145,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       setDismissedSkipKey('');
       attemptedEnginesRef.current = { key: streamKey, set: new Set() };
       hls416RetryRef.current = { key: streamKey, retried: false };
+      exoAutoFallbackTriedRef.current = { key: streamKey, tried: false };
       const currentKey = sourceFallbackKey(stream);
       if (currentKey) triedFallbackKeysRef.current.add(currentKey);
     }
@@ -2541,7 +2544,7 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
           }
           setUsingTransmux(true);
           startBuffering(true);
-        } else {
+        } else if (!triggerCodecFailoverRef.current('Video decode failed.')) {
           setPlayerError('Video decode failed. Open VLC Codec Hub to decode via Client-Side WASM.');
           stopBuffering();
         }
@@ -3777,35 +3780,55 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
       pendingSeekAgeMs: pendingSeekRef.current ? Date.now() - pendingSeekRef.current.setAtMs : undefined,
       lastUiTimeSec: lastUiTickRef.current.time
     });
-    if (result.action === 'switch_engine') {
-      if (result.nextEngine === 'LIBMPV') {
-        if (serverCanTransmux && playableUrl && !isDash && !isEmbed) {
-          if (livePos > 2) {
-            resumeAtRef.current = livePos;
-            if (!isServerlessBackend && !preferSegmentedHls) {
-              setTransmuxStartOffset(Math.floor(livePos));
-            }
-          }
-          setDolbyTransmuxReason('Codec Failover -> libmpv / FFmpeg');
-          setUsingTransmux(true);
-          startBuffering(true);
-          return true;
+    const streamKey = String(stream?.id || stream?.url || stream?.directUrl || '');
+    const exoAlreadyTried = exoAutoFallbackTriedRef.current.key === streamKey && exoAutoFallbackTriedRef.current.tried;
+    const target = decideWebViewFailoverTarget({
+      failoverResult: result,
+      serverCanTransmux,
+      usingTransmux,
+      hasPlayableUrl: Boolean(playableUrl),
+      isDash,
+      isEmbed,
+      canUseExoPlayer,
+      hasCandidateForExoPlayer: Boolean(externalStreamUrl || playableUrl),
+      exoAutoFallbackAlreadyTried: exoAlreadyTried
+    });
+
+    if (target === 'transmux') {
+      if (livePos > 2) {
+        resumeAtRef.current = livePos;
+        if (!isServerlessBackend && !preferSegmentedHls) {
+          setTransmuxStartOffset(Math.floor(livePos));
         }
-      } else if (result.nextEngine === 'EXOPLAYER') {
-        if (livePos > 2) resumeAtRef.current = livePos;
-        setTransmuxStartOffset(0);
-        setUsingTransmux(false);
-        setDolbyTransmuxReason(null);
-        if (canUseExoPlayer && (externalStreamUrl || playableUrl)) {
-          void handleOpenInExoPlayer();
-          return true;
-        }
-        setForceProgressive(true);
-        startBuffering(true);
-        return true;
       }
+      setDolbyTransmuxReason('Codec Failover -> libmpv / FFmpeg');
+      setUsingTransmux(true);
+      startBuffering(true);
+      return true;
     }
-    if (result.action === 'try_next_source' && availableStreams.length > 1 && onSelectStream) {
+
+    if (target === 'exoplayer') {
+      exoAutoFallbackTriedRef.current = { key: streamKey, tried: true };
+      if (livePos > 2) resumeAtRef.current = livePos;
+      setTransmuxStartOffset(0);
+      setUsingTransmux(false);
+      setDolbyTransmuxReason(null);
+      stopBuffering();
+      void handleOpenInExoPlayer();
+      return true;
+    }
+
+    if (target === 'progressive') {
+      if (livePos > 2) resumeAtRef.current = livePos;
+      setTransmuxStartOffset(0);
+      setUsingTransmux(false);
+      setDolbyTransmuxReason(null);
+      setForceProgressive(true);
+      startBuffering(true);
+      return true;
+    }
+
+    if (target === 'next_source' && availableStreams.length > 1 && onSelectStream) {
       const currentKey = sourceFallbackKey(stream);
       if (currentKey) triedFallbackKeysRef.current.add(currentKey);
       const nextCandidate = nextNuvioSourceFallbackCandidate({

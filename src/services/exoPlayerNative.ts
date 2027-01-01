@@ -81,7 +81,15 @@ export function resolveExoPlayerMediaUrl(streamUrl: string, fallbackProxyUrl?: s
     // Allow ExoPlayer to stream remote CDN URLs directly (supports HTTP headers, byte-range seeks, MKV/HEVC/EAC3 hardware decode)
     return unwrapped;
   }
-  const candidate = raw || fallbackProxyUrl || '';
+  const proxyCandidate = String(fallbackProxyUrl || '').trim();
+  const candidate =
+    proxyCandidate && !/\/api\/proxy\/transmux/i.test(proxyCandidate)
+      ? proxyCandidate
+      : /^https?:\/\//i.test(unwrapped)
+        ? unwrapped
+        : /^https?:\/\//i.test(raw) || raw.startsWith('/')
+          ? raw
+          : proxyCandidate;
   if (!candidate) return '';
   if (/^https?:\/\//i.test(candidate)) return candidate;
   return resolveApiUrl(candidate);

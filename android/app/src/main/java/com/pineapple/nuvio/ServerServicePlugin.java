@@ -59,6 +59,16 @@ public class ServerServicePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getRuntimeInfo(PluginCall call) {
+        Context ctx = getContext().getApplicationContext();
+        String nativeLibDir = ctx.getApplicationInfo() != null ? ctx.getApplicationInfo().nativeLibraryDir : "";
+        JSObject res = new JSObject();
+        res.put("nativeLibraryDir", nativeLibDir != null ? nativeLibDir : "");
+        res.put("filesDir", ctx.getFilesDir() != null ? ctx.getFilesDir().getAbsolutePath() : "");
+        call.resolve(res);
+    }
+
+    @PluginMethod
     public void openExternalUrl(PluginCall call) {
         String url = call.getString("url", "");
         if (url == null || url.trim().isEmpty()) {

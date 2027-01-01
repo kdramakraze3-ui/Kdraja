@@ -372,3 +372,67 @@ export function resolveStreamPlaybackDecision(opts: {
     capabilities: opts.capabilities
   });
 }
+
+export interface WebViewErrorFailoverDecisionInput {
+  failoverResult: FailoverActionResult;
+  serverCanTransmux: boolean;
+  usingTransmux: boolean;
+  hasPlayableUrl: boolean;
+  isDash: boolean;
+  isEmbed: boolean;
+  canUseExoPlayer: boolean;
+  hasCandidateForExoPlayer: boolean;
+  exoAutoFallbackAlreadyTried: boolean;
+}
+
+export type WebViewFailoverTarget = 'transmux' | 'exoplayer' | 'progressive' | 'next_source' | 'error';
+
+/**
+ * Decides the next playback recovery target after HTML5/WebView playback fails:
+ * - Uses server FFmpeg transmux when available and not yet active
+ * - Otherwise auto-launches native Android ExoPlayer once per source before giving up
+ * - Escalates to next source or surfaces error without looping
+ */
+export function decideWebViewFailoverTarget(input: WebViewErrorFailoverDecisionInput): WebViewFailoverTarget {
+  const {
+    failoverResult,
+    serverCanTransmux,
+    usingTransmux,
+    hasPlayableUrl,
+    isDash,
+    isEmbed,
+    canUseExoPlayer,
+    hasCandidateForExoPlayer,
+    exoAutoFallbackAlreadyTried
+  } = input;
+
+  const canTryExo = canUseExoPlayer && hasCandidateForExoPlayer && !exoAutoFallbackAlreadyTried;
+  const canTryTransmux = serverCanTransmux && hasPlayableUrl && !isDash && !isEmbed && !usingTransmux;
+
+  if (failoverResult.action === 'switch_engine') {
+    if (failoverResult.nextEngine === 'LIBMPV') {
+      if (canTryTransmux) return 'transmux';
+      if (canTryExo) return 'exoplayer';
+    } else if (failoverResult.nextEngine === 'EXOPLAYER') {
+      if (canTryExo) return 'exoplayer';
+      if (canTryTransmux) return 'transmux';
+      if (!canUseExoPlayer) return 'progressive';
+    }
+  }
+
+  if (failoverResult.action === 'try_next_source') {
+    if (canTryExo) return 'exoplayer';
+    return 'next_source';
+  }
+
+  if (
+    failoverResult.action === 'none' &&
+    failoverResult.reason !== 'manual_override' &&
+    canTryExo &&
+    (!serverCanTransmux || usingTransmux)
+  ) {
+    return 'exoplayer';
+  }
+
+  return 'error';
+}

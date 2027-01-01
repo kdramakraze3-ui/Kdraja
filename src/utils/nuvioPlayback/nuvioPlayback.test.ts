@@ -525,4 +525,105 @@ test('createAudioTrackController normalizes ISO codes, penalizes commentary, and
   assert.equal(selected, 1);
 });
 
+test('decideWebViewFailoverTarget routes Android HTML5 decode errors to native ExoPlayer when FFmpeg is off without looping', async () => {
+  const { decideWebViewFailoverTarget, PlaybackEngineManager } = await import('./index.js');
 
+  const pm = new PlaybackEngineManager();
+  pm.onNewSource({
+    sourceKey: 'mkv-stream',
+    mimeType: 'video/hevc',
+    isHdr: false,
+    isAnime: false,
+    hasHardwareDecoder: () => true
+  });
+
+  // Case 1: Server FFmpeg is OFF on Android Client APK -> first codec error goes straight to native ExoPlayer
+  const firstErr = pm.onPlaybackError(true);
+  assert.equal(
+    decideWebViewFailoverTarget({
+      failoverResult: firstErr,
+      serverCanTransmux: false,
+      usingTransmux: false,
+      hasPlayableUrl: true,
+      isDash: false,
+      isEmbed: false,
+      canUseExoPlayer: true,
+      hasCandidateForExoPlayer: true,
+      exoAutoFallbackAlreadyTried: false
+    }),
+    'exoplayer'
+  );
+
+  // Case 2: ExoPlayer already tried & failed -> escalates to next_source (no infinite ExoPlayer loop)
+  const secondErr = pm.onPlaybackError(true);
+  assert.equal(secondErr.action, 'try_next_source');
+  assert.equal(
+    decideWebViewFailoverTarget({
+      failoverResult: secondErr,
+      serverCanTransmux: false,
+      usingTransmux: false,
+      hasPlayableUrl: true,
+      isDash: false,
+      isEmbed: false,
+      canUseExoPlayer: true,
+      hasCandidateForExoPlayer: true,
+      exoAutoFallbackAlreadyTried: true
+    }),
+    'next_source'
+  );
+
+  // Case 3: Server FFmpeg is ON & not yet transmuxing -> prefers transmux first, then ExoPlayer if transmux fails
+  const pm2 = new PlaybackEngineManager();
+  pm2.onNewSource({
+    sourceKey: 'mkv-stream-2',
+    mimeType: 'video/hevc',
+    isHdr: false,
+    isAnime: false,
+    hasHardwareDecoder: () => true
+  });
+  const transmuxFirst = pm2.onPlaybackError(true);
+  assert.equal(
+    decideWebViewFailoverTarget({
+      failoverResult: transmuxFirst,
+      serverCanTransmux: true,
+      usingTransmux: false,
+      hasPlayableUrl: true,
+      isDash: false,
+      isEmbed: false,
+      canUseExoPlayer: true,
+      hasCandidateForExoPlayer: true,
+      exoAutoFallbackAlreadyTried: false
+    }),
+    'transmux'
+  );
+  assert.equal(
+    decideWebViewFailoverTarget({
+      failoverResult: transmuxFirst,
+      serverCanTransmux: true,
+      usingTransmux: true,
+      hasPlayableUrl: true,
+      isDash: false,
+      isEmbed: false,
+      canUseExoPlayer: true,
+      hasCandidateForExoPlayer: true,
+      exoAutoFallbackAlreadyTried: false
+    }),
+    'exoplayer'
+  );
+
+  // Case 4: Non-Android web browser stays on standard transmux / next_source / error
+  assert.equal(
+    decideWebViewFailoverTarget({
+      failoverResult: transmuxFirst,
+      serverCanTransmux: false,
+      usingTransmux: false,
+      hasPlayableUrl: true,
+      isDash: false,
+      isEmbed: false,
+      canUseExoPlayer: false,
+      hasCandidateForExoPlayer: true,
+      exoAutoFallbackAlreadyTried: false
+    }),
+    'error'
+  );
+});

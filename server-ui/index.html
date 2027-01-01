@@ -797,15 +797,30 @@
               );
             } else {
               appendLog('Booting on-device Node.js runtime (nodejs/server.cjs)...');
+              let nativeLibDir = '';
+              if (serverService && typeof serverService.getRuntimeInfo === 'function') {
+                try {
+                  const rt = await serverService.getRuntimeInfo();
+                  nativeLibDir = String(rt?.nativeLibraryDir || '').trim();
+                  if (nativeLibDir) {
+                    appendLog('Native lib dir: ' + nativeLibDir);
+                  }
+                } catch {}
+              }
+              const nodeEnv = {
+                PINEAPPLE_MOBILE_NODE: '1',
+                NODE_ENV: 'production',
+                PORT: String(SERVER_PORT),
+              };
+              if (nativeLibDir) {
+                nodeEnv.PINEAPPLE_NATIVE_LIB_DIR = nativeLibDir;
+                nodeEnv.FFMPEG_PATH = nativeLibDir + '/libffmpeg.so';
+              }
               try {
                 await nodejsPlugin.start({
                   script: 'server.cjs',
                   args: [],
-                  env: {
-                    PINEAPPLE_MOBILE_NODE: '1',
-                    NODE_ENV: 'production',
-                    PORT: String(SERVER_PORT),
-                  },
+                  env: nodeEnv,
                 });
                 state.nodeBooted = true;
               } catch (startErr) {

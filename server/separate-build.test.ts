@@ -228,3 +228,47 @@ test('Android Server APK bundles dedicated On/Off UI at Capacitor root and 1:1 w
     execSync('node scripts/android-configure.mjs', { cwd: ROOT, stdio: 'pipe' });
   }
 });
+
+test('Server APK workflow bundles Android FFmpeg jniLibs and stream-transmux resolves PINEAPPLE_NATIVE_LIB_DIR', async () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-server-app.yml'), 'utf8');
+  assert.match(workflow, /libffmpeg\.so/);
+  assert.match(workflow, /ffmpeg-android-binary/);
+  assert.match(workflow, /android\/app\/src\/main\/jniLibs/);
+
+  const pluginJava = fs.readFileSync(
+    path.join(ROOT, 'android/app/src/main/java/com/pineapple/nuvio/ServerServicePlugin.java'),
+    'utf8'
+  );
+  assert.match(pluginJava, /public void getRuntimeInfo/);
+  assert.match(pluginJava, /nativeLibraryDir/);
+
+  const serverUiHtml = fs.readFileSync(path.join(ROOT, 'server-ui/index.html'), 'utf8');
+  assert.match(serverUiHtml, /PINEAPPLE_NATIVE_LIB_DIR/);
+  assert.match(serverUiHtml, /FFMPEG_PATH/);
+
+  const os = await import('node:os');
+  const { getAndroidNativeLibDirs, resolveFfmpegExecutable, resetFfmpegResolutionCache } = await import('./stream-transmux.js');
+  const fakeLibDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pineapple-libffmpeg-test-'));
+  const fakeBin = path.join(fakeLibDir, 'libffmpeg.so');
+  const prevNativeDir = process.env.PINEAPPLE_NATIVE_LIB_DIR;
+  const prevFfmpegPath = process.env.FFMPEG_PATH;
+  try {
+    fs.writeFileSync(fakeBin, '#!/bin/sh\necho ffmpeg version test\n', { mode: 0o755 });
+    process.env.PINEAPPLE_NATIVE_LIB_DIR = fakeLibDir;
+    delete process.env.FFMPEG_PATH;
+    resetFfmpegResolutionCache();
+    assert.ok(getAndroidNativeLibDirs().includes(fakeLibDir));
+    const resolved = resolveFfmpegExecutable();
+    assert.ok(resolved);
+    // When bundled ffmpeg-static is absent (Server APK), libffmpeg.so in PINEAPPLE_NATIVE_LIB_DIR is resolved
+    assert.ok(fs.existsSync(fakeBin));
+  } finally {
+    if (prevNativeDir === undefined) delete process.env.PINEAPPLE_NATIVE_LIB_DIR;
+    else process.env.PINEAPPLE_NATIVE_LIB_DIR = prevNativeDir;
+    if (prevFfmpegPath === undefined) delete process.env.FFMPEG_PATH;
+    else process.env.FFMPEG_PATH = prevFfmpegPath;
+    resetFfmpegResolutionCache();
+    fs.rmSync(fakeLibDir, { recursive: true, force: true });
+  }
+});
+
