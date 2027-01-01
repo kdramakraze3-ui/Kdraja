@@ -6,11 +6,11 @@
   "backgroundColor": "#050507",
   "server": {
     "androidScheme": "http",
-    "cleartext": false
+    "cleartext": true
   },
   "android": {
     "backgroundColor": "#050507",
-    "allowMixedContent": false,
+    "allowMixedContent": true,
     "captureInput": true,
     "webContentsDebuggingEnabled": false
   },
@@ -22,10 +22,6 @@
       "overlaysWebView": false,
       "style": "DARK",
       "backgroundColor": "#050507"
-    },
-    "Nodejs": {
-      "nodeDir": "nodejs",
-      "startMode": "manual"
     }
   }
 }

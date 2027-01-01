@@ -26,11 +26,13 @@ import {
 interface WetrakrEnrollmentGateProps {
   reason?: 'expired' | 'missing';
   onEnrolled: (username: string) => void;
+  onSkip?: () => void;
 }
 
 export const WetrakrEnrollmentGate: React.FC<WetrakrEnrollmentGateProps> = ({
   reason = 'missing',
   onEnrolled,
+  onSkip,
 }) => {
   const [deviceData, setDeviceData] = useState<DeviceCodeResult | null>(null);
   const [countdown, setCountdown] = useState(0);
@@ -202,15 +204,15 @@ export const WetrakrEnrollmentGate: React.FC<WetrakrEnrollmentGateProps> = ({
           </div>
           <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-300/90">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Required Enrollment</span>
+            <span>Optional Sync</span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
             Connect WeTrakr
           </h1>
           <p className="text-sm text-zinc-400 leading-relaxed max-w-sm">
             {reason === 'expired'
-              ? 'Your WeTrakr session expired. Reconnect your account to keep using the app and syncing your watch progress.'
-              : 'WeTrakr enrollment is required to continue. Link your account to sync watch history, lists, and live playback progress.'}
+              ? 'Your WeTrakr session expired. Reconnect your account to keep syncing your watch progress across devices.'
+              : 'Optionally link your WeTrakr account to sync watch history, lists, and live playback progress, or continue directly.'}
           </p>
         </div>
 
@@ -298,8 +300,18 @@ export const WetrakrEnrollmentGate: React.FC<WetrakrEnrollmentGateProps> = ({
                 <span>{error ? 'Try Again' : 'Enroll with WeTrakr'}</span>
               )}
             </button>
+            {onSkip && (
+              <button
+                type="button"
+                onClick={onSkip}
+                data-testid="wetrakr-skip-button"
+                className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-300 transition-colors cursor-pointer"
+              >
+                Continue without WeTrakr
+              </button>
+            )}
             <p className="text-[11px] text-center text-zinc-500">
-              You will be given a short code to approve in your browser.
+              You can connect WeTrakr anytime later in Settings &rarr; Connections.
             </p>
           </div>
         )}

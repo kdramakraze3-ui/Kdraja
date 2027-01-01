@@ -19,24 +19,28 @@ test('validates WeTrakr access tokens and expiry', () => {
   assert.equal(isWetrakrTokenValid({ access_token: 'tok_abc', expires_at: now }, now), false);
 });
 
-test('enforces WeTrakr enrollment by default', () => {
+test('does not make WeTrakr enrollment compulsory by default', () => {
   const now = 1_700_000_000_000;
-  assert.equal(isWetrakrEnrollmentRequired(undefined), true);
-  assert.equal(isWetrakrEnrollmentRequired({}), true);
-  assert.equal(isWetrakrEnrollmentRequired({ requireWetrakrEnrollment: true }), true);
+  assert.equal(isWetrakrEnrollmentRequired(undefined), false);
+  assert.equal(isWetrakrEnrollmentRequired({}), false);
   assert.equal(isWetrakrEnrollmentRequired({ requireWetrakrEnrollment: false }), false);
+  assert.equal(isWetrakrEnrollmentRequired({ requireWetrakrEnrollment: true }), true);
 
-  assert.equal(shouldShowWetrakrEnrollmentGate({ token: {}, now }), true);
+  assert.equal(shouldShowWetrakrEnrollmentGate({ token: {}, now }), false);
   assert.equal(
-    shouldShowWetrakrEnrollmentGate({ token: { access_token: 'tok_live', expires_at: now + 1000 }, now }),
+    shouldShowWetrakrEnrollmentGate({ token: { access_token: 'tok_old', expires_at: now - 1000 }, now }),
     false
   );
   assert.equal(
-    shouldShowWetrakrEnrollmentGate({ token: { access_token: 'tok_old', expires_at: now - 1000 }, now }),
+    shouldShowWetrakrEnrollmentGate({ token: {}, settings: { requireWetrakrEnrollment: true }, now }),
     true
   );
   assert.equal(
-    shouldShowWetrakrEnrollmentGate({ token: {}, settings: { requireWetrakrEnrollment: false }, now }),
+    shouldShowWetrakrEnrollmentGate({
+      token: { access_token: 'tok_live', expires_at: now + 1000 },
+      settings: { requireWetrakrEnrollment: true },
+      now,
+    }),
     false
   );
 });

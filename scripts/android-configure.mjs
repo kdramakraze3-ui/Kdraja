@@ -40,6 +40,7 @@ function discoverCapacitorPlugins(pkgJson) {
   const plugins = [];
 
   for (const pkgName of Object.keys(deps)) {
+    if (pkgName === '@capawesome/capacitor-nodejs') continue;
     const pkgRoot = path.resolve(rootDir, 'node_modules', pkgName);
     const pluginPkgPath = path.join(pkgRoot, 'package.json');
     if (!fs.existsSync(pluginPkgPath)) continue;

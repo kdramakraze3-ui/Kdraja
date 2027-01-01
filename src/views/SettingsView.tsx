@@ -46,7 +46,6 @@ import { NuvioPreferencesCard } from '../components/settings/NuvioPreferencesCar
 import {
   BackendConnectivityState,
   getBackendConnectivity,
-  retryMobileNodeDiscovery,
   setCustomRemoteServerUrl,
   subscribeBackendConnectivity,
   switchToEmbeddedBackendMode,
@@ -604,27 +603,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onRefreshData();
   };
 
-  const handleRetryMobileNode = async () => {
-    setIsTestingBackend(true);
-    setBackendTestResult(null);
-    const res = await retryMobileNodeDiscovery();
-    setIsTestingBackend(false);
-    setBackendTestResult(
-      res.ok
-        ? { ok: true, text: `On-device Node.js server ready at ${res.url}.` }
-        : { ok: false, text: res.error || 'On-device Node.js server is still offline.' }
-    );
-    if (res.ok) {
-      setSaveNotice('On-device Node.js server connected.');
-      setTimeout(() => setSaveNotice(null), 3000);
-      onRefreshData();
-    }
-  };
-
   const backendBadge = getBackendBadgePresentation({
     status: backendConn.status,
     mode: backendConn.mode,
-    mobileNodeStage: backendConn.mobileNodeStage,
     isNativeApp: backendConn.isNativeApp,
   });
 
@@ -634,19 +615,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (nextEmbedded) {
       setBackendTestResult({
         ok: true,
-        text: 'Running in offline in-app JS fallback mode.',
+        text: 'Running in Standalone Client mode (local browser storage, no external server required).',
       });
-      setSaveNotice('Switched to offline JS fallback.');
+      setSaveNotice('Switched to Standalone Client mode.');
     } else {
       setIsTestingBackend(true);
       const check = await testBackendConnection();
       setIsTestingBackend(false);
       setBackendTestResult(
         check.ok
-          ? { ok: true, text: `On-device server connected (${check.url}, ${check.latencyMs}ms).` }
+          ? { ok: true, text: `Connected to server (${check.url}, ${check.latencyMs}ms).` }
           : { ok: false, text: check.error || 'Returned to primary server mode.' }
       );
-      setSaveNotice(backendConn.isNativeApp ? 'Switched to on-device Node.js server.' : 'Switched back to host server.');
+      setSaveNotice(backendConn.configuredCustomUrl || backendConn.buildDefaultUrl ? 'Switched to separate server mode.' : 'Switched back to host server.');
     }
     setTimeout(() => setSaveNotice(null), 3500);
     onRefreshData();
@@ -1099,7 +1080,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ) : (
         <>
           {/* =========================================================================
-              SECTION: DEDICATED SELF-HOSTED BACKEND & CONNECTIVITY
+              SECTION: SEPARATE BACKEND SERVER & CONNECTIVITY
              ========================================================================= */}
           <div className="p-4 sm:p-6 rounded-2xl nuvio-glass-surface flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -1110,7 +1091,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base sm:text-lg font-bold font-display text-white">
-                      Embedded &amp; Dedicated Servers
+                      Separate Backend Server
                     </h2>
                     <span
                       className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
@@ -1128,8 +1109,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <p className="text-xs text-zinc-400 mt-0.5">
                     {backendConn.isNativeApp
-                      ? 'Runs with an embedded on-device Express + FFmpeg server, or connect to a remote Pineapple+ host.'
-                      : 'Run locally using the built-in embedded server, or connect to a self-hosted Pineapple+ backend.'}
+                      ? 'Connect this standalone APK to your separate Pineapple+ server URL, or run in Standalone Client mode.'
+                      : 'Connect this client app to a separate Pineapple+ Node.js server URL, or run in Standalone Client mode.'}
                   </p>
                 </div>
               </div>
@@ -1156,7 +1137,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="flex flex-col gap-2">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs font-mono text-zinc-300">
-                <label htmlFor="self-hosted-backend-url">Self-Hosted Backend URL (HTTPS recommended)</label>
+                <label htmlFor="self-hosted-backend-url">Separate Server URL (HTTPS or LAN HTTP)</label>
                 <span className="text-[11px] text-zinc-400 font-mono break-all">
                   Active: {backendConn.backendUrl || 'same-origin'}
                 </span>
@@ -1166,7 +1147,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="url"
                 value={remoteServerUrlInput}
                 onChange={e => setRemoteServerUrlInput(e.target.value)}
-                placeholder="https://pineapple.yourdomain.com"
+                placeholder="https://pineapple.yourdomain.com or http://192.168.1.50:3000"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -1174,7 +1155,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </div>
 
-            {(backendTestResult || (backendConn.mode === 'embedded-node' && backendConn.mobileNodeError)) && (
+            {(backendTestResult || (backendConn.status === 'offline' && backendConn.lastError)) && (
               <div
                 className={`p-3 rounded-xl text-xs font-medium border break-words ${
                   backendTestResult?.ok
@@ -1182,13 +1163,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
                 }`}
               >
-                <div>{backendTestResult?.text || backendConn.lastError || backendConn.mobileNodeError}</div>
-                {backendConn.mode === 'embedded-node' && backendConn.mobileNodeVersion && (
-                  <div className="mt-1 text-[10px] font-mono text-zinc-400">
-                    Node runtime: {backendConn.mobileNodeVersion}
-                    {backendConn.mobileNodeStage ? ` · stage: ${backendConn.mobileNodeStage}` : ''}
-                  </div>
-                )}
+                <div>{backendTestResult?.text || backendConn.lastError}</div>
               </div>
             )}
 
@@ -1197,20 +1172,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {backendConn.latencyMs
                   ? `Last health check: ${backendConn.latencyMs}ms`
                   : backendConn.isNativeApp
-                  ? 'Leave URL blank to use the on-device Node.js server.'
-                  : 'Use HTTPS for remote Android connectivity.'}
+                  ? 'Enter your separate server URL, or leave blank for Standalone Client mode.'
+                  : 'Leave blank for same-origin Express server or Standalone Client mode.'}
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                {backendBadge.showRetryNodeButton && (
-                  <button
-                    type="button"
-                    onClick={handleRetryMobileNode}
-                    disabled={isTestingBackend}
-                    className="px-3 py-1.5 rounded-full bg-sky-300/15 hover:bg-sky-300/25 text-sky-200 border border-sky-300/35 cursor-pointer font-medium disabled:opacity-50"
-                  >
-                    Retry Node Server
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={handleResetBackendDefault}

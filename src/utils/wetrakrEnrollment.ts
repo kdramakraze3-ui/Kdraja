@@ -27,8 +27,7 @@ export function isWetrakrTokenValid(
 export function isWetrakrEnrollmentRequired(
   settings?: WetrakrEnrollmentSettingsLike | null
 ): boolean {
-  if (!settings) return true;
-  return settings.requireWetrakrEnrollment !== false;
+  return settings?.requireWetrakrEnrollment === true;
 }
 
 export function shouldShowWetrakrEnrollmentGate(params: {

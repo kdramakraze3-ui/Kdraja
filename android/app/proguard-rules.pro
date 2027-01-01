@@ -16,9 +16,6 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# Embedded Node.js plugin JNI & reflection entry points
--keep class io.capawesome.capacitorjs.plugins.nodejs.** { *; }
-
 # Keep Capacitor official plugins
 -keep class com.capacitorjs.plugins.** { *; }
 

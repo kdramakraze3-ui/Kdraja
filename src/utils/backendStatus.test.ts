@@ -7,7 +7,7 @@ import {
   resolveDisplayBackendUrlPure,
 } from './backendStatus';
 
-test('native Android without remote URL or JS fallback stays in embedded-node mode even before ready', () => {
+test('native Android without remote URL resolves to embedded-local (STANDALONE CLIENT) mode', () => {
   assert.equal(
     resolveBackendModePure({
       isNativeApp: true,
@@ -16,11 +16,42 @@ test('native Android without remote URL or JS fallback stays in embedded-node mo
       detectedNoBackendServer: false,
       isStandaloneRuntime: true,
     }),
-    'embedded-node'
+    'embedded-local'
+  );
+  assert.equal(
+    resolveDisplayBackendUrlPure({
+      preferEmbedded: false,
+      dedicatedRemoteUrl: '',
+      isNativeApp: true,
+      windowOrigin: 'http://localhost',
+    }),
+    'embedded://local'
   );
 });
 
-test('explicit JS fallback returns embedded-local mode and embedded://local URL', () => {
+test('native Android with separate server URL resolves to dedicated-remote mode', () => {
+  assert.equal(
+    resolveBackendModePure({
+      isNativeApp: true,
+      preferEmbedded: false,
+      hasDedicatedRemote: true,
+      detectedNoBackendServer: false,
+      isStandaloneRuntime: true,
+    }),
+    'dedicated-remote'
+  );
+  assert.equal(
+    resolveDisplayBackendUrlPure({
+      preferEmbedded: false,
+      dedicatedRemoteUrl: 'http://192.168.1.50:3000',
+      isNativeApp: true,
+      windowOrigin: 'http://localhost',
+    }),
+    'http://192.168.1.50:3000'
+  );
+});
+
+test('explicit standalone client fallback overrides dedicated remote URL', () => {
   assert.equal(
     resolveBackendModePure({
       isNativeApp: true,
@@ -36,62 +67,54 @@ test('explicit JS fallback returns embedded-local mode and embedded://local URL'
       preferEmbedded: true,
       dedicatedRemoteUrl: 'https://example.com',
       isNativeApp: true,
-      mobileNodeUrl: 'http://127.0.0.1:3000',
       windowOrigin: 'http://localhost',
     }),
     'embedded://local'
   );
 });
 
-test('badge presentation never contradicts itself between OFFLINE and Embedded Local Active', () => {
-  const offlineNode = getBackendBadgePresentation({
-    status: 'offline',
-    mode: 'embedded-node',
-    mobileNodeStage: 'error',
-    isNativeApp: true,
-  });
-  assert.equal(offlineNode.badgeLabel, 'NODE OFFLINE');
-  assert.equal(offlineNode.badgeTone, 'offline');
-  assert.equal(offlineNode.fallbackButtonActive, false);
-  assert.equal(offlineNode.showRetryNodeButton, true);
-
-  const fallback = getBackendBadgePresentation({
+test('badge presentation reflects STANDALONE CLIENT, SEPARATE SERVER, SERVER OFFLINE, and SAME-ORIGIN cleanly', () => {
+  const standalone = getBackendBadgePresentation({
     status: 'online',
     mode: 'embedded-local',
-    mobileNodeStage: 'error',
     isNativeApp: true,
   });
-  assert.equal(fallback.badgeLabel, 'IN-APP JS FALLBACK');
-  assert.equal(fallback.badgeTone, 'online');
-  assert.equal(fallback.fallbackButtonActive, true);
-  assert.equal(fallback.showRetryNodeButton, false);
+  assert.equal(standalone.badgeLabel, 'STANDALONE CLIENT');
+  assert.equal(standalone.badgeTone, 'online');
+  assert.equal(standalone.fallbackButtonLabel, 'Use Remote Server');
+  assert.equal(standalone.fallbackButtonActive, true);
 
-  const readyNode = getBackendBadgePresentation({
-    status: 'online',
-    mode: 'embedded-node',
-    mobileNodeStage: 'ready',
+  const remoteOffline = getBackendBadgePresentation({
+    status: 'offline',
+    mode: 'dedicated-remote',
     isNativeApp: true,
   });
-  assert.equal(readyNode.badgeLabel, 'ON-DEVICE NODE ONLINE');
-  assert.equal(readyNode.badgeTone, 'online');
-  assert.equal(readyNode.fallbackButtonActive, false);
+  assert.equal(remoteOffline.badgeLabel, 'SERVER OFFLINE');
+  assert.equal(remoteOffline.badgeTone, 'offline');
+  assert.equal(remoteOffline.fallbackButtonActive, false);
+
+  const remoteOnline = getBackendBadgePresentation({
+    status: 'online',
+    mode: 'dedicated-remote',
+    isNativeApp: true,
+  });
+  assert.equal(remoteOnline.badgeLabel, 'SEPARATE SERVER');
+  assert.equal(remoteOnline.badgeTone, 'online');
+
+  const sameOrigin = getBackendBadgePresentation({
+    status: 'online',
+    mode: 'same-origin',
+    isNativeApp: false,
+  });
+  assert.equal(sameOrigin.badgeLabel, 'SAME-ORIGIN');
+  assert.equal(sameOrigin.badgeTone, 'neutral');
 });
 
-test('loopback Failed to fetch surfaces native Node error or actionable hint', () => {
-  const withNodeErr = formatBackendConnectionError({
+test('network failure on separate server surfaces URL and Standalone Client hint', () => {
+  const formatted = formatBackendConnectionError({
     rawError: 'Failed to fetch',
-    baseUrl: 'http://127.0.0.1:3000',
-    isNativeApp: true,
-    mobileNodeError: 'EACCES permission denied',
+    baseUrl: 'http://192.168.1.50:3000',
   });
-  assert.match(withNodeErr, /EACCES permission denied/);
-
-  const withoutNodeErr = formatBackendConnectionError({
-    rawError: 'Failed to fetch',
-    baseUrl: 'http://127.0.0.1:3000',
-    isNativeApp: true,
-    mobileNodeError: null,
-  });
-  assert.match(withoutNodeErr, /127\.0\.0\.1:3000/);
-  assert.match(withoutNodeErr, /Retry Node Server/);
+  assert.match(formatted, /192\.168\.1\.50:3000/);
+  assert.match(formatted, /Standalone Client/);
 });

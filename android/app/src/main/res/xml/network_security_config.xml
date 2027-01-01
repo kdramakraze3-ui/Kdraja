@@ -1,15 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Require HTTPS by default for all external servers -->
-    <base-config cleartextTrafficPermitted="false">
+    <!-- Allow HTTPS cloud servers and self-hosted LAN HTTP backend servers for the separate client APK -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-
-    <!-- Permit HTTP only on device loopback for Capacitor WebView and embedded Node fallback -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
 </network-security-config>

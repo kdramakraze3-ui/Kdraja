@@ -3,7 +3,6 @@ import fs from 'fs';
 import path from 'path';
 import { build as viteBuild } from 'vite';
 import esbuild from 'esbuild';
-import { buildNodejsBundle } from './build-nodejs.mjs';
 
 const PUBLIC_SEED_SECRET_FIELDS = new Set([
   'tmdbApiKey',
@@ -56,74 +55,6 @@ function sanitizeSettingsForPublicSeed(settings) {
     out[k] = v;
   }
   return out;
-}
-
-function copyRecursiveIfExists(src, dest, options = {}) {
-  if (!fs.existsSync(src)) return false;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.cpSync(src, dest, {
-    recursive: true,
-    force: true,
-    filter: options.filter
-  });
-  return true;
-}
-
-function buildEmbeddedSeedFiles(nodejsSeedDir) {
-  fs.rmSync(nodejsSeedDir, { recursive: true, force: true });
-  fs.mkdirSync(nodejsSeedDir, { recursive: true });
-
-  // Copy local runtime JSON databases & caches into seed-files/data/
-  if (fs.existsSync('data')) {
-    copyRecursiveIfExists('data', path.join(nodejsSeedDir, 'data'));
-  }
-
-  // Stamp seed-meta.json so Android APK upgrades know when to merge updated settings/addons/keys once
-  const localDb = readJsonIfExists('data/local_db.json');
-  const seedStamp = computeSeedStamp(localDb);
-  fs.writeFileSync(
-    path.join(nodejsSeedDir, 'seed-meta.json'),
-    JSON.stringify(
-      {
-        seedStamp,
-        generatedAt: new Date().toISOString(),
-        addonCount: Array.isArray(localDb?.installedAddons) ? localDb.installedAddons.length : 0,
-        hasPosterUrlPattern: Boolean(String(localDb?.settings?.posterUrlPattern || '').trim()),
-      },
-      null,
-      2
-    ) + '\n',
-    'utf8'
-  );
-
-  // Copy collections lock file if present
-  if (fs.existsSync('server/collections.lock.json')) {
-    copyRecursiveIfExists(
-      'server/collections.lock.json',
-      path.join(nodejsSeedDir, 'server/collections.lock.json')
-    );
-  }
-
-  // Copy public assets & manifest (omit large Screenshot_* reference captures from Node seed-files)
-  if (fs.existsSync('public/manifest.json')) {
-    copyRecursiveIfExists('public/manifest.json', path.join(nodejsSeedDir, 'public/manifest.json'));
-  }
-  if (fs.existsSync('public/assets')) {
-    copyRecursiveIfExists('public/assets', path.join(nodejsSeedDir, 'public/assets'), {
-      filter: srcPath => {
-        const base = path.basename(srcPath);
-        if (base.startsWith('Screenshot_')) return false;
-        try {
-          if (fs.statSync(srcPath).isDirectory()) return true;
-        } catch {
-          return false;
-        }
-        return base.toLowerCase().endsWith('.json');
-      }
-    });
-  }
-
-  return { localDb, seedStamp };
 }
 
 function refreshPublicEmbeddedSeed(distSeedJson, androidSeedJson, localDb, seedStamp) {
@@ -185,11 +116,27 @@ function refreshPublicEmbeddedSeed(distSeedJson, androidSeedJson, localDb, seedS
   fs.writeFileSync(distSeedJson, JSON.stringify(refreshedSeed), 'utf8');
 }
 
-async function main() {
-  console.log('Building frontend with Vite...');
+async function buildClientApp() {
+  console.log('Building separate client app with Vite (dist/public)...');
   await viteBuild();
 
-  console.log('Building server with esbuild...');
+  // Guarantee no embedded Node.js runtime directory exists inside client build output
+  fs.rmSync(path.resolve('dist/public/nodejs'), { recursive: true, force: true });
+  fs.rmSync(path.resolve('dist/nodejs'), { recursive: true, force: true });
+
+  const localDb = readJsonIfExists('data/local_db.json');
+  const seedStamp = computeSeedStamp(localDb);
+  const androidSeedJson = path.resolve('android/app/src/main/assets/public/embedded-seed.json');
+  const distSeedJson = path.resolve('dist/public/embedded-seed.json');
+  refreshPublicEmbeddedSeed(distSeedJson, androidSeedJson, localDb, seedStamp);
+
+  console.log(
+    `Client app build completed (dist/public, seedStamp=${seedStamp}, addons=${Array.isArray(localDb?.installedAddons) ? localDb.installedAddons.length : 0}).`
+  );
+}
+
+async function buildServerBundle() {
+  console.log('Building standalone backend server with esbuild (dist/server.mjs)...');
   await esbuild.build({
     entryPoints: ['server.ts'],
     bundle: true,
@@ -214,53 +161,20 @@ async function main() {
     ],
     sourcemap: true,
   });
+  console.log('Standalone server build completed (dist/server.mjs).');
+}
 
-  // Build self-contained embedded Node.js server bundle (dist/nodejs/server.cjs -> dist/public/nodejs/server.cjs)
-  const nodejsOutDir = path.resolve('dist/public/nodejs');
-  fs.mkdirSync(nodejsOutDir, { recursive: true });
-  await buildNodejsBundle({ copyToPublic: true });
+async function main() {
+  const args = new Set(process.argv.slice(2));
+  const clientOnly = args.has('--client-only') || args.has('--app-only');
+  const serverOnly = args.has('--server-only');
 
-  // Copy embedded Node entrypoint, seed-merge helper & package.json + seed files
-  const androidNodeDir = path.resolve('android/app/src/main/assets/public/nodejs');
-  const indexCjsSrc = path.join(androidNodeDir, 'index.cjs');
-  const seedMergeSrc = path.join(androidNodeDir, 'seed-merge.cjs');
-  const pkgJsonSrc = path.join(androidNodeDir, 'package.json');
-
-  if (fs.existsSync(indexCjsSrc)) {
-    fs.copyFileSync(indexCjsSrc, path.join(nodejsOutDir, 'index.cjs'));
+  if (!serverOnly) {
+    await buildClientApp();
   }
-  if (fs.existsSync(seedMergeSrc)) {
-    fs.copyFileSync(seedMergeSrc, path.join(nodejsOutDir, 'seed-merge.cjs'));
+  if (!clientOnly) {
+    await buildServerBundle();
   }
-  if (fs.existsSync(pkgJsonSrc)) {
-    fs.copyFileSync(pkgJsonSrc, path.join(nodejsOutDir, 'package.json'));
-  } else {
-    fs.writeFileSync(
-      path.join(nodejsOutDir, 'package.json'),
-      JSON.stringify(
-        {
-          name: 'pineapple-mobile-server',
-          version: '1.0.0',
-          private: true,
-          main: 'index.cjs',
-        },
-        null,
-        2
-      ) + '\n',
-      'utf8'
-    );
-  }
-
-  const { localDb, seedStamp } = buildEmbeddedSeedFiles(path.join(nodejsOutDir, 'seed-files'));
-
-  // Refresh embedded-seed.json with latest posterUrlPattern, addons, preferences & layouts
-  const androidSeedJson = path.resolve('android/app/src/main/assets/public/embedded-seed.json');
-  const distSeedJson = path.resolve('dist/public/embedded-seed.json');
-  refreshPublicEmbeddedSeed(distSeedJson, androidSeedJson, localDb, seedStamp);
-
-  console.log(
-    `Build completed successfully (web + server + embedded local Node bundle, seedStamp=${seedStamp}, addons=${Array.isArray(localDb?.installedAddons) ? localDb.installedAddons.length : 0}).`
-  );
 }
 
 main().catch(err => {

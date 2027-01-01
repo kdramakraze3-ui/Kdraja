@@ -117,7 +117,7 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
   const handleUseEmbeddedLocalServer = () => {
     setCustomRemoteServerUrl('');
     switchToEmbeddedBackendMode(true);
-    setServerNotice({ ok: true, text: 'Switched to embedded local server.' });
+    setServerNotice({ ok: true, text: 'Switched to Standalone Client mode.' });
     setErrorMessage(null);
     onRefreshStatus?.();
   };
@@ -393,7 +393,7 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
                   isOffline
                     ? 'bg-rose-500/20 text-rose-300'
-                    : activeConn.mode === 'dedicated-remote' || activeConn.mode === 'embedded-node' || activeConn.mode === 'embedded-local'
+                    : activeConn.mode === 'dedicated-remote' || activeConn.mode === 'embedded-local'
                     ? 'bg-emerald-500/15 text-emerald-300'
                     : 'bg-white/10 text-stone-400'
                 }`}
@@ -401,12 +401,10 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
                 {isOffline
                   ? 'OFFLINE'
                   : activeConn.mode === 'dedicated-remote'
-                  ? 'REMOTE'
-                  : activeConn.mode === 'embedded-node'
-                  ? 'EMBEDDED NODE'
+                  ? 'REMOTE SERVER'
                   : activeConn.mode === 'embedded-local'
-                  ? 'EMBEDDED LOCAL'
-                  : 'DEFAULT'}
+                  ? 'STANDALONE'
+                  : 'SAME-ORIGIN'}
               </span>
             </span>
             {showServerConfig ? (
@@ -419,13 +417,13 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
           {showServerConfig && (
             <div className="px-3.5 pb-3.5 pt-1 flex flex-col gap-2.5 border-t border-white/5">
               <p className="text-[11px] text-stone-400 leading-relaxed">
-                Point this app to your self-hosted PINEAPPLE+ server (recommended HTTPS). Leave blank to use the default backend.
+                Point this client app to your separate PINEAPPLE+ server (HTTPS or LAN HTTP). Leave blank for default or Standalone Client mode.
               </p>
               <input
                 type="url"
                 value={serverUrlInput}
                 onChange={e => setServerUrlInput(e.target.value)}
-                placeholder="https://pineapple.yourdomain.com"
+                placeholder="https://pineapple.yourdomain.com or http://192.168.1.50:3000"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -472,7 +470,7 @@ export const OwnerLockGate: React.FC<OwnerLockGateProps> = ({
                     onClick={handleUseEmbeddedLocalServer}
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold cursor-pointer"
                   >
-                    Run Locally (Embedded)
+                    Standalone Mode
                   </button>
                 )}
               </div>

@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Android Client APK
 
 on:
   push:
@@ -30,6 +30,11 @@ on:
         required: false
         default: 'arm64-v8a'
         type: string
+      server_url:
+        description: 'Optional default standalone backend server URL (e.g. https://pineapple.yourdomain.com)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -41,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free runner disk space for Android + NDK + FFmpeg build
+      - name: Free runner disk space for Android SDK build
         run: |
           echo "=== Disk before cleanup ==="
           df -h
@@ -55,13 +60,6 @@ jobs:
             /usr/share/swift \
             /usr/local/share/powershell \
             || true
-          if [ -d "${ANDROID_HOME}/ndk" ]; then
-            for dir in "${ANDROID_HOME}/ndk/"*; do
-              if [ -d "$dir" ] && [ "$(basename "$dir")" != "27.1.12297006" ]; then
-                sudo rm -rf "$dir" || true
-              fi
-            done
-          fi
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           sudo apt-get clean >/dev/null 2>&1 || true
           echo "=== Disk after cleanup ==="
@@ -110,74 +108,32 @@ jobs:
             -storepass android \
             -alias androiddebugkey | grep -E "Alias name:|SHA256:|Valid from:" || true
 
-      - name: Ensure Android NDK and CMake are installed for embedded Node.js
-        run: |
-          SDK_MANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ -x "$SDK_MANAGER" ]; then
-            MISSING=""
-            [ -d "${ANDROID_HOME}/cmake/3.22.1" ] || MISSING="$MISSING cmake;3.22.1"
-            [ -d "${ANDROID_HOME}/ndk/27.1.12297006" ] || MISSING="$MISSING ndk;27.1.12297006"
-            if [ -n "$MISSING" ]; then
-              yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
-              "$SDK_MANAGER" $MISSING || true
-            fi
-          fi
-          df -h
-
       - name: Configure safe client-side backend URL only (no private API keys)
+        env:
+          INPUT_SERVER_URL: ${{ github.event.inputs.server_url }}
+          FALLBACK_SERVER_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
         run: |
-          if [ -n "${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}" ]; then
-            echo "VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}" >> .env
+          SERVER_URL="${INPUT_SERVER_URL:-$FALLBACK_SERVER_URL}"
+          if [ -n "$SERVER_URL" ]; then
+            echo "VITE_API_BASE_URL=${SERVER_URL}" >> .env
+            echo "Configured default remote server URL for client APK."
+          else
+            echo "No default VITE_API_BASE_URL set; APK will start in Standalone Client mode until configured in Settings."
           fi
 
-      - name: Install dependencies and build web + embedded Node bundle
+      - name: Install dependencies and build separate client web bundle
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
-          npm run build
+          npm run build:app
           rm -rf ~/.npm
-          ls -la dist/ dist/nodejs/ dist/public/ dist/public/nodejs/
-          test -f dist/nodejs/server.cjs
-          test -f dist/public/nodejs/server.cjs
+          test -f dist/public/index.html
+          test ! -d dist/public/nodejs
 
-      - name: Sync Android Capacitor project
+      - name: Sync Android Capacitor project (client-only assets)
         run: |
-          node scripts/android-configure.mjs
-
-      - name: Bundle Android FFmpeg binaries into APK jniLibs
-        continue-on-error: true
-        env:
-          ABI_SPLITS: ${{ github.event.inputs.abi_splits || 'false' }}
-          REQUESTED_ABIS: ${{ github.event.inputs.abi_filters || 'arm64-v8a' }}
-        run: |
-          if [ "$ABI_SPLITS" = "true" ]; then
-            REQUESTED_ABIS="arm64-v8a,armeabi-v7a,x86_64,x86"
-          fi
           rm -rf android/app/src/main/jniLibs
-          IFS=',' read -ra ABI_LIST <<< "$REQUESTED_ABIS"
-          for RAW_ABI in "${ABI_LIST[@]}"; do
-            ABI="$(echo "$RAW_ABI" | xargs)"
-            [ -z "$ABI" ] && continue
-            TMP_FFMPEG=$(mktemp -d)
-            DEST_DIR="android/app/src/main/jniLibs/${ABI}"
-            mkdir -p "$DEST_DIR"
-            ZIP_FILE="${TMP_FFMPEG}/${ABI}.zip"
-            if curl -fsSL --retry 3 --retry-delay 2 "https://github.com/husen-hn/ffmpeg-android-binary/releases/download/v2.0.0/${ABI}.zip" -o "$ZIP_FILE"; then
-              unzip -oq "$ZIP_FILE" -d "$TMP_FFMPEG"
-              rm -f "$ZIP_FILE"
-              if [ -f "${TMP_FFMPEG}/${ABI}/bin/ffmpeg" ]; then
-                cp "${TMP_FFMPEG}/${ABI}/bin/ffmpeg" "${DEST_DIR}/libffmpeg.so"
-                chmod 0755 "${DEST_DIR}/libffmpeg.so"
-              fi
-              if [ -d "${TMP_FFMPEG}/${ABI}/lib" ]; then
-                cp -f "${TMP_FFMPEG}/${ABI}/lib/"*.so "${DEST_DIR}/" || true
-                chmod 0755 "${DEST_DIR}/"*.so || true
-              fi
-              rm -rf "${TMP_FFMPEG}/${ABI}"
-            fi
-            rm -rf "$TMP_FFMPEG"
-          done
-          ls -lh android/app/src/main/jniLibs/*/ || true
-          df -h
+          node scripts/android-configure.mjs
+          test ! -d android/app/src/main/assets/public/nodejs
 
       - name: Bundle optional native libass/libmpv binaries into APK jniLibs
         continue-on-error: true
@@ -297,7 +253,7 @@ jobs:
           done
           echo "Pruned ${PRUNED} previous workflow artifact(s)."
 
-      - name: Publish APK release assets to GitHub Releases (Nuvio multi-ABI layout)
+      - name: Publish APK release assets to GitHub Releases (Separate Client APK)
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_CHANNEL: ${{ github.event.inputs.release_channel || 'stable' }}
@@ -325,12 +281,15 @@ jobs:
           if [ "$BUILD_TYPE" = "release" ]; then
             PKG_ID="com.pineapple.nuvio"
           fi
-          TITLE="PINEAPPLE+ ${CHANNEL_LABEL} APK v${VERSION_NAME} (Build #${{ github.run_number }})"
+          TITLE="PINEAPPLE+ ${CHANNEL_LABEL} Client APK v${VERSION_NAME} (Build #${{ github.run_number }})"
           CERT_SHA256=$(grep -m1 "certificate SHA-256 digest:" /tmp/apksigner.txt 2>/dev/null | sed 's/.*digest: //' || echo "unknown")
           CHECKSUMS=$(cat "${STAGE_DIR}/SHA256SUMS.txt" 2>/dev/null || echo "unavailable")
           NOTES=$(printf '%s\n' \
-            "**PINEAPPLE+ (Unofficial Nuvio Fork)** · Channel: \`${CHANNEL_LABEL}\` · Build: \`#${{ github.run_number }}\` · Commit: \`${GITHUB_SHA::7}\`" \
+            "**PINEAPPLE+ Separate Android Client APK** · Channel: \`${CHANNEL_LABEL}\` · Build: \`#${{ github.run_number }}\` · Commit: \`${GITHUB_SHA::7}\`" \
             "Package: \`${PKG_ID}\` · Variant: \`${BUILD_TYPE}\` · ABIs: \`${ABI_SUMMARY}\` · Cert SHA-256: \`${CERT_SHA256}\`" \
+            "" \
+            "### Architecture" \
+            "- Thin pure-client APK (no embedded Node.js runtime). Connect to your standalone PINEAPPLE+ server URL in Settings or run in Standalone Client mode." \
             "" \
             "### Which APK should I install?" \
             "- **arm64-v8a** *(Recommended)* — Modern 64-bit Android phones, tablets, Nvidia Shield & Android TV" \
@@ -359,7 +318,7 @@ jobs:
               --target "${GITHUB_REF_NAME:-main}"
           fi
           RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
-          echo "### Android APK Published (${CHANNEL_LABEL})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Android Client APK Published (${CHANNEL_LABEL})" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release page: ${RELEASE_URL}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Package: \`${PKG_ID}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- ABIs: \`${ABI_SUMMARY}\`" >> "$GITHUB_STEP_SUMMARY"

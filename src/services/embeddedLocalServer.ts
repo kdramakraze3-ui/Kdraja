@@ -1,5 +1,4 @@
 import { Capacitor } from '@capacitor/core';
-import { Nodejs } from '@capawesome/capacitor-nodejs';
 import {
   buildEmbedServerStreams,
   EMBED_SERVER_IDS,
@@ -19,7 +18,6 @@ import {
 } from '../utils/asianHubCatalogs.js';
 import {
   BackendConnectionMode,
-  MobileNodeStage,
   formatBackendConnectionError,
   resolveBackendModePure,
   resolveDisplayBackendUrlPure,
@@ -35,19 +33,8 @@ import {
   isHdhubAddonInput,
   normalizeDynamicAddonUrl,
 } from '../utils/dynamicAddon.js';
-import {
-  MOBILE_NODE_API_REQUEST_TIMEOUT_MS,
-  MOBILE_NODE_BOOT_DEADLINE_MS,
-  MOBILE_NODE_HEALTH_PROBE_TIMEOUT_MS,
-  MOBILE_NODE_TEST_WAIT_MS,
-  getMobileNodePollDelayMs,
-  getMobileNodeWaitBudgetMs,
-  isLongLivedApiPath,
-  shouldMarkMobileNodeError,
-  shouldRetryMobileNodeFetch,
-} from '../utils/mobileNodePolicy.js';
 
-export type { BackendConnectionMode, MobileNodeStage };
+export type { BackendConnectionMode };
 
 const LOCAL_DB_KEY = 'pineapple_embedded_server_db_v2';
 const TMDB_API_BASE = 'https://api.themoviedb.org/3';
@@ -4150,7 +4137,6 @@ function isStandaloneLocalRuntime(): boolean {
   return proto === 'capacitor:' || proto === 'file:';
 }
 
-const DEFAULT_MOBILE_NODE_URL = 'http://127.0.0.1:3000';
 const REMOTE_SERVER_STORAGE_KEY = 'pineapple_remote_server_url';
 const EMBEDDED_FALLBACK_STORAGE_KEY = 'pineapple_prefer_embedded_server';
 
@@ -4161,9 +4147,6 @@ export interface BackendConnectivityState {
   configuredCustomUrl: string;
   buildDefaultUrl: string;
   isNativeApp: boolean;
-  mobileNodeStage: MobileNodeStage;
-  mobileNodeError: string | null;
-  mobileNodeVersion: string | null;
   lastCheckedAt: number | null;
   lastError: string | null;
   latencyMs: number | null;
@@ -4171,12 +4154,6 @@ export interface BackendConnectivityState {
 
 let installed = false;
 let detectedNoBackendServer = false;
-let mobileNodeServerReady = false;
-let mobileNodeStage: MobileNodeStage = 'idle';
-let mobileNodeError: string | null = null;
-let mobileNodeVersion: string | null = null;
-let activeMobileNodeUrl = DEFAULT_MOBILE_NODE_URL;
-let mobileNodeBootPromise: Promise<boolean> | null = null;
 const connectivityListeners = new Set<(state: BackendConnectivityState) => void>();
 
 function isNativeCapacitorApp(): boolean {
@@ -4249,21 +4226,17 @@ function resolveDisplayBackendUrl(): string {
     preferEmbedded: isPreferEmbeddedMode(),
     dedicatedRemoteUrl: getDedicatedRemoteBackendUrl(),
     isNativeApp: isNativeCapacitorApp(),
-    mobileNodeUrl: activeMobileNodeUrl,
     windowOrigin: typeof window !== 'undefined' ? window.location?.origin || '' : '',
   });
 }
 
 let connectivityState: BackendConnectivityState = {
-  status: isNativeCapacitorApp() && !isPreferEmbeddedMode() && !getDedicatedRemoteBackendUrl() ? 'connecting' : 'online',
+  status: 'online',
   mode: resolveCurrentBackendMode(),
   backendUrl: resolveDisplayBackendUrl(),
   configuredCustomUrl: getCustomRemoteServerUrl(),
   buildDefaultUrl: getBuildTimeApiBaseUrl(),
   isNativeApp: isNativeCapacitorApp(),
-  mobileNodeStage,
-  mobileNodeError,
-  mobileNodeVersion,
   lastCheckedAt: null,
   lastError: null,
   latencyMs: null,
@@ -4277,9 +4250,6 @@ function emitConnectivityState(patch?: Partial<BackendConnectivityState>) {
     configuredCustomUrl: getCustomRemoteServerUrl(),
     buildDefaultUrl: getBuildTimeApiBaseUrl(),
     isNativeApp: isNativeCapacitorApp(),
-    mobileNodeStage,
-    mobileNodeError,
-    mobileNodeVersion,
     ...patch,
   };
   connectivityListeners.forEach(listener => {
@@ -4304,9 +4274,6 @@ export function getBackendConnectivity(): BackendConnectivityState {
     configuredCustomUrl: getCustomRemoteServerUrl(),
     buildDefaultUrl: getBuildTimeApiBaseUrl(),
     isNativeApp: isNativeCapacitorApp(),
-    mobileNodeStage,
-    mobileNodeError,
-    mobileNodeVersion,
   };
 }
 
@@ -4334,7 +4301,7 @@ export function setCustomRemoteServerUrl(rawUrl: string): string {
   } catch {}
   detectedNoBackendServer = false;
   emitConnectivityState({
-    status: 'connecting',
+    status: normalized ? 'connecting' : 'online',
     lastError: null,
   });
   return normalized;
@@ -4348,11 +4315,8 @@ export function switchToEmbeddedBackendMode(enabled: boolean = true): void {
       localStorage.removeItem(EMBEDDED_FALLBACK_STORAGE_KEY);
     }
   } catch {}
-  if (!enabled && isNativeCapacitorApp() && !getDedicatedRemoteBackendUrl()) {
-    void startMobileNodeDiscovery();
-  }
   emitConnectivityState({
-    status: enabled || !isNativeCapacitorApp() || mobileNodeServerReady ? 'online' : 'connecting',
+    status: 'online',
     lastError: null,
   });
 }
@@ -4360,7 +4324,7 @@ export function switchToEmbeddedBackendMode(enabled: boolean = true): void {
 export function resetBackendConnectivity(isNetworkOnline: boolean = true): void {
   detectedNoBackendServer = false;
   emitConnectivityState({
-    status: isNetworkOnline ? 'connecting' : 'offline',
+    status: isNetworkOnline ? 'online' : 'offline',
     lastError: isNetworkOnline ? null : 'Device network connection unavailable.',
   });
 }
@@ -4383,9 +4347,12 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
     };
   }
 
-  // If the user explicitly selected in-app JS fallback mode and is testing the active connection,
-  // succeed immediately instead of falsely failing against 127.0.0.1:3000.
-  if (candidateUrl === undefined && isPreferEmbeddedMode()) {
+  const dedicatedRemote = getDedicatedRemoteBackendUrl();
+  const testingStandalone =
+    candidateUrl === undefined &&
+    (isPreferEmbeddedMode() || (isNativeCapacitorApp() && !dedicatedRemote));
+
+  if (testingStandalone) {
     emitConnectivityState({
       status: 'online',
       lastCheckedAt: Date.now(),
@@ -4395,20 +4362,7 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
     return { ok: true, url: 'embedded://local', latencyMs: 1, statusCode: 200 };
   }
 
-  const testingDefaultAndroidNode =
-    candidateUrl === undefined && isNativeCapacitorApp() && !getDedicatedRemoteBackendUrl();
-  if (testingDefaultAndroidNode) {
-    void pingMobileNodeBridge();
-    if (!mobileNodeServerReady) {
-      await waitForMobileNodeBriefly(MOBILE_NODE_TEST_WAIT_MS);
-    }
-  }
-
-  const baseUrl =
-    candidateUrl !== undefined
-      ? explicitTarget
-      : getDedicatedRemoteBackendUrl() || (isNativeCapacitorApp() ? activeMobileNodeUrl : '');
-
+  const baseUrl = candidateUrl !== undefined ? explicitTarget : dedicatedRemote;
   const healthUrl = baseUrl ? `${baseUrl}/api/health` : '/api/health';
   const startedAt = Date.now();
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -4427,9 +4381,6 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
       }
       return { ok: false, url: baseUrl || 'same-origin', latencyMs, statusCode: res.status, error };
     }
-    if (testingDefaultAndroidNode) {
-      markMobileNodeReady(baseUrl);
-    }
     if (candidateUrl === undefined) {
       emitConnectivityState({ status: 'online', lastCheckedAt: Date.now(), lastError: null, latencyMs });
     }
@@ -4443,23 +4394,12 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
     const error = formatBackendConnectionError({
       rawError,
       baseUrl,
-      isNativeApp: isNativeCapacitorApp(),
-      mobileNodeError: testingDefaultAndroidNode ? mobileNodeError : null,
     });
-    const stillBooting =
-      testingDefaultAndroidNode &&
-      !shouldMarkMobileNodeError({
-        mobileNodeReady: mobileNodeServerReady,
-        bootInFlight: Boolean(mobileNodeBootPromise),
-      });
-    if (testingDefaultAndroidNode && !stillBooting && !mobileNodeServerReady) {
-      mobileNodeStage = 'error';
-    }
     if (candidateUrl === undefined) {
       emitConnectivityState({
-        status: stillBooting ? 'connecting' : 'offline',
+        status: 'offline',
         lastCheckedAt: Date.now(),
-        lastError: stillBooting ? null : error,
+        lastError: error,
         latencyMs,
       });
     }
@@ -4469,106 +4409,31 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
   }
 }
 
-export async function retryMobileNodeDiscovery(): Promise<{
-  ok: boolean;
-  url: string;
-  error?: string;
-}> {
-  if (!isNativeCapacitorApp()) {
-    const check = await testBackendConnection();
-    return { ok: check.ok, url: check.url, error: check.error };
-  }
-  mobileNodeServerReady = false;
-  mobileNodeBootPromise = null;
-  mobileNodeStage = 'starting';
-  emitConnectivityState({
-    status: 'connecting',
-    lastError: null,
-  });
-  void pingMobileNodeBridge();
-  const up = await waitForMobileNodeBriefly(MOBILE_NODE_TEST_WAIT_MS);
-  if (up) {
-    return { ok: true, url: activeMobileNodeUrl };
-  }
-  if (
-    !shouldMarkMobileNodeError({
-      mobileNodeReady: mobileNodeServerReady,
-      bootInFlight: Boolean(mobileNodeBootPromise),
-    })
-  ) {
-    return {
-      ok: false,
-      url: activeMobileNodeUrl,
-      error: 'On-device Node.js server is still starting up. Try again in a moment.',
-    };
-  }
-  const error = formatBackendConnectionError({
-    rawError: mobileNodeError || 'Failed to fetch',
-    baseUrl: activeMobileNodeUrl,
-    isNativeApp: true,
-    mobileNodeError,
-  });
-  mobileNodeStage = 'error';
-  emitConnectivityState({
-    status: 'offline',
-    lastCheckedAt: Date.now(),
-    lastError: error,
-  });
-  return { ok: false, url: activeMobileNodeUrl, error };
-}
-
-/**
- * Lightweight resume-safe probe for Android embedded Node.
- * If Android reclaimed the background Node thread while suspended, clears ready state and restarts discovery.
- */
 export async function probeMobileNodeHealth(): Promise<boolean> {
-  if (!isNativeCapacitorApp() || isPreferEmbeddedMode() || getDedicatedRemoteBackendUrl()) {
+  if (!getDedicatedRemoteBackendUrl() || isPreferEmbeddedMode()) {
     return true;
   }
-  const originalFetch = getNativeFetch();
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller
-    ? setTimeout(() => controller.abort(), MOBILE_NODE_HEALTH_PROBE_TIMEOUT_MS)
-    : null;
-  try {
-    const res = await originalFetch(`${activeMobileNodeUrl}/api/health`, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: controller?.signal,
-    });
-    if (res.ok) {
-      markMobileNodeReady(activeMobileNodeUrl);
-      return true;
-    }
-  } catch {
-    // Fall through to rediscovery
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-  mobileNodeServerReady = false;
-  if (!mobileNodeBootPromise) {
-    void startMobileNodeDiscovery();
-  }
-  return false;
+  const check = await testBackendConnection();
+  return check.ok;
 }
 
 export function isMobileNodeServerReady(): boolean {
+  if (isPreferEmbeddedMode()) return false;
   if (getDedicatedRemoteBackendUrl()) return true;
-  if (!isNativeCapacitorApp()) return true;
-  return mobileNodeServerReady;
+  if (isNativeCapacitorApp()) return false;
+  return !detectedNoBackendServer;
 }
 
 export function getLocalServerBaseUrl(): string {
   const remote = getDedicatedRemoteBackendUrl();
   if (remote) return remote;
-  if (mobileNodeServerReady || isNativeCapacitorApp()) return activeMobileNodeUrl;
   return '';
 }
 
 /**
  * Resolves a relative `/api/...` URL (used by <video>, <track>, <img>, Hls.js, etc.)
- * to the configured self-hosted backend (`VITE_API_BASE_URL` or custom remote server URL)
- * or the embedded Node.js Express server (`http://127.0.0.1:3000/api/...`) on Capacitor Android.
+ * to the configured standalone backend (`VITE_API_BASE_URL` or custom remote server URL),
+ * or preserves relative same-origin paths when served directly by the Node server.
  */
 export function resolveApiUrl(urlOrPath: string): string {
   if (!urlOrPath || typeof urlOrPath !== 'string') return urlOrPath;
@@ -4582,242 +4447,6 @@ export function resolveApiUrl(urlOrPath: string): string {
     return `${base}${urlOrPath.slice(origin.length)}`;
   }
   return urlOrPath;
-}
-
-async function pingMobileNodeBridge() {
-  try {
-    await Nodejs.send({ eventName: 'ping-server', args: [] });
-  } catch {
-    // bridge might not be ready yet
-  }
-}
-
-let nodeBridgeListenersBound = false;
-
-function markMobileNodeReady(resolvedUrl?: string) {
-  if (resolvedUrl && /^https?:\/\/127\.0\.0\.1:\d+$/i.test(resolvedUrl)) {
-    activeMobileNodeUrl = resolvedUrl;
-  }
-  const wasReady = mobileNodeServerReady;
-  mobileNodeServerReady = true;
-  mobileNodeStage = 'ready';
-  mobileNodeError = null;
-  emitConnectivityState({
-    status: 'online',
-    lastCheckedAt: Date.now(),
-    lastError: null,
-  });
-  if (!wasReady && typeof window !== 'undefined') {
-    try {
-      window.dispatchEvent(new CustomEvent('pineapple-mobile-node-ready'));
-    } catch {}
-  }
-}
-
-function recordMobileNodeBridgeError(payload?: {
-  stage?: string;
-  error?: string;
-  nodeVersion?: string;
-}) {
-  if (typeof payload?.nodeVersion === 'string' && payload.nodeVersion) {
-    mobileNodeVersion = payload.nodeVersion;
-  }
-  const detail = [
-    payload?.stage ? `[${payload.stage}]` : '',
-    payload?.error || 'Node.js runtime reported an error.',
-  ]
-    .filter(Boolean)
-    .join(' ');
-  mobileNodeError = detail;
-  if (!mobileNodeServerReady) {
-    mobileNodeStage = 'error';
-    emitConnectivityState({
-      status: 'offline',
-      lastCheckedAt: Date.now(),
-      lastError: formatBackendConnectionError({
-        rawError: detail,
-        baseUrl: activeMobileNodeUrl,
-        isNativeApp: true,
-        mobileNodeError: detail,
-      }),
-    });
-  }
-}
-
-function startMobileNodeDiscovery(): Promise<boolean> {
-  if (mobileNodeServerReady) return Promise.resolve(true);
-  if (mobileNodeBootPromise) return mobileNodeBootPromise;
-  if (!isNativeCapacitorApp()) return Promise.resolve(false);
-
-  mobileNodeStage = 'starting';
-  emitConnectivityState({
-    status: 'connecting',
-    lastError: null,
-  });
-
-  mobileNodeBootPromise = (async () => {
-    let resolveReadySignal: ((val: boolean) => void) | null = null;
-    const readySignalPromise = new Promise<boolean>(resolve => {
-      resolveReadySignal = resolve;
-    });
-
-    if (!nodeBridgeListenersBound) {
-      nodeBridgeListenersBound = true;
-      try {
-        void Nodejs.addListener('message', event => {
-          const payload = event?.args?.[0] as
-            | {
-                ready?: boolean;
-                stage?: string;
-                port?: number;
-                url?: string;
-                error?: string | null;
-                nodeVersion?: string;
-              }
-            | undefined;
-          if (typeof payload?.nodeVersion === 'string' && payload.nodeVersion) {
-            mobileNodeVersion = payload.nodeVersion;
-          }
-          const eventUrl =
-            typeof payload?.url === 'string' && payload.url
-              ? payload.url
-              : typeof payload?.port === 'number' && payload.port > 0
-              ? `http://127.0.0.1:${payload.port}`
-              : undefined;
-
-          if (event?.eventName === 'server-starting') {
-            if (!mobileNodeServerReady) {
-              mobileNodeStage = 'starting';
-              emitConnectivityState({ status: 'connecting' });
-            }
-          } else if (event?.eventName === 'server-error') {
-            recordMobileNodeBridgeError({
-              stage: payload?.stage,
-              error: payload?.error || undefined,
-              nodeVersion: payload?.nodeVersion,
-            });
-            resolveReadySignal?.(false);
-          } else if (
-            event?.eventName === 'server-ready' ||
-            (event?.eventName === 'server-status' && payload?.ready)
-          ) {
-            markMobileNodeReady(eventUrl);
-            resolveReadySignal?.(true);
-          } else if (event?.eventName === 'server-status' && payload?.error) {
-            recordMobileNodeBridgeError({
-              stage: payload?.stage,
-              error: payload.error,
-              nodeVersion: payload?.nodeVersion,
-            });
-          }
-        });
-        void Nodejs.addListener('ready', () => {
-          void pingMobileNodeBridge();
-        });
-      } catch {
-        // continue polling loopback directly
-      }
-    }
-
-    try {
-      const status = await Nodejs.isReady().catch(() => ({ ready: false }));
-      if (status?.ready) {
-        void pingMobileNodeBridge();
-      } else {
-        await Nodejs.start({
-          script: 'index.cjs',
-          env: {
-            PORT: '3000',
-            NODE_ENV: 'production',
-            PINEAPPLE_MOBILE_NODE: '1',
-          },
-        }).catch((err: any) => {
-          const code = String(err?.code || '');
-          const message = String(err?.message || err || '');
-          // Ignore harmless states when the runtime is already running or auto-started by an older APK shell
-          if (
-            code === 'NODE_ALREADY_RUNNING' ||
-            code === 'START_MODE_NOT_MANUAL' ||
-            /already running|startMode/i.test(message)
-          ) {
-            void pingMobileNodeBridge();
-            return;
-          }
-          recordMobileNodeBridgeError({
-            stage: 'native-start',
-            error: code ? `[${code}] ${message}` : message || 'Failed to start Node.js runtime.',
-          });
-          resolveReadySignal?.(false);
-        });
-      }
-    } catch {
-      // continue polling loopback directly
-    }
-
-    const originalFetch = getNativeFetch();
-    const pollLoop = (async () => {
-      const deadline = Date.now() + MOBILE_NODE_BOOT_DEADLINE_MS;
-      let attempt = 0;
-      while (Date.now() < deadline && !mobileNodeServerReady) {
-        if (attempt > 0 && attempt % 5 === 0) {
-          void pingMobileNodeBridge();
-        }
-        const probeController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const probeTimer = probeController
-          ? setTimeout(() => probeController.abort(), MOBILE_NODE_HEALTH_PROBE_TIMEOUT_MS)
-          : null;
-        try {
-          const res = await originalFetch(`${activeMobileNodeUrl}/api/health`, {
-            method: 'GET',
-            cache: 'no-store',
-            signal: probeController?.signal,
-          });
-          if (res.ok) {
-            markMobileNodeReady(activeMobileNodeUrl);
-            return true;
-          }
-        } catch {
-          // Node.js Express server still starting or probe timed out cleanly
-        } finally {
-          if (probeTimer) clearTimeout(probeTimer);
-        }
-        await new Promise(resolve => setTimeout(resolve, getMobileNodePollDelayMs(attempt)));
-        attempt += 1;
-      }
-      return mobileNodeServerReady;
-    })();
-
-    const result = await Promise.race([pollLoop, readySignalPromise]);
-    if (!result) {
-      mobileNodeBootPromise = null;
-      if (!mobileNodeServerReady) {
-        mobileNodeStage = 'error';
-        if (!isPreferEmbeddedMode() && !getDedicatedRemoteBackendUrl()) {
-          emitConnectivityState({
-            status: 'offline',
-            lastCheckedAt: Date.now(),
-            lastError: formatBackendConnectionError({
-              rawError: mobileNodeError || 'Failed to fetch',
-              baseUrl: activeMobileNodeUrl,
-              isNativeApp: true,
-              mobileNodeError,
-            }),
-          });
-        }
-      }
-    }
-    return result;
-  })();
-
-  return mobileNodeBootPromise;
-}
-
-async function waitForMobileNodeBriefly(maxWaitMs = 15_000): Promise<boolean> {
-  if (mobileNodeServerReady) return true;
-  if (!isNativeCapacitorApp()) return false;
-  const boot = startMobileNodeDiscovery();
-  const timeout = new Promise<boolean>(resolve => setTimeout(() => resolve(mobileNodeServerReady), maxWaitMs));
-  return Promise.race([boot, timeout]);
 }
 
 function buildBackendOfflineResponse(apiPath: string, backendUrl: string, err?: any): Response {
@@ -4838,10 +4467,10 @@ function buildBackendOfflineResponse(apiPath: string, backendUrl: string, err?: 
 
 /**
  * Smart fetch wrapper for `/api/*` calls:
- * - If a dedicated self-hosted backend (`pineapple_remote_server_url` or `VITE_API_BASE_URL`) is configured,
- *   routes `/api/*` exclusively to that server and surfaces clean 503 offline responses on auth/mutations when unreachable.
- * - On Web with Express (`npm run dev` or `node dist/server.mjs`), requests go to same-origin Express normally.
- * - On Capacitor Android APK without a dedicated remote URL, routes to the embedded Node.js server (`http://127.0.0.1:3000`).
+ * - If a standalone backend (`pineapple_remote_server_url` or `VITE_API_BASE_URL`) is configured,
+ *   routes `/api/*` directly to that separate server.
+ * - On native Android APK without a remote server configured, runs in standalone client mode cleanly.
+ * - On Web served by Express (`npm run dev` or `node dist/server.mjs`), routes to same-origin Express.
  */
 export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const originalFetch = getNativeFetch();
@@ -4867,7 +4496,7 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
     apiPath.startsWith('/api/owner-auth') ||
     method !== 'GET';
 
-  // 1. Dedicated self-hosted backend (runtime override or VITE_API_BASE_URL)
+  // 1. Standalone remote backend server (runtime override or VITE_API_BASE_URL)
   const dedicatedRemoteUrl = getDedicatedRemoteBackendUrl();
   if (dedicatedRemoteUrl) {
     try {
@@ -4889,95 +4518,12 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
     }
   }
 
-  // 2. Capacitor Android APK embedded Node.js Express server (http://127.0.0.1:3000)
-  if (isNativeCapacitorApp()) {
-    if (!isPreferEmbeddedMode()) {
-      const waitMs = getMobileNodeWaitBudgetMs({
-        method,
-        isAuthOrMutation,
-        mobileNodeStage,
-        mobileNodeReady: mobileNodeServerReady,
-      });
-      const nodeUp = mobileNodeServerReady
-        ? true
-        : waitMs > 0
-        ? await waitForMobileNodeBriefly(waitMs)
-        : false;
-      if (nodeUp) {
-        const useTimeout = !isLongLivedApiPath(apiPath);
-        const executeLoopback = async (): Promise<Response> => {
-          if (!useTimeout || typeof AbortController === 'undefined') {
-            return originalFetch(`${activeMobileNodeUrl}${apiPath}`, init);
-          }
-          const reqController = new AbortController();
-          const callerSignal = init?.signal;
-          const onCallerAbort = () => reqController.abort();
-          if (callerSignal) {
-            if (callerSignal.aborted) {
-              reqController.abort();
-            } else {
-              callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-            }
-          }
-          const reqTimer = setTimeout(() => reqController.abort(), MOBILE_NODE_API_REQUEST_TIMEOUT_MS);
-          try {
-            return await originalFetch(`${activeMobileNodeUrl}${apiPath}`, {
-              ...init,
-              signal: reqController.signal,
-            });
-          } finally {
-            clearTimeout(reqTimer);
-            if (callerSignal) {
-              callerSignal.removeEventListener('abort', onCallerAbort);
-            }
-          }
-        };
-
-        try {
-          const res = await executeLoopback();
-          if (connectivityState.status !== 'online') {
-            emitConnectivityState({ status: 'online', lastCheckedAt: Date.now(), lastError: null });
-          }
-          return res;
-        } catch (err: any) {
-          const callerAborted = Boolean(init?.signal?.aborted);
-          if (
-            shouldRetryMobileNodeFetch({
-              method,
-              apiPath,
-              error: err,
-              callerAborted,
-            })
-          ) {
-            try {
-              await new Promise(resolve => setTimeout(resolve, 250));
-              const retryRes = await executeLoopback();
-              emitConnectivityState({ status: 'online', lastCheckedAt: Date.now(), lastError: null });
-              return retryRes;
-            } catch {
-              mobileNodeServerReady = false;
-              mobileNodeBootPromise = null;
-              void startMobileNodeDiscovery();
-            }
-          } else if (callerAborted) {
-            throw err;
-          } else {
-            mobileNodeServerReady = false;
-            mobileNodeBootPromise = null;
-            void startMobileNodeDiscovery();
-          }
-        }
-      }
-    }
-    return handleEmbeddedApiRequest(apiPath, init);
-  }
-
-  // 3. Explicit Embedded Local Server mode or static-only offline runtime
+  // 2. Standalone client fallback (native APK without server URL or explicit offline mode)
   if (isPreferEmbeddedMode() || isStandaloneLocalRuntime() || detectedNoBackendServer) {
     return handleEmbeddedApiRequest(apiPath, init);
   }
 
-  // 4. Standard Web / Node unified server mode
+  // 3. Standard Web / Node server mode (same-origin)
   try {
     const res = await originalFetch(input, init);
     const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -5004,10 +4550,7 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 }
 
 /**
- * Initializes the local server runtime.
- * - On Capacitor Android APK: connects to the dedicated self-hosted backend (if configured)
- *   or starts the embedded Node.js Express server running inside the app on 127.0.0.1:3000.
- * - Never mutates `window.fetch` on standard web environments where `window.fetch` may be getter-only.
+ * Initializes client-side API routing cleanly without booting any on-device Node process.
  */
 export function installEmbeddedLocalServer() {
   if (installed || typeof window === 'undefined') return;
@@ -5019,10 +4562,6 @@ export function installEmbeddedLocalServer() {
     return;
   }
 
-  // Boot/discover the in-APK Node.js Express server (when no dedicated remote URL overrides it)
-  if (isNativeCapacitorApp() && !getDedicatedRemoteBackendUrl() && !isPreferEmbeddedMode()) {
-    void startMobileNodeDiscovery();
-  }
   void ensureSeedLoaded();
 
   try {
