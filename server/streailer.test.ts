@@ -86,6 +86,14 @@ test('builds correct Streailer stream URLs and strips manifest.json', () => {
     `${STREAILER_BASE_URL}/stream/movie/tmdb%3A693134.json`
   );
   assert.equal(
+    buildStreailerStreamUrl(STREAILER_BASE_URL, 'tv', 'tt0773262'),
+    `${STREAILER_BASE_URL}/stream/series/tt0773262.json`
+  );
+  assert.equal(
+    buildStreailerStreamUrl(STREAILER_BASE_URL, 'tv', 'tmdb:1405'),
+    `${STREAILER_BASE_URL}/stream/series/tmdb%3A1405.json`
+  );
+  assert.equal(
     buildStreailerStreamUrl(STREAILER_BASE_URL, 'tv', 'tmdb:1396', 2),
     `${STREAILER_BASE_URL}/stream/series/tmdb%3A1396%3A2%3A1.json`
   );

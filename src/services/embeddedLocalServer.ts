@@ -146,14 +146,14 @@ async function fetchEmbeddedStreailerVideos(
     .replace(/\/manifest\.json(?:\?.*)?$/i, '')
     .replace(/\/+$/, '');
   const stremioType = mediaType === 'tv' ? 'series' : 'movie';
-  const effectiveSeason = mediaType === 'tv' ? (seasonNumber !== undefined && seasonNumber >= 1 ? seasonNumber : 1) : undefined;
+  const effectiveSeason = mediaType === 'tv' && seasonNumber !== undefined && seasonNumber >= 1 ? seasonNumber : undefined;
   const ids: string[] = [];
   if (imdbId && /^tt\d+$/i.test(imdbId.trim())) ids.push(imdbId.trim());
   if (/^tt\d+$/i.test(rawId)) ids.push(rawId);
   else if (/^\d+$/.test(rawId)) ids.push(`tmdb:${rawId}`);
 
   const queryOnce = async (id: string, season?: number) => {
-    const streamId = mediaType === 'tv' ? `${id}:${season ?? 1}:1` : id;
+    const streamId = mediaType === 'tv' && season !== undefined && season >= 1 ? `${id}:${season}:1` : id;
     const url = `${baseUrl}/stream/${stremioType}/${encodeURIComponent(streamId)}.json`;
     try {
       const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 5500);
@@ -170,16 +170,24 @@ async function fetchEmbeddedStreailerVideos(
     const filteredRecaps = showRecap ? parsed.recaps : [];
     const filteredTrailer = onlyRecaps ? null : parsed.trailer;
     if (filteredTrailer || filteredRecaps.length > 0) {
-      if (!onlyRecaps && mediaType === 'tv' && effectiveSeason && effectiveSeason > 1 && !filteredTrailer) {
-        const s1 = await queryOnce(id, 1);
-        if (s1.trailer) {
-          return {
-            trailer: s1.trailer,
-            recaps: filteredRecaps,
-            primaryRecap: filteredRecaps[0] || null,
-            addonName,
-            disabled: false,
-          };
+      if (!onlyRecaps && mediaType === 'tv' && !filteredTrailer) {
+        const fallbackSeasons: Array<number | undefined> =
+          effectiveSeason !== undefined
+            ? effectiveSeason > 1
+              ? [undefined, 1]
+              : [undefined]
+            : [1];
+        for (const fallbackSeason of fallbackSeasons) {
+          const fb = await queryOnce(id, fallbackSeason);
+          if (fb.trailer) {
+            return {
+              trailer: fb.trailer,
+              recaps: filteredRecaps,
+              primaryRecap: filteredRecaps[0] || null,
+              addonName,
+              disabled: false,
+            };
+          }
         }
       }
       return {

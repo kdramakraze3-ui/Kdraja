@@ -3193,8 +3193,8 @@
           "tmdb:",
           "kitsu:"
         ],
-        "background": "http://hdhub.thevolecitor.qzz.io/logo.png",
-        "logo": "http://hdhub.thevolecitor.qzz.io/logo.png",
+        "background": "https://hdhub.thevolecitor.qzz.io/logo.png",
+        "logo": "https://hdhub.thevolecitor.qzz.io/logo.png",
         "behaviorHints": {
           "configurable": true
         },

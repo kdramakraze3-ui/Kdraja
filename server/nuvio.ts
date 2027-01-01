@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { WatchHistoryEntry } from './types.js';
+import { parseRetryAfterHeader } from '../src/utils/nuvioReleaseArchitecture.js';
 
 export interface NuvioAccountStatus {
   connected: boolean;
@@ -20,6 +21,7 @@ export interface NuvioAccountStatus {
 export class NuvioClient {
   private statusCache: { data: NuvioAccountStatus; expiresAt: number } | null = null;
   private statusInFlight: Promise<NuvioAccountStatus> | null = null;
+  private rateLimitedUntilMs = 0;
   private readonly STATUS_CACHE_TTL_MS = 60 * 1000;
 
   private getSettings() {
@@ -30,11 +32,20 @@ export class NuvioClient {
     this.statusCache = null;
   }
 
+  private noteRateLimit(res: Response) {
+    if (res.status === 429) {
+      const retryMs = parseRetryAfterHeader(res.headers.get('retry-after')) ?? 30_000;
+      this.rateLimitedUntilMs = Math.max(this.rateLimitedUntilMs, Date.now() + retryMs);
+    }
+  }
+
   private async fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs: number = 4500): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, { ...init, signal: controller.signal });
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      this.noteRateLimit(res);
+      return res;
     } finally {
       clearTimeout(timer);
     }
@@ -213,6 +224,15 @@ export class NuvioClient {
       };
     }
 
+    if (Date.now() < this.rateLimitedUntilMs) {
+      const waitSec = Math.max(1, Math.ceil((this.rateLimitedUntilMs - Date.now()) / 1000));
+      return {
+        entries: [],
+        source: 'offline',
+        error: `Nuvio API rate-limited; retrying after ${waitSec}s.`
+      };
+    }
+
     try {
       const url = `${s.nuvioApiUrl.replace(/\/+$/, '')}/rest/v1/watch_history?select=*&order=watched_at.desc&limit=50`;
       const res = await this.fetchWithTimeout(
@@ -272,6 +292,14 @@ export class NuvioClient {
       return {
         success: false,
         message: 'Nuvio is not connected. Saved to local tracker.'
+      };
+    }
+
+    if (Date.now() < this.rateLimitedUntilMs) {
+      const waitSec = Math.max(1, Math.ceil((this.rateLimitedUntilMs - Date.now()) / 1000));
+      return {
+        success: false,
+        message: `Nuvio API rate-limited; cooldown active (${waitSec}s). Saved locally.`
       };
     }
 

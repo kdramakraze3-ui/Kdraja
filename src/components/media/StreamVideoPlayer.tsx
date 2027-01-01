@@ -164,6 +164,7 @@ import {
   NUVIO_ACCENT_THEMES,
   NuvioPlayerPreferences,
   SkipSegment,
+  buildSubtitleTextShadowCss,
   fetchSkipSegments,
   findActiveSkipSegment,
   formatOsdClock,
@@ -4900,12 +4901,13 @@ export const StreamVideoPlayer: React.FC<StreamVideoPlayerProps> = ({
                         : 'bg-black/68 shadow-lg'
                   } ${nuvioPrefs.subtitleBold ? 'font-bold' : 'font-medium'}`}
                   style={{
-                    fontSize: `${Math.round(16 * (subtitleSizePercent / 100))}px`,
+                    fontSize: `${Math.max(12, Math.min(60, Math.round((nuvioPrefs.subtitleFontSizePx || 16) * (subtitleSizePercent / 100))))}px`,
                     color: getSubtitleColorHex(nuvioPrefs.subtitleColor),
                     fontFamily: getSubtitleFontCss(nuvioPrefs.subtitleFont),
-                    textShadow: nuvioPrefs.subtitleShadow
-                      ? '0 2px 6px rgba(0,0,0,1), 0 0 3px rgba(0,0,0,1)'
-                      : 'none'
+                    textShadow: buildSubtitleTextShadowCss(
+                      nuvioPrefs.subtitleOutlineWidthPx,
+                      nuvioPrefs.subtitleShadow
+                    )
                   }}
                 >
                   {renderedSubtitleText}

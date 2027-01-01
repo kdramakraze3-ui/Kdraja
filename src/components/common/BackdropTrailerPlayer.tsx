@@ -43,6 +43,9 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(autoMuted);
+  const [useStandardHost, setUseStandardHost] = useState<boolean>(false);
+  const [embedFailed, setEmbedFailed] = useState<boolean>(false);
+  const triedStandardHostRef = useRef<boolean>(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -51,6 +54,9 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
   useEffect(() => {
     if (isOpen) {
       setIsMuted(autoMuted);
+      setUseStandardHost(false);
+      setEmbedFailed(false);
+      triedStandardHostRef.current = false;
     }
   }, [isOpen, autoMuted, initialTrailerKey]);
 
@@ -114,6 +120,7 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
             return;
           }
         }
+        // Only fall back to details.trailerKey when the trailer addon & /trailer endpoint returned no key
         const details = await api.getDetails(mediaType, String(mediaId));
         if (cancelled) return;
         if (details?.trailerKey) {
@@ -179,6 +186,21 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
               : undefined;
         if (playerState === 0) {
           onCloseRef.current();
+          return;
+        }
+        const errCode =
+          payload.event === 'onError'
+            ? Number(payload.info)
+            : payload.event === 'infoDelivery' && payload.info?.errorCode != null
+              ? Number(payload.info.errorCode)
+              : NaN;
+        if ([153, 150, 101, 100, 5, 2].includes(errCode)) {
+          if (!triedStandardHostRef.current && errCode === 153) {
+            triedStandardHostRef.current = true;
+            setUseStandardHost(true);
+          } else {
+            setEmbedFailed(true);
+          }
         }
       } catch {
         // ignore non-JSON messages
@@ -200,6 +222,10 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
       win.postMessage(JSON.stringify({ event: 'listening', id: playerUid }), '*');
       win.postMessage(
         JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }),
+        '*'
+      );
+      win.postMessage(
+        JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'] }),
         '*'
       );
     } catch {
@@ -229,15 +255,24 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
 
   if (!isOpen) return null;
 
-  const originParam =
-    typeof window !== 'undefined' && window.location.origin
-      ? `&origin=${encodeURIComponent(window.location.origin)}`
+  const pageOrigin =
+    typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin)
+      ? window.location.origin
       : '';
+  const originParam = pageOrigin ? `&origin=${encodeURIComponent(pageOrigin)}` : '';
   const muteParam = autoMuted ? '&mute=1' : '';
   const validKey = trailerKey && /^[a-zA-Z0-9_-]{11}$/.test(trailerKey) ? trailerKey : '';
-  const embedSrc = validKey
-    ? `https://www.youtube-nocookie.com/embed/${validKey}?autoplay=1${muteParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${originParam}`
-    : '';
+  const embedSrc =
+    validKey && !embedFailed
+      ? useStandardHost
+        ? `https://www.youtube.com/embed/${validKey}?autoplay=1${muteParam}&rel=0&playsinline=1`
+        : `https://www.youtube-nocookie.com/embed/${validKey}?autoplay=1${muteParam}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${originParam}`
+      : '';
+  const youtubeWatchUrl = validKey
+    ? `https://www.youtube.com/watch?v=${encodeURIComponent(validKey)}`
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(
+        fallbackSearchQuery || `${title} official trailer`
+      )}`;
   const youtubeSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
     fallbackSearchQuery || `${title} official trailer`
   )}`;
@@ -328,24 +363,38 @@ export const BackdropTrailerPlayer: React.FC<BackdropTrailerPlayerProps> = ({
             src={embedSrc}
             title={`${title} ${subtitleBadge || 'Trailer'}`}
             className="block w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             allowFullScreen
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-3.5 px-6 text-center bg-gradient-to-b from-zinc-950 to-black">
             <p className="text-sm text-stone-300 max-w-sm">
-              {errorMsg || 'No official trailer found.'}
+              {embedFailed
+                ? 'This video cannot be played inside the embedded player.'
+                : errorMsg || 'No official trailer found.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               <a
-                href={youtubeSearchUrl}
+                href={youtubeWatchUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-black text-xs sm:text-sm font-bold hover:bg-zinc-200 transition-colors"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>Search on YouTube</span>
+                <span>{validKey ? 'Watch on YouTube' : 'Search on YouTube'}</span>
               </a>
+              {validKey && embedFailed && (
+                <a
+                  href={youtubeSearchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Search Alternate Trailer</span>
+                </a>
+              )}
               <button
                 type="button"
                 onClick={onClose}

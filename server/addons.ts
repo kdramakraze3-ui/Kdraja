@@ -39,6 +39,7 @@ import {
   isHdhubAddonInput,
   normalizeDynamicAddonUrl
 } from '../src/utils/dynamicAddon.js';
+import { sanitizeManifestBehaviorHints } from '../src/utils/nuvioReleaseArchitecture.js';
 
 export const POSTER_REFRESH_INTERVAL_MS = 8 * 60 * 60 * 1000; // 8 hours
 export const POSTER_REFRESH_ANCHOR_MS = Date.parse('2026-12-10T09:37:00.000Z');
@@ -3191,7 +3192,7 @@ class AddonService {
         background: rawManifest.background,
         logo: rawManifest.logo,
         behaviorHints: {
-          ...(rawManifest.behaviorHints || {}),
+          ...sanitizeManifestBehaviorHints(rawManifest.behaviorHints),
           ...(isDynamic ? { configurable: true, configurationRequired: needsConfiguration } : {})
         },
         config: rawManifest.config,

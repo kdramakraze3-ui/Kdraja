@@ -186,12 +186,13 @@ export function buildStreailerStreamUrl(
 ): string {
   const stremioType = mediaType === 'tv' ? 'series' : 'movie';
   const cleanId = id.trim();
+  const hasExplicitSeason = typeof seasonNumber === 'number' && Number.isInteger(seasonNumber) && seasonNumber >= 1;
   const streamId =
     mediaType === 'tv'
       ? cleanId.includes(':') && !cleanId.startsWith('tmdb:') && !cleanId.startsWith('kitsu:')
         ? cleanId
-        : /^tmdb:\d+$/.test(cleanId) || /^tt\d+$/.test(cleanId) || /^kitsu:\d+$/.test(cleanId)
-        ? `${cleanId}:${seasonNumber !== undefined && seasonNumber >= 1 ? seasonNumber : 1}:1`
+        : hasExplicitSeason && (/^tmdb:\d+$/.test(cleanId) || /^tt\d+$/.test(cleanId) || /^kitsu:\d+$/.test(cleanId))
+        ? `${cleanId}:${seasonNumber}:1`
         : cleanId
       : cleanId;
   return `${baseUrl.replace(/\/+$/, '')}/stream/${stremioType}/${encodeURIComponent(streamId)}.json`;
@@ -251,9 +252,9 @@ export async function fetchStreailerVideos(params: FetchStreailerParams): Promis
     params.mediaType === 'tv' && typeof params.seasonNumber === 'number' && Number.isInteger(params.seasonNumber) && params.seasonNumber >= 0
       ? params.seasonNumber
       : undefined;
-  const effectiveSeason = params.mediaType === 'tv' ? (season !== undefined && season >= 1 ? season : 1) : undefined;
+  const effectiveSeason = params.mediaType === 'tv' && season !== undefined && season >= 1 ? season : undefined;
 
-  const cacheKey = `${baseUrl}|${manifestCfg.showRecap}|${manifestCfg.onlyRecaps}|${params.mediaType}|${candidateIds.join(',')}|${effectiveSeason ?? 'none'}`;
+  const cacheKey = `${baseUrl}|${manifestCfg.showRecap}|${manifestCfg.onlyRecaps}|${params.mediaType}|${candidateIds.join(',')}|${effectiveSeason ?? 'series'}`;
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
@@ -272,25 +273,30 @@ export async function fetchStreailerVideos(params: FetchStreailerParams): Promis
     }
   }
 
-  // If a TV season > 1 returned no trailer, retry season 1 as fallback while preserving any recaps
-  if (
-    !manifestCfg.onlyRecaps &&
-    params.mediaType === 'tv' &&
-    effectiveSeason !== undefined &&
-    effectiveSeason > 1 &&
-    !bestResult.trailer
-  ) {
-    for (const id of candidateIds) {
-      const url = buildStreailerStreamUrl(baseUrl, 'tv', id, 1);
-      const streams = await fetchStreailerJson(url, timeoutMs);
-      const parsed = parseStreailerStreams(streams, 1, manifestCfg);
-      if (parsed.trailer) {
-        bestResult = {
-          trailer: parsed.trailer,
-          recaps: bestResult.recaps.length > 0 ? bestResult.recaps : parsed.recaps,
-          primaryRecap: bestResult.primaryRecap || parsed.primaryRecap,
-        };
-        break;
+  // Fallback chain when no trailer was found:
+  // - If a specific TV season was requested, fall back to the series-level official trailer first.
+  // - If series-level lookup returned no trailer, fall back to season 1 as last resort.
+  if (!manifestCfg.onlyRecaps && params.mediaType === 'tv' && !bestResult.trailer) {
+    const fallbackSeasons: Array<number | undefined> =
+      effectiveSeason !== undefined
+        ? effectiveSeason > 1
+          ? [undefined, 1]
+          : [undefined]
+        : [1];
+    for (const fallbackSeason of fallbackSeasons) {
+      if (bestResult.trailer) break;
+      for (const id of candidateIds) {
+        const url = buildStreailerStreamUrl(baseUrl, 'tv', id, fallbackSeason);
+        const streams = await fetchStreailerJson(url, timeoutMs);
+        const parsed = parseStreailerStreams(streams, fallbackSeason, manifestCfg);
+        if (parsed.trailer) {
+          bestResult = {
+            trailer: parsed.trailer,
+            recaps: bestResult.recaps.length > 0 ? bestResult.recaps : parsed.recaps,
+            primaryRecap: bestResult.primaryRecap || parsed.primaryRecap,
+          };
+          break;
+        }
       }
     }
   }

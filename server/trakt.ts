@@ -2,6 +2,7 @@ import { db } from './db.js';
 import { NormalizedMediaStub, TraktStatusResponse } from './types.js';
 import { tmdb } from './tmdb.js';
 import { cinemetaCatalog } from './cinemeta-catalog.js';
+import { parseRetryAfterHeader } from '../src/utils/nuvioReleaseArchitecture.js';
 
 const TRAKT_BASE_URL = 'https://api.trakt.tv';
 
@@ -10,6 +11,7 @@ const DEFAULT_TRAKT_CLIENT_ID = process.env.TRAKT_CLIENT_ID || '0c3352d61d8f4ec8
 
 const cache = new Map<string, { data: any; expiry: number }>();
 const CACHE_TTL_MS = 1000 * 60 * 15; // 15 mins
+let traktRateLimitedUntilMs = 0;
 
 export type TraktFeedType =
   | 'trending'
@@ -97,6 +99,11 @@ export class TraktClient {
       return cached.data as T;
     }
 
+    // Honor upstream Retry-After cooldown across Trakt endpoints (NuvioMobile 1.1.0 parity)
+    if (Date.now() < traktRateLimitedUntilMs) {
+      return null;
+    }
+
     try {
       const url = `${TRAKT_BASE_URL}${endpoint}${query ? `?${query}` : ''}`;
       const headers: Record<string, string> = {
@@ -113,8 +120,17 @@ export class TraktClient {
 
       const res = await fetch(url, { headers });
       if (!res.ok) {
-        // Cache negative responses for 15 minutes to prevent continuous requests
-        cache.set(cacheKey, { data: null, expiry: Date.now() + CACHE_TTL_MS });
+        const retryAfterMs = parseRetryAfterHeader(res.headers.get('retry-after'), Date.now(), {
+          minMs: 1000,
+          maxMs: CACHE_TTL_MS
+        });
+        if (res.status === 429) {
+          const backoffMs = retryAfterMs ?? 60_000;
+          traktRateLimitedUntilMs = Math.max(traktRateLimitedUntilMs, Date.now() + backoffMs);
+          cache.set(cacheKey, { data: null, expiry: Date.now() + backoffMs });
+        } else {
+          cache.set(cacheKey, { data: null, expiry: Date.now() + (retryAfterMs ?? CACHE_TTL_MS) });
+        }
         return null;
       }
 

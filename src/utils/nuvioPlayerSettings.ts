@@ -193,7 +193,10 @@ export interface NuvioPlayerPreferences {
   subtitleBg: SubtitleBackgroundStyle;
   subtitleBold: boolean;
   subtitleFont: SubtitleFontFamily;
+  subtitleFontSizePx: number;
+  subtitleOutlineWidthPx: 0 | 1 | 2 | 3;
   subtitleShadow: boolean;
+  assUseCustomStyle: boolean;
   stripSdh: boolean;
   nightModeLevel: NightModeDrcLevel;
   audioAmplificationDb: number;
@@ -222,7 +225,10 @@ export const DEFAULT_NUVIO_PLAYER_PREFS: NuvioPlayerPreferences = {
   subtitleBg: 'soft',
   subtitleBold: false,
   subtitleFont: 'default',
+  subtitleFontSizePx: 16,
+  subtitleOutlineWidthPx: 0,
   subtitleShadow: true,
+  assUseCustomStyle: false,
   stripSdh: false,
   nightModeLevel: 'off',
   audioAmplificationDb: 0,
@@ -293,6 +299,17 @@ export function loadNuvioPlayerPreferences(): NuvioPlayerPreferences {
         ? Math.max(0, Math.min(6, Math.round(parsed.audioAmplificationDb)))
         : 0;
 
+    const subtitleFontSizePx =
+      typeof parsed.subtitleFontSizePx === 'number' && Number.isFinite(parsed.subtitleFontSizePx)
+        ? Math.max(12, Math.min(60, Math.round(parsed.subtitleFontSizePx)))
+        : 16;
+    const subtitleOutlineWidthPx: 0 | 1 | 2 | 3 =
+      parsed.subtitleOutlineWidthPx === 1 ||
+      parsed.subtitleOutlineWidthPx === 2 ||
+      parsed.subtitleOutlineWidthPx === 3
+        ? parsed.subtitleOutlineWidthPx
+        : 0;
+
     return {
       accentTheme,
       useLegacyLayout: Boolean(parsed.useLegacyLayout),
@@ -315,7 +332,10 @@ export function loadNuvioPlayerPreferences(): NuvioPlayerPreferences {
       subtitleBg,
       subtitleBold: Boolean(parsed.subtitleBold),
       subtitleFont,
+      subtitleFontSizePx,
+      subtitleOutlineWidthPx,
       subtitleShadow: typeof parsed.subtitleShadow === 'boolean' ? parsed.subtitleShadow : true,
+      assUseCustomStyle: Boolean(parsed.assUseCustomStyle),
       stripSdh: Boolean(parsed.stripSdh),
       nightModeLevel,
       audioAmplificationDb,
@@ -365,6 +385,30 @@ export function getSubtitleFontCss(font: SubtitleFontFamily): string {
     default:
       return 'var(--font-sans, system-ui, sans-serif)';
   }
+}
+
+export function buildSubtitleTextShadowCss(
+  outlineWidthPx: 0 | 1 | 2 | 3,
+  includeShadow: boolean
+): string {
+  const parts: string[] = [];
+  if (outlineWidthPx > 0) {
+    const w = outlineWidthPx;
+    parts.push(
+      `-${w}px -${w}px 0 rgba(0,0,0,0.96)`,
+      `${w}px -${w}px 0 rgba(0,0,0,0.96)`,
+      `-${w}px ${w}px 0 rgba(0,0,0,0.96)`,
+      `${w}px ${w}px 0 rgba(0,0,0,0.96)`,
+      `0 -${w}px 0 rgba(0,0,0,0.96)`,
+      `0 ${w}px 0 rgba(0,0,0,0.96)`,
+      `-${w}px 0 0 rgba(0,0,0,0.96)`,
+      `${w}px 0 0 rgba(0,0,0,0.96)`
+    );
+  }
+  if (includeShadow) {
+    parts.push('0 2px 6px rgba(0,0,0,1)', '0 0 3px rgba(0,0,0,1)');
+  }
+  return parts.length > 0 ? parts.join(', ') : 'none';
 }
 
 export function stripSdhText(raw: string): string {

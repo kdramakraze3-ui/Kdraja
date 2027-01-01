@@ -4,8 +4,29 @@ on:
   push:
   workflow_dispatch:
     inputs:
+      release_channel:
+        description: 'Release channel (stable or beta)'
+        required: false
+        default: 'stable'
+        type: choice
+        options:
+          - stable
+          - beta
+      build_type:
+        description: 'Android build variant (debug or release)'
+        required: false
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+      abi_splits:
+        description: 'Build split APKs for arm64-v8a, armeabi-v7a, x86_64, x86 + universal'
+        required: false
+        default: false
+        type: boolean
       abi_filters:
-        description: 'Target ABIs (e.g. arm64-v8a, arm64-v8a,armeabi-v7a, or arm64-v8a,armeabi-v7a,x86_64)'
+        description: 'Target ABIs when abi_splits=false (e.g. arm64-v8a or arm64-v8a,armeabi-v7a,x86_64,x86)'
         required: false
         default: 'arm64-v8a'
         type: string
@@ -125,8 +146,12 @@ jobs:
       - name: Bundle Android FFmpeg binaries into APK jniLibs
         continue-on-error: true
         env:
+          ABI_SPLITS: ${{ github.event.inputs.abi_splits || 'false' }}
           REQUESTED_ABIS: ${{ github.event.inputs.abi_filters || 'arm64-v8a' }}
         run: |
+          if [ "$ABI_SPLITS" = "true" ]; then
+            REQUESTED_ABIS="arm64-v8a,armeabi-v7a,x86_64,x86"
+          fi
           rm -rf android/app/src/main/jniLibs
           IFS=',' read -ra ABI_LIST <<< "$REQUESTED_ABIS"
           for RAW_ABI in "${ABI_LIST[@]}"; do
@@ -154,38 +179,108 @@ jobs:
           ls -lh android/app/src/main/jniLibs/*/ || true
           df -h
 
-      - name: Build and verify Android Debug APK
+      - name: Bundle optional native libass/libmpv binaries into APK jniLibs
+        continue-on-error: true
+        env:
+          ABI_SPLITS: ${{ github.event.inputs.abi_splits || 'false' }}
+          REQUESTED_ABIS: ${{ github.event.inputs.abi_filters || 'arm64-v8a' }}
+          LIBASS_BUNDLE_URL_TEMPLATE: ${{ vars.NATIVE_LIBASS_URL_TEMPLATE || secrets.NATIVE_LIBASS_URL_TEMPLATE }}
+        run: |
+          if [ -z "$LIBASS_BUNDLE_URL_TEMPLATE" ]; then
+            echo "NATIVE_LIBASS_URL_TEMPLATE not set; using built-in Java AssSubtitleParser fallback."
+            exit 0
+          fi
+          if [ "$ABI_SPLITS" = "true" ]; then
+            REQUESTED_ABIS="arm64-v8a,armeabi-v7a,x86_64,x86"
+          fi
+          IFS=',' read -ra ABI_LIST <<< "$REQUESTED_ABIS"
+          for RAW_ABI in "${ABI_LIST[@]}"; do
+            ABI="$(echo "$RAW_ABI" | xargs)"
+            [ -z "$ABI" ] && continue
+            URL="${LIBASS_BUNDLE_URL_TEMPLATE//\{ABI\}/$ABI}"
+            TMP_DIR=$(mktemp -d)
+            DEST_DIR="android/app/src/main/jniLibs/${ABI}"
+            mkdir -p "$DEST_DIR"
+            if curl -fsSL --retry 2 --retry-delay 2 "$URL" -o "${TMP_DIR}/bundle.zip"; then
+              unzip -oq "${TMP_DIR}/bundle.zip" -d "$TMP_DIR"
+              find "$TMP_DIR" -type f \( -name "libass*.so" -o -name "libmpv*.so" \) -exec cp -f {} "$DEST_DIR/" \;
+              chmod 0755 "${DEST_DIR}/"*.so 2>/dev/null || true
+            fi
+            rm -rf "$TMP_DIR"
+          done
+          ls -lh android/app/src/main/jniLibs/*/ || true
+
+      - name: Build and verify Android APK(s)
         working-directory: android
         env:
+          RELEASE_CHANNEL: ${{ github.event.inputs.release_channel || 'stable' }}
+          BUILD_TYPE: ${{ github.event.inputs.build_type || 'debug' }}
+          ABI_SPLITS: ${{ github.event.inputs.abi_splits || 'false' }}
           REQUESTED_ABIS: ${{ github.event.inputs.abi_filters || 'arm64-v8a' }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug \
+          VERSION_NAME="1.2.${{ github.run_number }}"
+          GRADLE_TASK="assembleDebug"
+          if [ "$BUILD_TYPE" = "release" ]; then
+            GRADLE_TASK="assembleRelease"
+          fi
+          ./gradlew "$GRADLE_TASK" \
+            -PPINEAPPLE_ABI_SPLITS="${ABI_SPLITS}" \
             -PPINEAPPLE_ABI_FILTERS="${REQUESTED_ABIS}" \
             -PPINEAPPLE_VERSION_CODE=${{ github.run_number }} \
-            -PPINEAPPLE_VERSION_NAME=1.0.${{ github.run_number }} \
+            -PPINEAPPLE_VERSION_NAME="${VERSION_NAME}" \
             --no-daemon --no-build-cache --stacktrace
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          ls -lh "$APK_PATH"
-          echo "=== Largest entries inside APK ==="
-          unzip -l "$APK_PATH" | sort -k1 -nr | head -n 20 || true
-          unzip -tq "$APK_PATH"
+
+          OUT_DIR="app/build/outputs/apk/${BUILD_TYPE}"
+          STAGE_DIR="/tmp/pineapple-release-apks"
+          rm -rf "$STAGE_DIR" && mkdir -p "$STAGE_DIR"
+          CHANNEL_SUFFIX=""
+          if [ "$RELEASE_CHANNEL" = "beta" ]; then
+            CHANNEL_SUFFIX="-beta"
+          fi
+          BUILD_SUFFIX=""
+          if [ "$BUILD_TYPE" = "debug" ]; then
+            BUILD_SUFFIX="-debug"
+          fi
+
           ZIPALIGN=$(find "${ANDROID_HOME}/build-tools" -name zipalign 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$ZIPALIGN" ]; then
-            "$ZIPALIGN" -c 4 "$APK_PATH"
-          fi
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" | tee /tmp/apksigner.txt
-          fi
           AAPT2=$(find "${ANDROID_HOME}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$AAPT2" ]; then
-            "$AAPT2" dump badging "$APK_PATH" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:|testOnly)" | tee /tmp/badging.txt || true
-            if grep -q "testOnly='-1'\|testOnly='1'" /tmp/badging.txt; then
-              echo "ERROR: APK is marked testOnly and will fail normal sideload installation!"
-              exit 1
+
+          for APK_PATH in "$OUT_DIR"/*.apk; do
+            [ -f "$APK_PATH" ] || continue
+            BASE="$(basename "$APK_PATH")"
+            ABI_TAG="universal"
+            for CANDIDATE in arm64-v8a armeabi-v7a x86_64 x86; do
+              if [[ "$BASE" == *"$CANDIDATE"* ]]; then
+                ABI_TAG="$CANDIDATE"
+                break
+              fi
+            done
+            if [ "$ABI_SPLITS" != "true" ] && [[ "$REQUESTED_ABIS" != *","* ]]; then
+              ABI_TAG="$(echo "$REQUESTED_ABIS" | xargs)"
             fi
-          fi
+            DEST_NAME="pineapple-nuvio-${VERSION_NAME}${CHANNEL_SUFFIX}-${ABI_TAG}${BUILD_SUFFIX}.apk"
+            cp "$APK_PATH" "${STAGE_DIR}/${DEST_NAME}"
+            unzip -tq "${STAGE_DIR}/${DEST_NAME}"
+            if [ -n "$ZIPALIGN" ]; then
+              "$ZIPALIGN" -c 4 "${STAGE_DIR}/${DEST_NAME}"
+            fi
+            if [ -n "$APKSIGNER" ]; then
+              "$APKSIGNER" verify --verbose --print-certs "${STAGE_DIR}/${DEST_NAME}" | tee /tmp/apksigner.txt
+            fi
+            if [ -n "$AAPT2" ]; then
+              "$AAPT2" dump badging "${STAGE_DIR}/${DEST_NAME}" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:|testOnly)" | tee /tmp/badging.txt || true
+              if grep -q "testOnly='-1'\|testOnly='1'" /tmp/badging.txt; then
+                echo "ERROR: ${DEST_NAME} is marked testOnly and will fail normal sideload installation!"
+                exit 1
+              fi
+            fi
+          done
+
+          (cd "$STAGE_DIR" && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh "$STAGE_DIR"
+          cat "${STAGE_DIR}/SHA256SUMS.txt"
           df -h
 
       - name: Prune older workflow artifacts to free Actions storage quota
@@ -202,36 +297,71 @@ jobs:
           done
           echo "Pruned ${PRUNED} previous workflow artifact(s)."
 
-      - name: Publish single Debug APK to GitHub Releases (no artifact quota limit)
+      - name: Publish APK release assets to GitHub Releases (Nuvio multi-ABI layout)
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_CHANNEL: ${{ github.event.inputs.release_channel || 'stable' }}
+          BUILD_TYPE: ${{ github.event.inputs.build_type || 'debug' }}
+          ABI_SPLITS: ${{ github.event.inputs.abi_splits || 'false' }}
           REQUESTED_ABIS: ${{ github.event.inputs.abi_filters || 'arm64-v8a' }}
         run: |
-          TAG="android-latest"
-          TITLE="PINEAPPLE+ Android Debug APK (Build #${{ github.run_number }})"
+          STAGE_DIR="/tmp/pineapple-release-apks"
+          VERSION_NAME="1.2.${{ github.run_number }}"
+          if [ "$RELEASE_CHANNEL" = "beta" ]; then
+            TAG="android-beta-latest"
+            CHANNEL_LABEL="Beta"
+            PRERELEASE_FLAG="--prerelease"
+          else
+            TAG="android-latest"
+            CHANNEL_LABEL="Stable"
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          if [ "$ABI_SPLITS" = "true" ]; then
+            ABI_SUMMARY="arm64-v8a, armeabi-v7a, x86_64, x86, universal"
+          else
+            ABI_SUMMARY="${REQUESTED_ABIS}"
+          fi
+          PKG_ID="com.pineapple.nuvio.debug"
+          if [ "$BUILD_TYPE" = "release" ]; then
+            PKG_ID="com.pineapple.nuvio"
+          fi
+          TITLE="PINEAPPLE+ ${CHANNEL_LABEL} APK v${VERSION_NAME} (Build #${{ github.run_number }})"
           CERT_SHA256=$(grep -m1 "certificate SHA-256 digest:" /tmp/apksigner.txt 2>/dev/null | sed 's/.*digest: //' || echo "unknown")
-          NOTES="Android Debug APK (Build #${{ github.run_number }}, commit \`${GITHUB_SHA::7}\`, ABIs: \`${REQUESTED_ABIS}\`, package: \`com.pineapple.nuvio.debug\`, SHA-256 cert: \`${CERT_SHA256}\`). If upgrading from an older build signed with a different ephemeral key, uninstall the previous app once before installing this build."
-          APK_FILE="android/app/build/outputs/apk/debug/app-debug.apk"
+          CHECKSUMS=$(cat "${STAGE_DIR}/SHA256SUMS.txt" 2>/dev/null || echo "unavailable")
+          NOTES=$(printf '%s\n' \
+            "**PINEAPPLE+ (Unofficial Nuvio Fork)** · Channel: \`${CHANNEL_LABEL}\` · Build: \`#${{ github.run_number }}\` · Commit: \`${GITHUB_SHA::7}\`" \
+            "Package: \`${PKG_ID}\` · Variant: \`${BUILD_TYPE}\` · ABIs: \`${ABI_SUMMARY}\` · Cert SHA-256: \`${CERT_SHA256}\`" \
+            "" \
+            "### Which APK should I install?" \
+            "- **arm64-v8a** *(Recommended)* — Modern 64-bit Android phones, tablets, Nvidia Shield & Android TV" \
+            "- **armeabi-v7a** — Older 32-bit ARM phones, Fire TV sticks & budget TV boxes" \
+            "- **x86_64** — 64-bit emulators, Chromebooks & Intel/AMD hardware" \
+            "- **x86** — Legacy 32-bit Intel emulators" \
+            "- **universal** — All architectures bundled in one APK" \
+            "" \
+            "### SHA-256 Checksums" \
+            '```' \
+            "${CHECKSUMS}" \
+            '```')
+          ASSETS=("${STAGE_DIR}"/*.apk "${STAGE_DIR}/SHA256SUMS.txt")
           if gh release view "$TAG" >/dev/null 2>&1; then
             OLD_ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
             for ASSET in $OLD_ASSETS; do
               gh release delete-asset "$TAG" "$ASSET" --yes >/dev/null 2>&1 || true
             done
-            gh release upload "$TAG" "$APK_FILE" --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --target "${GITHUB_REF_NAME:-main}" || true
           else
-            gh release create "$TAG" "$APK_FILE" \
+            gh release create "$TAG" "${ASSETS[@]}" \
               --title "$TITLE" \
               --notes "$NOTES" \
-              --prerelease \
+              ${PRERELEASE_FLAG} \
               --target "${GITHUB_REF_NAME:-main}"
           fi
           RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
-          DIRECT_APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/app-debug.apk"
-          echo "### Android Debug APK Published" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Direct APK download: ${DIRECT_APK_URL}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Android APK Published (${CHANNEL_LABEL})" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release page: ${RELEASE_URL}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Package: \`com.pineapple.nuvio.debug\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- ABIs: \`${REQUESTED_ABIS}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Package: \`${PKG_ID}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ABIs: \`${ABI_SUMMARY}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Signing cert SHA-256: \`${CERT_SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "Published ${DIRECT_APK_URL}"
+          echo "Published ${RELEASE_URL}"

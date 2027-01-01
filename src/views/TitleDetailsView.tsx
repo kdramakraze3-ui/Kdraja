@@ -1530,7 +1530,7 @@ export const TitleDetailsView: React.FC<TitleDetailsViewProps> = ({
                     ? activeRecapVideo.key
                     : iconicMomentMode
                       ? activeIconicMoment?.videoId || null
-                      : resolvedTrailerKey || null
+                      : null
                 }
                 className="rounded-none sm:rounded-t-[20px]"
               />
