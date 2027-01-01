@@ -1011,7 +1011,7 @@
       "manifest": {
         "id": "app.xperience.3ad60bbe-80cd-49e5-849b-50d7eb5fba8d",
         "name": "Xperience",
-        "version": "0.1.1798786515592",
+        "version": "0.1.1798786151471",
         "description": "\"apple eniP\": custom movie & series catalogs built with Xperience.",
         "resources": [
           "catalog",
@@ -1027,135 +1027,22 @@
           {
             "id": "discover_all_movies",
             "type": "movie",
-            "name": "Movies",
-            "showInHome": false,
-            "extra": [
-              {
-                "name": "genre",
-                "isRequired": true,
-                "options": [
-                  "None",
-                  "Action",
-                  "Adventure",
-                  "Animation",
-                  "Comedy",
-                  "Crime",
-                  "Documentary",
-                  "Drama",
-                  "Family",
-                  "Fantasy",
-                  "History",
-                  "Horror",
-                  "Music",
-                  "Mystery",
-                  "Romance",
-                  "Science Fiction",
-                  "TV Movie",
-                  "Thriller",
-                  "War",
-                  "Western"
-                ]
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "extraSupported": [
-              "genre",
-              "skip"
-            ],
-            "extraRequired": [
-              "genre"
-            ]
+            "name": "Movies"
           },
           {
             "id": "discover_all_series",
             "type": "series",
-            "name": "Series",
-            "showInHome": false,
-            "extra": [
-              {
-                "name": "genre",
-                "isRequired": true,
-                "options": [
-                  "None",
-                  "Action & Adventure",
-                  "Animation",
-                  "Comedy",
-                  "Crime",
-                  "Documentary",
-                  "Drama",
-                  "Family",
-                  "Kids",
-                  "Mystery",
-                  "News",
-                  "Reality",
-                  "Sci-Fi & Fantasy",
-                  "Soap",
-                  "Talk",
-                  "War & Politics",
-                  "Western"
-                ]
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "extraSupported": [
-              "genre",
-              "skip"
-            ],
-            "extraRequired": [
-              "genre"
-            ]
+            "name": "Series"
           },
           {
             "id": "xperience.search",
             "type": "movie",
-            "name": "Results",
-            "showInHome": false,
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": true
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "extraSupported": [
-              "search",
-              "skip"
-            ],
-            "extraRequired": [
-              "search"
-            ]
+            "name": "Results"
           },
           {
             "id": "xperience.search",
             "type": "series",
-            "name": "Results",
-            "showInHome": false,
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": true
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "extraSupported": [
-              "search",
-              "skip"
-            ],
-            "extraRequired": [
-              "search"
-            ]
+            "name": "Results"
           }
         ],
         "idPrefixes": [
@@ -1189,32 +1076,7 @@
         "description": "Catalog-only addon for anime and Asian drama (Korean / Japanese / Chinese / Hong Kong primary, with Thai / Filipino alongside), plus international movies and series. Browse catalogs and metadata here; this addon does not serve streams.",
         "resources": [
           "catalog",
-          {
-            "name": "meta",
-            "types": [
-              "movie",
-              "series",
-              "anime"
-            ],
-            "idPrefixes": [
-              "tt",
-              "tmdb:",
-              "tvdb:",
-              "anilist:",
-              "kitsu:",
-              "mal:",
-              "nyaa:",
-              "yukistreams_raw:",
-              "amatsu_raw:",
-              "mkvdrama-",
-              "kisskh-",
-              "onetouchtv-",
-              "viu:",
-              "iqiyi:",
-              "wetv:",
-              "shortdrama:"
-            ]
-          }
+          "meta"
         ],
         "types": [
           "movie",
@@ -1452,11 +1314,7 @@
               "shortdrama:"
             ]
           }
-        ],
-        "stremioAddonsConfig": {
-          "issuer": "https://stremio-addons.net",
-          "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..hU6OpjggUnuP5f-r4tluBA.8v2u_QWj_btIy7sWI5aaCLYiWqq1fPtYGawY7EfHGV0WW3Y0SIf1xLZD2WLnlZZDeaLFk5Rfc_W9-zsJRcXi_QKkA49-Upm2SxcZ9s30CnikhVkvduU0y1JDFY9_NU_z.R0H2mlVVvNKH0cnBYjAFng"
-        }
+        ]
       }
     },
     {
@@ -1469,7 +1327,7 @@
         "id": "org.streailer.trailer",
         "name": "Streailer | ElfHosted",
         "version": "1.5.0",
-        "description": "Trailer provider with multi-language support. TMDB → YouTube fallback → TMDB en-US. Season recaps for TV series.",
+        "description": "Trailers and TV season recaps powered by Streailer (en-US, internal player, recaps enabled). Replaces reliance on TMDB trailers.",
         "resources": [
           "stream"
         ],
@@ -1486,65 +1344,8 @@
         "background": "https://i.imgur.com/rEN6X72.jpeg",
         "logo": "https://i.imgur.com/F7dxBVt.png",
         "behaviorHints": {
-          "configurable": true
-        },
-        "config": [
-          {
-            "key": "language",
-            "type": "select",
-            "title": "Lingua Trailer / Trailer Language",
-            "options": [
-              "en-US",
-              "es-MX",
-              "pt-BR",
-              "pt-PT",
-              "de-DE",
-              "fr-FR",
-              "es-ES",
-              "it-IT",
-              "ru-RU",
-              "ja-JP",
-              "hi-IN",
-              "ta-IN",
-              "tr-TR",
-              "pl-PL",
-              "nl-NL",
-              "hu-HU"
-            ],
-            "default": "it-IT",
-            "required": true
-          },
-          {
-            "key": "playerTarget",
-            "type": "select",
-            "title": "Player Target / Modalità Riproduzione",
-            "options": [
-              "internal",
-              "youtube",
-              "smarttube",
-              "tizentube"
-            ],
-            "default": "internal"
-          },
-          {
-            "key": "externalLink",
-            "type": "checkbox",
-            "title": "External Link"
-          },
-          {
-            "key": "showRecap",
-            "type": "checkbox",
-            "title": "Season Recaps (TV Series)"
-          },
-          {
-            "key": "onlyRecaps",
-            "type": "checkbox",
-            "title": "Only Recaps (No Trailers)"
-          }
-        ],
-        "stremioAddonsConfig": {
-          "issuer": "https://stremio-addons.net",
-          "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..MOCSVn-poAicpFB3yI8QcQ.aEx1Ql37vvzQQHVyihr5z6_LJYCWZYzfFTDStX-icgNnh6YT85Qoy9YqfMyoDSc4-tUxCtKuZ_yEzzr0nXxW4t5TEAM1wMBbbqqE_L22-iV8ErpMNmsDZWESVt6rqlJD._aRFyhZLN7gQAVhy9dKadA"
+          "configurable": true,
+          "configurationRequired": false
         }
       }
     },
@@ -1558,7 +1359,7 @@
         "id": "com.putrinaqibah.asian-drama",
         "name": "Asian Drama & Movies",
         "version": "1.13.4",
-        "description": "Airing now, new, upcoming and popular dramas and movies from Korea, China/Taiwan/Hong Kong, Japan and Thailand. Configure it to pick countries (the Philippines too), rows, poster style and your own keys.",
+        "description": "Country-separated Asian Drama & Movies catalog (South Korea, China, Japan, Thailand, Taiwan, Hong Kong, Philippines) powered by MyDramaList & TMDB.",
         "resources": [
           "catalog"
         ],
@@ -1570,21 +1371,13 @@
           {
             "type": "series",
             "id": "mdl-trending",
-            "name": "Asian Drama · Trending this week",
-            "extra": [
-              {
-                "name": "skip"
-              }
-            ]
+            "name": "Asian Drama · Trending this week"
           },
           {
             "type": "series",
-            "id": "kr-airing",
-            "name": "K-Drama · Airing now",
+            "id": "mdl-top",
+            "name": "Asian Drama · Top rated",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -1605,13 +1398,78 @@
                   "Horror",
                   "Sci-fi"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "kr-airing",
+            "name": "South Korea · K-Dramas · Airing Now",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "kr-popular",
+            "name": "South Korea · K-Dramas · Popular",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "kr-new",
-            "name": "K-Drama · New releases",
+            "name": "South Korea · K-Dramas · New Releases",
             "extra": [
               {
                 "name": "skip"
@@ -1621,110 +1479,18 @@
           {
             "type": "series",
             "id": "kr-upcoming",
-            "name": "K-Drama · Upcoming",
+            "name": "South Korea · K-Dramas · Upcoming",
             "extra": [
               {
                 "name": "skip"
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "kr-popular",
-            "name": "K-Drama · Popular",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Historical",
-                  "Fantasy",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
-                  "Horror",
-                  "Sci-fi"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "kr-movie-new",
-            "name": "Korean Movies · New releases",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "kr-movie-upcoming",
-            "name": "Korean Movies · Upcoming",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
               }
             ]
           },
           {
             "type": "movie",
             "id": "kr-movie-popular",
-            "name": "Korean Movies · Popular",
+            "name": "South Korea · Korean Films · Popular",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -1743,17 +1509,75 @@
                   "Adventure",
                   "War"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "kr-movie-new",
+            "name": "South Korea · Korean Films · New Releases",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "kr-movie-upcoming",
+            "name": "South Korea · Korean Films · Upcoming",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "chn-airing",
-            "name": "C-Drama · Airing now",
+            "name": "China · C-Dramas · Airing Now",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -1774,13 +1598,47 @@
                   "Horror",
                   "Sci-fi"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "chn-popular",
+            "name": "China · C-Dramas · Popular",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "chn-new",
-            "name": "C-Drama · New releases",
+            "name": "China · C-Dramas · New Releases",
             "extra": [
               {
                 "name": "skip"
@@ -1790,110 +1648,18 @@
           {
             "type": "series",
             "id": "chn-upcoming",
-            "name": "C-Drama · Upcoming",
+            "name": "China · C-Dramas · Upcoming",
             "extra": [
               {
                 "name": "skip"
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "chn-popular",
-            "name": "C-Drama · Popular",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Historical",
-                  "Fantasy",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
-                  "Horror",
-                  "Sci-fi"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "chn-movie-new",
-            "name": "Chinese Movies · New releases",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "chn-movie-upcoming",
-            "name": "Chinese Movies · Upcoming",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
               }
             ]
           },
           {
             "type": "movie",
             "id": "chn-movie-popular",
-            "name": "Chinese Movies · Popular",
+            "name": "China · Chinese Films · Popular",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -1912,17 +1678,75 @@
                   "Adventure",
                   "War"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "chn-movie-new",
+            "name": "China · Chinese Films · New Releases",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "chn-movie-upcoming",
+            "name": "China · Chinese Films · Upcoming",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "jp-airing",
-            "name": "J-Drama · Airing now",
+            "name": "Japan · J-Dramas · Airing Now",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -1943,13 +1767,47 @@
                   "Horror",
                   "Sci-fi"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "jp-popular",
+            "name": "Japan · J-Dramas · Popular",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "jp-new",
-            "name": "J-Drama · New releases",
+            "name": "Japan · J-Dramas · New Releases",
             "extra": [
               {
                 "name": "skip"
@@ -1959,110 +1817,18 @@
           {
             "type": "series",
             "id": "jp-upcoming",
-            "name": "J-Drama · Upcoming",
+            "name": "Japan · J-Dramas · Upcoming",
             "extra": [
               {
                 "name": "skip"
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "jp-popular",
-            "name": "J-Drama · Popular",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Historical",
-                  "Fantasy",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
-                  "Horror",
-                  "Sci-fi"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "jp-movie-new",
-            "name": "Japanese Movies · New releases",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "jp-movie-upcoming",
-            "name": "Japanese Movies · Upcoming",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
               }
             ]
           },
           {
             "type": "movie",
             "id": "jp-movie-popular",
-            "name": "Japanese Movies · Popular",
+            "name": "Japan · Japanese Films · Popular",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2081,17 +1847,75 @@
                   "Adventure",
                   "War"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "jp-movie-new",
+            "name": "Japan · Japanese Films · New Releases",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "jp-movie-upcoming",
+            "name": "Japan · Japanese Films · Upcoming",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "th-airing",
-            "name": "Thai Drama · Airing now",
+            "name": "Thailand · Thai Lakorn & Series · Airing Now",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2112,13 +1936,47 @@
                   "Horror",
                   "Sci-fi"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "th-popular",
+            "name": "Thailand · Thai Lakorn & Series · Popular",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "th-new",
-            "name": "Thai Drama · New releases",
+            "name": "Thailand · Thai Lakorn & Series · New Releases",
             "extra": [
               {
                 "name": "skip"
@@ -2128,110 +1986,18 @@
           {
             "type": "series",
             "id": "th-upcoming",
-            "name": "Thai Drama · Upcoming",
+            "name": "Thailand · Thai Lakorn & Series · Upcoming",
             "extra": [
               {
                 "name": "skip"
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "th-popular",
-            "name": "Thai Drama · Popular",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Historical",
-                  "Fantasy",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
-                  "Horror",
-                  "Sci-fi"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "th-movie-new",
-            "name": "Thai Movies · New releases",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "th-movie-upcoming",
-            "name": "Thai Movies · Upcoming",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
               }
             ]
           },
           {
             "type": "movie",
             "id": "th-movie-popular",
-            "name": "Thai Movies · Popular",
+            "name": "Thailand · Thai Films · Popular",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2250,17 +2016,75 @@
                   "Adventure",
                   "War"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "th-movie-new",
+            "name": "Thailand · Thai Films · New Releases",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "th-movie-upcoming",
+            "name": "Thailand · Thai Films · Upcoming",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "tw-airing",
-            "name": "Taiwanese Drama · Airing now",
+            "name": "Taiwan · Taiwanese Dramas · Airing Now",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2281,13 +2105,47 @@
                   "Horror",
                   "Sci-fi"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "tw-popular",
+            "name": "Taiwan · Taiwanese Dramas · Popular",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "tw-new",
-            "name": "Taiwanese Drama · New releases",
+            "name": "Taiwan · Taiwanese Dramas · New Releases",
             "extra": [
               {
                 "name": "skip"
@@ -2297,110 +2155,18 @@
           {
             "type": "series",
             "id": "tw-upcoming",
-            "name": "Taiwanese Drama · Upcoming",
+            "name": "Taiwan · Taiwanese Dramas · Upcoming",
             "extra": [
               {
                 "name": "skip"
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "tw-popular",
-            "name": "Taiwanese Drama · Popular",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Historical",
-                  "Fantasy",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
-                  "Horror",
-                  "Sci-fi"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "tw-movie-new",
-            "name": "Taiwanese Movies · New releases",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "tw-movie-upcoming",
-            "name": "Taiwanese Movies · Upcoming",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
               }
             ]
           },
           {
             "type": "movie",
             "id": "tw-movie-popular",
-            "name": "Taiwanese Movies · Popular",
+            "name": "Taiwan · Taiwanese Films · Popular",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2419,17 +2185,75 @@
                   "Adventure",
                   "War"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "tw-movie-new",
+            "name": "Taiwan · Taiwanese Films · New Releases",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "tw-movie-upcoming",
+            "name": "Taiwan · Taiwanese Films · Upcoming",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "hk-airing",
-            "name": "Hong Kong Drama · Airing now",
+            "name": "Hong Kong · HK Dramas · Airing Now",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2450,13 +2274,47 @@
                   "Horror",
                   "Sci-fi"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "hk-popular",
+            "name": "Hong Kong · HK Dramas · Popular",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "hk-new",
-            "name": "Hong Kong Drama · New releases",
+            "name": "Hong Kong · HK Dramas · New Releases",
             "extra": [
               {
                 "name": "skip"
@@ -2466,110 +2324,18 @@
           {
             "type": "series",
             "id": "hk-upcoming",
-            "name": "Hong Kong Drama · Upcoming",
+            "name": "Hong Kong · HK Dramas · Upcoming",
             "extra": [
               {
                 "name": "skip"
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "hk-popular",
-            "name": "Hong Kong Drama · Popular",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Historical",
-                  "Fantasy",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
-                  "Horror",
-                  "Sci-fi"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "hk-movie-new",
-            "name": "Hong Kong Movies · New releases",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "hk-movie-upcoming",
-            "name": "Hong Kong Movies · Upcoming",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
               }
             ]
           },
           {
             "type": "movie",
             "id": "hk-movie-popular",
-            "name": "Hong Kong Movies · Popular",
+            "name": "Hong Kong · Hong Kong Films · Popular",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2588,17 +2354,75 @@
                   "Adventure",
                   "War"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "hk-movie-new",
+            "name": "Hong Kong · Hong Kong Films · New Releases",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "hk-movie-upcoming",
+            "name": "Hong Kong · Hong Kong Films · Upcoming",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "ph-airing",
-            "name": "Filipino Drama · Airing now",
+            "name": "Philippines · Philippine Series · Airing Now",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2619,13 +2443,47 @@
                   "Horror",
                   "Sci-fi"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "series",
+            "id": "ph-popular",
+            "name": "Philippines · Philippine Series · Popular",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Historical",
+                  "Fantasy",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Melodrama",
+                  "Medical",
+                  "Supernatural",
+                  "Family",
+                  "Youth",
+                  "Law",
+                  "Horror",
+                  "Sci-fi"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
             "type": "series",
             "id": "ph-new",
-            "name": "Filipino Drama · New releases",
+            "name": "Philippines · Philippine Series · New Releases",
             "extra": [
               {
                 "name": "skip"
@@ -2635,110 +2493,18 @@
           {
             "type": "series",
             "id": "ph-upcoming",
-            "name": "Filipino Drama · Upcoming",
+            "name": "Philippines · Philippine Series · Upcoming",
             "extra": [
               {
                 "name": "skip"
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "ph-popular",
-            "name": "Filipino Drama · Popular",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Historical",
-                  "Fantasy",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
-                  "Horror",
-                  "Sci-fi"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "ph-movie-new",
-            "name": "Filipino Movies · New releases",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "ph-movie-upcoming",
-            "name": "Filipino Movies · Upcoming",
-            "extra": [
-              {
-                "name": "skip"
-              },
-              {
-                "name": "genre",
-                "options": [
-                  "Romance",
-                  "Comedy",
-                  "Drama",
-                  "Action",
-                  "Crime",
-                  "Mystery",
-                  "Thriller",
-                  "Horror",
-                  "Fantasy",
-                  "Sci-fi",
-                  "Historical",
-                  "Family",
-                  "Adventure",
-                  "War"
-                ]
               }
             ]
           },
           {
             "type": "movie",
             "id": "ph-movie-popular",
-            "name": "Filipino Movies · Popular",
+            "name": "Philippines · Philippine Films · Popular",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
@@ -2757,37 +2523,67 @@
                   "Adventure",
                   "War"
                 ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
           {
-            "type": "series",
-            "id": "mdl-top",
-            "name": "Asian Drama · Top rated",
+            "type": "movie",
+            "id": "ph-movie-new",
+            "name": "Philippines · Philippine Films · New Releases",
             "extra": [
-              {
-                "name": "skip"
-              },
               {
                 "name": "genre",
                 "options": [
                   "Romance",
                   "Comedy",
-                  "Historical",
-                  "Fantasy",
+                  "Drama",
                   "Action",
                   "Crime",
                   "Mystery",
                   "Thriller",
-                  "Melodrama",
-                  "Medical",
-                  "Supernatural",
-                  "Family",
-                  "Youth",
-                  "Law",
                   "Horror",
-                  "Sci-fi"
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
                 ]
+              },
+              {
+                "name": "skip"
+              }
+            ]
+          },
+          {
+            "type": "movie",
+            "id": "ph-movie-upcoming",
+            "name": "Philippines · Philippine Films · Upcoming",
+            "extra": [
+              {
+                "name": "genre",
+                "options": [
+                  "Romance",
+                  "Comedy",
+                  "Drama",
+                  "Action",
+                  "Crime",
+                  "Mystery",
+                  "Thriller",
+                  "Horror",
+                  "Fantasy",
+                  "Sci-fi",
+                  "Historical",
+                  "Family",
+                  "Adventure",
+                  "War"
+                ]
+              },
+              {
+                "name": "skip"
               }
             ]
           },
@@ -2828,10 +2624,6 @@
         "behaviorHints": {
           "configurable": true,
           "configurationRequired": false
-        },
-        "stremioAddonsConfig": {
-          "issuer": "https://stremio-addons.net",
-          "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..6w1w-ASA1jrakBb723owJw.m-nlVNPBeaIbiMHW72p_8OOg3MgDnoaNE9BcK1VVRbd1tLHdV7j6sAbrmYm7IulOdIAPGf5AJpCxsV4FtL9ljXzeeooYfbxGEHQmtIQLFGtRGDlSQIBDXFZUrqK2ryYo._qlmRZY19zVPe_vyq2AzEQ"
         }
       }
     },
@@ -2855,380 +2647,89 @@
         ],
         "catalogs": [
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "genre",
-                "options": [
-                  "Drama",
-                  "Comedy",
-                  "Action",
-                  "Thriller",
-                  "Adventure",
-                  "Sci-Fi",
-                  "Fantasy",
-                  "Crime",
-                  "Horror",
-                  "Romance",
-                  "Family",
-                  "Animation",
-                  "Mystery",
-                  "Biography",
-                  "History",
-                  "Musical",
-                  "Sport",
-                  "War",
-                  "Music",
-                  "Documentary",
-                  "Western",
-                  "Short"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_streamservice_18930305",
-            "name": "Trending Weekly",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
+            "type": "movie",
+            "name": "Trending Weekly"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "genre",
-                "options": [
-                  "Drama",
-                  "Comedy",
-                  "Action",
-                  "Thriller",
-                  "Animation",
-                  "Crime",
-                  "Adventure",
-                  "Fantasy",
-                  "Romance",
-                  "Mystery",
-                  "Sci-Fi",
-                  "Horror",
-                  "Family",
-                  "History",
-                  "Reality-TV",
-                  "Game-Show",
-                  "Documentary",
-                  "Sport",
-                  "Music",
-                  "War",
-                  "Short",
-                  "Biography",
-                  "Talk-Show",
-                  "Musical",
-                  "Western",
-                  "News",
-                  "Sci-Fi & Fantasy",
-                  "Action & Adventure",
-                  "Reality",
-                  "War & Politics"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_streamservice_18930306",
-            "name": "Trending Weekly",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "type": "series",
+            "name": "Trending Weekly"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "genre",
-                "options": [
-                  "Drama",
-                  "Thriller",
-                  "Action",
-                  "Comedy",
-                  "Adventure",
-                  "Crime",
-                  "Sci-Fi",
-                  "Fantasy",
-                  "Animation",
-                  "Family",
-                  "Horror",
-                  "Romance",
-                  "Mystery",
-                  "Biography",
-                  "History",
-                  "Musical",
-                  "Music",
-                  "Documentary",
-                  "Sport",
-                  "War"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_streamservice_18930321",
-            "name": "Top Watched Movies of The Week",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "genre",
-                "options": [
-                  "Animation",
-                  "Adventure",
-                  "Action",
-                  "Fantasy",
-                  "Drama",
-                  "Comedy",
-                  "Thriller",
-                  "Horror",
-                  "Sci-Fi"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_streamservice_18930325",
-            "name": "Top 10 Anime of the Week",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "genre",
-                "options": [
-                  "Drama",
-                  "Comedy",
-                  "Action",
-                  "Thriller",
-                  "Biography",
-                  "Adventure",
-                  "Crime",
-                  "Sport",
-                  "Documentary",
-                  "History",
-                  "Musical",
-                  "Romance",
-                  "War",
-                  "Animation",
-                  "Family",
-                  "Fantasy",
-                  "Horror",
-                  "Mystery",
-                  "Sci-Fi",
-                  "Music"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_284256",
-            "name": "AI Recommendations",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
+            "type": "movie",
+            "name": "AI Recommendations"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "genre",
-                "options": [
-                  "Drama",
-                  "Comedy",
-                  "Action",
-                  "Crime",
-                  "Sci-Fi",
-                  "Thriller",
-                  "Adventure",
-                  "Animation",
-                  "Fantasy",
-                  "Mystery",
-                  "Documentary",
-                  "Game-Show",
-                  "History",
-                  "Romance",
-                  "Horror",
-                  "Sport",
-                  "Biography",
-                  "Family",
-                  "Western"
-                ],
-                "optionsLimit": 1
-              },
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_284257",
-            "name": "AI Recommendations",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "type": "series",
+            "name": "AI Recommendations"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_because_watched_home_series_v14885224",
-            "name": "Because you watched Harry Potter",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "id": "aicat_list_284258",
+            "type": "movie",
+            "name": "Because you watched..."
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
+            "id": "aicat_list_284260",
+            "type": "movie",
+            "name": "Latest movies for you"
+          },
+          {
+            "id": "aicat_list_284261",
+            "type": "series",
+            "name": "Latest series for you"
+          },
+          {
+            "id": "aicat_because_watched_home_series_v14877924",
+            "type": "series",
+            "name": "Because you watched The Mentalist"
+          },
+          {
             "id": "aicat_list_for_you_1148520",
-            "name": "Action Thrillers",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
+            "type": "movie",
+            "name": "Action Thrillers"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
-            "id": "aicat_because_watched_home_series_v14885225",
-            "name": "Because you watched The Mentalist",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
-          },
-          {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1148521",
-            "name": "Great Documentaries",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "type": "series",
+            "name": "Great Documentaries"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1148522",
-            "name": "Great Documentaries",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
+            "type": "movie",
+            "name": "Great Documentaries"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1148523",
-            "name": "Mystery Thrillers",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "type": "series",
+            "name": "Mystery Thrillers"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1148524",
-            "name": "Remarkable Lives",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
+            "type": "movie",
+            "name": "Remarkable Lives"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1148525",
-            "name": "Remarkable Lives",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "type": "series",
+            "name": "Remarkable Lives"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1148526",
-            "name": "Romantic Comedies to Fall in Love With",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "series"
+            "type": "series",
+            "name": "Romantic Comedies to Fall in Love With"
           },
           {
-            "extra": [
-              {
-                "isRequired": false,
-                "name": "skip"
-              }
-            ],
             "id": "aicat_list_for_you_1148527",
-            "name": "Science Fiction Beyond Imagination",
-            "pageSize": 50,
-            "showInHome": true,
-            "type": "movie"
+            "type": "movie",
+            "name": "Science Fiction Beyond Imagination"
           }
         ],
         "idPrefixes": [
           "tt",
-          "tmdb:",
-          "tvdb:"
+          "tmdb:"
         ],
         "logo": "https://bingecat.com/static/logo.png",
         "behaviorHints": {
@@ -3274,11 +2775,8 @@
         "background": "https://hdhub.thevolecitor.qzz.io/logo.png",
         "logo": "https://hdhub.thevolecitor.qzz.io/logo.png",
         "behaviorHints": {
-          "configurable": true
-        },
-        "stremioAddonsConfig": {
-          "issuer": "https://stremio-addons.net",
-          "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..pRjXITzp0VTRiydLSk2Svg.heGdaIAaYKzvtMyRt-BoHjuOSjeaohT_ex2n652SFyMAGR8ZYNFawFBK5PwW5tzLhresK1uCbCmQ6NHxGnus4UdT1q5akDzW5TKP1tQgs3l6Vq2VelHXpG8j_F44n_0B.W4Hup7qve9NfY5pNR9WvbA"
+          "configurable": true,
+          "configurationRequired": false
         }
       }
     },
@@ -3294,67 +2792,8 @@
         "version": "1.5.0",
         "description": "Stream movies and series in Stremio with configurable provider and quality filters.",
         "resources": [
-          {
-            "name": "stream",
-            "types": [
-              "movie",
-              "series",
-              "tv"
-            ],
-            "idPrefixes": [
-              "tt",
-              "tmdb:",
-              "tvdb:",
-              "mal:",
-              "kitsu:",
-              "tvmaze:",
-              "anilist:",
-              "anidb:",
-              "pp-live:"
-            ]
-          },
-          {
-            "name": "meta",
-            "types": [
-              "tv",
-              "movie",
-              "series"
-            ],
-            "idPrefixes": [
-              "pp-live:",
-              "tt",
-              "tmdb:",
-              "tvdb:",
-              "mal:",
-              "kitsu:",
-              "tvmaze:",
-              "anilist:",
-              "anidb:"
-            ]
-          },
-          {
-            "name": "catalog",
-            "types": [
-              "tv"
-            ]
-          },
-          {
-            "name": "subtitles",
-            "types": [
-              "movie",
-              "series"
-            ],
-            "idPrefixes": [
-              "tt",
-              "tmdb:",
-              "tvdb:",
-              "mal:",
-              "kitsu:",
-              "tvmaze:",
-              "anilist:",
-              "anidb:"
-            ]
-          }
+          "stream",
+          "subtitles"
         ],
         "types": [
           "movie",
@@ -3368,365 +2807,9 @@
           "kitsu:"
         ],
         "logo": "https://pengu.uk/penguplay-icon.png",
-        "behaviorHints": {},
-        "config": [
-          {
-            "key": "source_4khdhub",
-            "type": "checkbox",
-            "title": "4KHDHub",
-            "default": "checked"
-          },
-          {
-            "key": "source_moviebox",
-            "type": "checkbox",
-            "title": "MovieBox",
-            "default": "checked"
-          },
-          {
-            "key": "source_vegamovies",
-            "type": "checkbox",
-            "title": "VegaMovies",
-            "default": "checked"
-          },
-          {
-            "key": "source_moviesdrives",
-            "type": "checkbox",
-            "title": "MoviesDrives",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_vaplayer",
-            "type": "checkbox",
-            "title": "VAPlayer",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_miruro",
-            "type": "checkbox",
-            "title": "Miruro",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_vidlink",
-            "type": "checkbox",
-            "title": "VidLink",
-            "default": "checked"
-          },
-          {
-            "key": "source_2peckle",
-            "type": "checkbox",
-            "title": "2Peckle",
-            "default": "checked"
-          },
-          {
-            "key": "source_cinejoy",
-            "type": "checkbox",
-            "title": "Cinejoy",
-            "default": "checked"
-          },
-          {
-            "key": "source_kisskh",
-            "type": "checkbox",
-            "title": "KissKH",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_hdhub4u",
-            "type": "checkbox",
-            "title": "HDHub4u",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_anikoto",
-            "type": "checkbox",
-            "title": "Anikoto",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_obejrzyj",
-            "type": "checkbox",
-            "title": "Obejrzyj",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_penguvod",
-            "type": "checkbox",
-            "title": "PenguVOD",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_arctic",
-            "type": "checkbox",
-            "title": "Arctic",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_toonworld4all",
-            "type": "checkbox",
-            "title": "ToonWorld4All",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_anipm",
-            "type": "checkbox",
-            "title": "Ani.pm",
-            "default": "checked"
-          },
-          {
-            "key": "source_reanime",
-            "type": "checkbox",
-            "title": "Reanime",
-            "default": "checked"
-          },
-          {
-            "key": "source_lamovie",
-            "type": "checkbox",
-            "title": "LaMovie",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_sololatino",
-            "type": "checkbox",
-            "title": "SoloLatino",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_moflix",
-            "type": "checkbox",
-            "title": "Moflix",
-            "default": "unchecked"
-          },
-          {
-            "key": "source_vidrock",
-            "type": "checkbox",
-            "title": "VidRock",
-            "default": "checked"
-          },
-          {
-            "key": "source_fli",
-            "type": "checkbox",
-            "title": "Flicx",
-            "default": "checked"
-          },
-          {
-            "key": "source_flystream",
-            "type": "checkbox",
-            "title": "FlyStream",
-            "default": "checked"
-          },
-          {
-            "key": "source_vidcore",
-            "type": "checkbox",
-            "title": "VidCore",
-            "default": "checked"
-          },
-          {
-            "key": "source_live-sports",
-            "type": "checkbox",
-            "title": "Live TV",
-            "default": "unchecked"
-          },
-          {
-            "key": "res_2160",
-            "type": "checkbox",
-            "title": "4K",
-            "default": "checked"
-          },
-          {
-            "key": "res_1080",
-            "type": "checkbox",
-            "title": "1080p",
-            "default": "checked"
-          },
-          {
-            "key": "res_720",
-            "type": "checkbox",
-            "title": "720p",
-            "default": "checked"
-          },
-          {
-            "key": "res_480",
-            "type": "checkbox",
-            "title": "480p",
-            "default": "checked"
-          },
-          {
-            "key": "res_360",
-            "type": "checkbox",
-            "title": "360p",
-            "default": "checked"
-          },
-          {
-            "key": "audio_english",
-            "type": "checkbox",
-            "title": "Audio: English",
-            "default": "checked"
-          },
-          {
-            "key": "audio_spanish",
-            "type": "checkbox",
-            "title": "Audio: Spanish",
-            "default": "checked"
-          },
-          {
-            "key": "audio_hindi",
-            "type": "checkbox",
-            "title": "Audio: Hindi",
-            "default": "checked"
-          },
-          {
-            "key": "audio_tamil",
-            "type": "checkbox",
-            "title": "Audio: Tamil",
-            "default": "checked"
-          },
-          {
-            "key": "audio_telugu",
-            "type": "checkbox",
-            "title": "Audio: Telugu",
-            "default": "checked"
-          },
-          {
-            "key": "audio_french",
-            "type": "checkbox",
-            "title": "Audio: French",
-            "default": "checked"
-          },
-          {
-            "key": "audio_german",
-            "type": "checkbox",
-            "title": "Audio: German",
-            "default": "checked"
-          },
-          {
-            "key": "audio_italian",
-            "type": "checkbox",
-            "title": "Audio: Italian",
-            "default": "checked"
-          },
-          {
-            "key": "audio_portuguese",
-            "type": "checkbox",
-            "title": "Audio: Portuguese",
-            "default": "checked"
-          },
-          {
-            "key": "audio_japanese",
-            "type": "checkbox",
-            "title": "Audio: Japanese",
-            "default": "checked"
-          },
-          {
-            "key": "audio_korean",
-            "type": "checkbox",
-            "title": "Audio: Korean",
-            "default": "checked"
-          },
-          {
-            "key": "audio_russian",
-            "type": "checkbox",
-            "title": "Audio: Russian",
-            "default": "checked"
-          },
-          {
-            "key": "audio_chinese",
-            "type": "checkbox",
-            "title": "Audio: Chinese",
-            "default": "checked"
-          },
-          {
-            "key": "audio_arabic",
-            "type": "checkbox",
-            "title": "Audio: Arabic",
-            "default": "checked"
-          },
-          {
-            "key": "audio_polish",
-            "type": "checkbox",
-            "title": "Audio: Polish",
-            "default": "checked"
-          },
-          {
-            "key": "audio_thai",
-            "type": "checkbox",
-            "title": "Audio: Thai",
-            "default": "checked"
-          },
-          {
-            "key": "audio_vietnamese",
-            "type": "checkbox",
-            "title": "Audio: Vietnamese",
-            "default": "checked"
-          },
-          {
-            "key": "audio_malay",
-            "type": "checkbox",
-            "title": "Audio: Malay",
-            "default": "checked"
-          },
-          {
-            "key": "audio_bengali",
-            "type": "checkbox",
-            "title": "Audio: Bengali",
-            "default": "checked"
-          },
-          {
-            "key": "audio_indonesian",
-            "type": "checkbox",
-            "title": "Audio: Indonesian",
-            "default": "checked"
-          },
-          {
-            "key": "audio_filipino",
-            "type": "checkbox",
-            "title": "Audio: Filipino",
-            "default": "checked"
-          },
-          {
-            "key": "audio_kannada",
-            "type": "checkbox",
-            "title": "Audio: Kannada",
-            "default": "checked"
-          },
-          {
-            "key": "subtitles_disabled",
-            "type": "checkbox",
-            "title": "Disable subtitles",
-            "default": "unchecked"
-          },
-          {
-            "key": "emulate_vpn",
-            "type": "checkbox",
-            "title": "Emulate VPN (spoof client IP)",
-            "default": "unchecked"
-          },
-          {
-            "key": "disable_direct",
-            "type": "checkbox",
-            "title": "Hide non-seekable streams",
-            "default": "unchecked"
-          },
-          {
-            "key": "min_size_gb",
-            "type": "number",
-            "title": "Minimum filesize (GB)"
-          },
-          {
-            "key": "max_size_gb",
-            "type": "number",
-            "title": "Maximum filesize (GB)"
-          },
-          {
-            "key": "formatter_name",
-            "type": "text",
-            "title": "Formatter: stream name template"
-          },
-          {
-            "key": "formatter_description",
-            "type": "text",
-            "title": "Formatter: stream description template"
-          }
-        ]
+        "behaviorHints": {
+          "configurable": true
+        }
       }
     },
     {
@@ -3739,37 +2822,23 @@
         "id": "com.stremio.torrentio.addon",
         "name": "Torrentio",
         "version": "0.0.15",
-        "description": "Provides torrent streams from scraped torrent providers. Currently supports YTS(+), EZTV(+), RARBG(+), 1337x(+), EXT(+), ThePirateBay(+), KickassTorrents(+), TorrentGalaxy(+), UIndex(+), Knaben(+), MagnetDL(+), HorribleSubs(+), NyaaSi(+), AnimeTosho(+), TokyoTosho(+), AniDex(+), nekoBT(+), Rutor(+), Rutracker(+), Comando(+), BluDV(+), MicoLeaoDublado(+), Torrent9(+), ilCorSaRoNeRo(+), MejorTorrent(+), Wolfmax4k(+), Cinecalidad(+), BestTorrents(+). To configure providers, RealDebrid/Premiumize/AllDebrid/DebridLink/EasyDebrid/Offcloud/TorBox/Put.io/HighWay support and other settings visit https://torrentio.strem.fun",
+        "description": "Provides torrent streams from scraped torrent providers (YTS, EZTV, 1337x, TorrentGalaxy, NyaaSi, and more).",
         "resources": [
-          {
-            "name": "stream",
-            "types": [
-              "movie",
-              "series",
-              "anime"
-            ],
-            "idPrefixes": [
-              "tt",
-              "kitsu"
-            ]
-          }
+          "stream"
         ],
         "types": [
           "movie",
           "series",
-          "anime",
-          "other"
+          "anime"
         ],
         "catalogs": [],
         "idPrefixes": [
           "tt",
           "kitsu"
         ],
-        "background": "https://torrentio.strem.fun/images/background_v1.jpg",
         "logo": "https://torrentio.strem.fun/images/logo_v1.png",
         "behaviorHints": {
-          "configurable": true,
-          "configurationRequired": false
+          "configurable": true
         }
       }
     },
@@ -3796,171 +2865,67 @@
           {
             "type": "movie",
             "id": "tmdb-latest",
-            "name": "Latest Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Latest Movies"
           },
           {
             "type": "series",
             "id": "tmdb-latest-shows",
-            "name": "Latest Series",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Latest Series"
           },
           {
             "type": "movie",
             "id": "tmdb-today",
-            "name": "Top 25 Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Top 25 Movies"
           },
           {
             "type": "series",
             "id": "tmdb-today-shows",
-            "name": "Top 25 Series",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Top 25 Series"
           },
           {
             "type": "series",
             "id": "tmdb-today-anime",
-            "name": "Top 25 Anime",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Top 25 Anime"
           },
           {
             "type": "movie",
             "id": "tmdb-coming",
-            "name": "Coming Soon Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Coming Soon Movies"
           },
           {
             "type": "series",
             "id": "tmdb-coming-shows",
-            "name": "Coming Soon Series",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Coming Soon Series"
           },
           {
             "type": "series",
             "id": "tmdb-coming-anime",
-            "name": "Coming Soon Anime",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Coming Soon Anime"
           },
           {
             "type": "movie",
             "id": "trakt-trending",
-            "name": "Trending Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Trending Movies"
           },
           {
             "type": "series",
             "id": "trakt-trending",
-            "name": "Trending Series",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Trending Series"
           },
           {
             "type": "movie",
             "id": "trakt-popular",
-            "name": "Popular Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Popular Movies"
           },
           {
             "type": "series",
             "id": "trakt-popular",
-            "name": "Popular Series",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Popular Series"
           },
           {
             "type": "movie",
             "id": "tmdb-top",
-            "name": "Top Rated",
-            "extra": [
-              {
-                "name": "genre",
-                "isRequired": false
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
-          },
-          {
-            "type": "movie",
-            "id": "bp-search",
-            "name": "BetterPosters",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "bp-search",
-            "name": "BetterPosters",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ]
+            "name": "Top Rated"
           }
         ],
         "idPrefixes": [
@@ -3984,25 +2949,11 @@
       "manifest": {
         "id": "community.yastream",
         "name": "yastream",
-        "version": "0.12.0",
-        "description": "Yet Another Stream. Stream asian dramas, series and movies directly with multiple providers. Support catalogs with country selection. Powered by TMDB and TVDB for metadata",
+        "version": "0.11.5",
+        "description": "Yet Another Stream. Stream asian dramas, series and movies directly with KissKH, OneTouchTV, and MKVDrama providers.",
         "resources": [
           "catalog",
-          {
-            "name": "meta",
-            "types": [
-              "movie",
-              "series"
-            ],
-            "idPrefixes": [
-              "idrama",
-              "kisskh",
-              "onetouchtv",
-              "asiantv",
-              "kissbae",
-              "mkvdrama"
-            ]
-          },
+          "meta",
           "stream",
           "subtitles"
         ],
@@ -4014,58 +2965,22 @@
           {
             "id": "kisskh.series.Search",
             "type": "series",
-            "name": "[yastream] kisskh Search",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ]
+            "name": "[yastream] kisskh Search"
           },
           {
             "id": "kisskh.movie.Search",
             "type": "movie",
-            "name": "[yastream] kisskh Search",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ]
+            "name": "[yastream] kisskh Search"
           },
           {
             "id": "onetouchtv.series.Korean",
             "type": "series",
-            "name": "[yastream] onetouchtv Korean",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "[yastream] onetouchtv Korean"
           },
           {
             "id": "onetouchtv.series.Search",
             "type": "series",
-            "name": "[yastream] onetouchtv Search",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ]
+            "name": "[yastream] onetouchtv Search"
           }
         ],
         "idPrefixes": [
@@ -4074,10 +2989,7 @@
           "tvdb",
           "idrama",
           "kisskh",
-          "onetouchtv",
-          "asiantv",
-          "kissbae",
-          "mkvdrama"
+          "onetouchtv"
         ],
         "logo": "https://yastream.tamthai.de/img/yas.png",
         "behaviorHints": {
@@ -4085,15 +2997,7 @@
           "p2p": false,
           "configurable": true,
           "configurationRequired": false
-        },
-        "config": [
-          {
-            "key": "config",
-            "type": "text",
-            "default": "eyJjYXRhbG9nIjpbImtpc3NraCIsIm9uZXRvdWNodHYiXSwic3RyZWFtIjpbImtpc3NraCIsIm9uZXRvdWNodHYiLCJta3ZkcmFtYSJdLCJjYXRhbG9ncyI6WyJvbmV0b3VjaHR2LnNlcmllcy5Lb3JlYW4iLCJraXNza2guc2VyaWVzLlNlYXJjaCIsImtpc3NraC5tb3ZpZS5TZWFyY2giLCJvbmV0b3VjaHR2LnNlcmllcy5TZWFyY2giLCJpZHJhbWEuc2VyaWVzLmlEcmFtYSIsImlkcmFtYS5zZXJpZXMuU2VhcmNoIl0sIm5zZnciOmZhbHNlLCJpbmZvIjpmYWxzZSwibWV0YSI6dHJ1ZSwicG9zdGVyIjoicnBkYiIsInBvc3RlclVybCI6IiIsInRiS2V5IjoiIiwibWZwVXJsIjoiIiwibWZwUGFzcyI6IiIsImVtYWlsIjoiIiwiaXAiOiIifQ"
-          }
-        ],
-        "contactEmail": "tamthai.de@gmail.com"
+        }
       }
     },
     {
@@ -4103,62 +3007,39 @@
       "enabled": true,
       "installedAt": "2026-01-01T00:00:00Z",
       "manifest": {
-        "id": "org.stremio.kdramas",
-        "name": "K-Drama Crush",
-        "version": "1.0.2",
-        "description": "4 Selected Catalogs: K-dramas - Latest, Trending Kdramas - This Week, MyDramaList - Top KDramas All Time, Japanese Drama - Latest",
+        "id": "community.kdramabinge",
+        "name": "KDrama Binge",
+        "version": "1.0.0",
+        "description": "Korean and Asian dramas catalog and metadata from KDrama Binge.",
         "resources": [
           "catalog",
-          "meta"
+          "meta",
+          "stream"
         ],
         "types": [
-          "movies",
-          "series"
+          "series",
+          "movie"
         ],
         "catalogs": [
           {
             "type": "series",
             "id": "K-Dramas",
-            "name": "K-dramas - Latest",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "K-Dramas"
           },
           {
             "type": "series",
             "id": "top_kdramas_2025",
-            "name": "Trending Kdramas - This Week",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Top K-Dramas 2025"
           },
           {
             "type": "series",
             "id": "top_kdramas_alltime",
-            "name": "MyDramaList - Top KDramas All Time",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "Top K-Dramas All-Time"
           },
           {
             "type": "series",
             "id": "J-Dramas",
-            "name": "Japanese Drama - Latest",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
+            "name": "J-Dramas"
           }
         ],
         "idPrefixes": [
@@ -4166,42 +3047,10 @@
           "tmdb:",
           "kitsu:"
         ],
-        "background": "https://images.unsplash.com/photo-1655105677154-0811fc163a7a?q=80&w=407&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
-        "logo": "https://i.ibb.co/vxC9rTBZ/242-EB494-F0-D4-400-A-9931-C303251-F0-DAC.png",
+        "logo": "https://kdrama-binge.vercel.app/logo.png",
         "behaviorHints": {
-          "configurable": true,
-          "configurationRequired": false
-        },
-        "premiumCatalogs": [
-          {
-            "type": "series",
-            "id": "premium_cdramas",
-            "name": "Cdrama - ⭐ Early Access",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "premium_thaidramas",
-            "name": "Thai Drama - ⭐ Early Access",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ]
-          }
-        ],
-        "enablePremiumCatalogs": true,
-        "premiumEmails": [
-          "xabody21@gmail.com",
-          "laplaya121@duck.com",
-          "onsokuono1@protonmail.com"
-        ]
+          "configurable": true
+        }
       }
     },
     {
@@ -4284,139 +3133,34 @@
       "enabled": true,
       "installedAt": "2026-01-01T00:00:00Z",
       "manifest": {
-        "id": "community.DEL.Kdrama",
-        "name": "DEL KDRAMA SERIES/MOVIES",
-        "version": "0.0.3",
-        "description": "Korean Movies & Series (Infinite Scroll + Sources) by DEL",
+        "id": "community.del-kdrama",
+        "name": "DEL KDrama Series & Movies",
+        "version": "1.0.0",
+        "description": "Korean dramas series and movies catalog from DEL Beamup.",
         "resources": [
           "catalog",
-          "stream",
-          "meta"
+          "meta",
+          "stream"
         ],
         "types": [
-          "movie",
-          "series"
+          "series",
+          "movie"
         ],
         "catalogs": [
           {
-            "type": "movie",
-            "id": "kdrama_movies_streaming",
-            "name": "DEL Kdrama Movies (Netflix/Viu/Disney+)",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": false
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "sort",
-                "isRequired": false,
-                "options": [
-                  "Popularity Descending",
-                  "Popularity Ascending",
-                  "Release Date Descending",
-                  "Release Date Ascending",
-                  "Rating Descending",
-                  "Rating Ascending",
-                  "Title (A-Z)",
-                  "Title (Z-A)"
-                ]
-              }
-            ]
+            "type": "series",
+            "id": "del-kdrama-series",
+            "name": "DEL KDrama Series"
           },
           {
             "type": "movie",
-            "id": "kdrama_movies_all",
-            "name": "DEL Kdrama Movies (All Popular)",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": false
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "sort",
-                "isRequired": false,
-                "options": [
-                  "Popularity Descending",
-                  "Popularity Ascending",
-                  "Release Date Descending",
-                  "Release Date Ascending",
-                  "Rating Descending",
-                  "Rating Ascending",
-                  "Title (A-Z)",
-                  "Title (Z-A)"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "kdrama_series_streaming",
-            "name": "DEL Kdrama Series (Netflix/Viu/Disney+)",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": false
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "sort",
-                "isRequired": false,
-                "options": [
-                  "First Air Date Descending",
-                  "First Air Date Ascending",
-                  "Popularity Descending",
-                  "Popularity Ascending",
-                  "Rating Descending",
-                  "Rating Ascending",
-                  "Name (A-Z)",
-                  "Name (Z-A)"
-                ]
-              }
-            ]
-          },
-          {
-            "type": "series",
-            "id": "kdrama_series_all",
-            "name": "DEL Kdrama Series (All Newest)",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": false
-              },
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "sort",
-                "isRequired": false,
-                "options": [
-                  "First Air Date Descending",
-                  "First Air Date Ascending",
-                  "Popularity Descending",
-                  "Popularity Ascending",
-                  "Rating Descending",
-                  "Rating Ascending",
-                  "Name (A-Z)",
-                  "Name (Z-A)"
-                ]
-              }
-            ]
+            "id": "del-kdrama-movies",
+            "name": "DEL KDrama Movies"
           }
         ],
         "idPrefixes": [
-          "tmdb"
+          "tt",
+          "tmdb:"
         ],
         "logo": "https://6172e63fd702-del-kdrama-series-movies.baby-beamup.club/logo.png",
         "behaviorHints": {
@@ -4431,852 +3175,116 @@
       "enabled": true,
       "installedAt": "2026-01-01T00:00:00Z",
       "manifest": {
-        "id": "yukistreams",
+        "id": "community.yukistreams",
         "name": "Yukistreams",
-        "version": "1.7.8",
-        "description": "Catalog-only addon for anime and Asian drama (Korean / Japanese / Chinese / Hong Kong primary, with Thai / Filipino alongside), plus international movies and series. Browse catalogs and metadata here; this addon does not serve streams.",
+        "version": "3.0.0",
+        "description": "Asian streaming gateway for Stremio — anime and Asian drama (Korean / Japanese / Chinese / Hong Kong primary, with Thai / Filipino sources alongside), plus direct DASH/HLS streams.",
         "resources": [
           "catalog",
-          {
-            "name": "meta",
-            "types": [
-              "movie",
-              "series",
-              "anime"
-            ],
-            "idPrefixes": [
-              "tt",
-              "tmdb:",
-              "tvdb:",
-              "anilist:",
-              "kitsu:",
-              "mal:",
-              "nyaa:",
-              "yukistreams_raw:",
-              "amatsu_raw:",
-              "mkvdrama-",
-              "kisskh-",
-              "onetouchtv-",
-              "viu:",
-              "iqiyi:",
-              "wetv:",
-              "shortdrama:"
-            ]
-          }
+          "meta",
+          "stream",
+          "subtitles"
         ],
         "types": [
-          "movie",
           "series",
+          "movie",
           "anime"
         ],
         "catalogs": [
           {
             "type": "anime",
-            "name": "YS Search Anime",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ],
-            "id": "ys-v3-anime-search"
+            "id": "ys-v3-anime-trending",
+            "name": "YS Anime Trending"
           },
           {
             "type": "anime",
-            "name": "YS Anime Season",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "genre",
-                "isRequired": false,
-                "options": [
-                  "Action",
-                  "Adventure",
-                  "Comedy",
-                  "Drama",
-                  "Fantasy",
-                  "Horror",
-                  "Mystery",
-                  "Romance",
-                  "Sci-Fi",
-                  "Slice of Life",
-                  "Sports",
-                  "Supernatural",
-                  "Thriller"
-                ]
-              },
-              {
-                "name": "year",
-                "isRequired": false,
-                "options": [
-                  "2026",
-                  "2025",
-                  "2024",
-                  "2023",
-                  "2022",
-                  "2021",
-                  "2020",
-                  "2019",
-                  "2018",
-                  "2017",
-                  "2016",
-                  "2015"
-                ]
-              },
-              {
-                "name": "season",
-                "isRequired": false,
-                "options": [
-                  "Current",
-                  "Winter",
-                  "Spring",
-                  "Summer",
-                  "Fall"
-                ]
-              },
-              {
-                "name": "day",
-                "isRequired": false,
-                "options": [
-                  "Sunday",
-                  "Monday",
-                  "Tuesday",
-                  "Wednesday",
-                  "Thursday",
-                  "Friday",
-                  "Saturday"
-                ]
-              },
-              {
-                "name": "length",
-                "isRequired": false,
-                "options": [
-                  "Seasonal only"
-                ]
-              }
-            ],
-            "id": "ys-v3-anime-seasonal"
+            "id": "ys-v3-anime-airing",
+            "name": "YS Anime Airing"
           },
           {
             "type": "anime",
-            "name": "YS Anime Airing",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "genre",
-                "isRequired": false,
-                "options": [
-                  "Action",
-                  "Adventure",
-                  "Comedy",
-                  "Drama",
-                  "Fantasy",
-                  "Horror",
-                  "Mystery",
-                  "Romance",
-                  "Sci-Fi",
-                  "Slice of Life",
-                  "Sports",
-                  "Supernatural",
-                  "Thriller"
-                ]
-              },
-              {
-                "name": "year",
-                "isRequired": false,
-                "options": [
-                  "2026",
-                  "2025",
-                  "2024",
-                  "2023",
-                  "2022",
-                  "2021",
-                  "2020",
-                  "2019",
-                  "2018",
-                  "2017",
-                  "2016",
-                  "2015"
-                ]
-              },
-              {
-                "name": "season",
-                "isRequired": false,
-                "options": [
-                  "Current",
-                  "Winter",
-                  "Spring",
-                  "Summer",
-                  "Fall"
-                ]
-              },
-              {
-                "name": "day",
-                "isRequired": false,
-                "options": [
-                  "Sunday",
-                  "Monday",
-                  "Tuesday",
-                  "Wednesday",
-                  "Thursday",
-                  "Friday",
-                  "Saturday"
-                ]
-              },
-              {
-                "name": "length",
-                "isRequired": false,
-                "options": [
-                  "Seasonal only"
-                ]
-              }
-            ],
-            "id": "ys-v3-anime-airing"
+            "id": "ys-v3-anime-seasonal",
+            "name": "YS Anime Season"
           },
           {
             "type": "anime",
-            "name": "YS Anime Trending",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "genre",
-                "isRequired": false,
-                "options": [
-                  "Action",
-                  "Adventure",
-                  "Comedy",
-                  "Drama",
-                  "Fantasy",
-                  "Horror",
-                  "Mystery",
-                  "Romance",
-                  "Sci-Fi",
-                  "Slice of Life",
-                  "Sports",
-                  "Supernatural",
-                  "Thriller"
-                ]
-              },
-              {
-                "name": "year",
-                "isRequired": false,
-                "options": [
-                  "2026",
-                  "2025",
-                  "2024",
-                  "2023",
-                  "2022",
-                  "2021",
-                  "2020",
-                  "2019",
-                  "2018",
-                  "2017",
-                  "2016",
-                  "2015"
-                ]
-              },
-              {
-                "name": "season",
-                "isRequired": false,
-                "options": [
-                  "Current",
-                  "Winter",
-                  "Spring",
-                  "Summer",
-                  "Fall"
-                ]
-              },
-              {
-                "name": "day",
-                "isRequired": false,
-                "options": [
-                  "Sunday",
-                  "Monday",
-                  "Tuesday",
-                  "Wednesday",
-                  "Thursday",
-                  "Friday",
-                  "Saturday"
-                ]
-              },
-              {
-                "name": "length",
-                "isRequired": false,
-                "options": [
-                  "Seasonal only"
-                ]
-              }
-            ],
-            "id": "ys-v3-anime-trending"
+            "id": "ys-v3-anime-top",
+            "name": "YS Anime Top"
           },
           {
-            "type": "anime",
-            "name": "YS Anime Top",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "genre",
-                "isRequired": false,
-                "options": [
-                  "Action",
-                  "Adventure",
-                  "Comedy",
-                  "Drama",
-                  "Fantasy",
-                  "Horror",
-                  "Mystery",
-                  "Romance",
-                  "Sci-Fi",
-                  "Slice of Life",
-                  "Sports",
-                  "Supernatural",
-                  "Thriller"
-                ]
-              },
-              {
-                "name": "year",
-                "isRequired": false,
-                "options": [
-                  "2026",
-                  "2025",
-                  "2024",
-                  "2023",
-                  "2022",
-                  "2021",
-                  "2020",
-                  "2019",
-                  "2018",
-                  "2017",
-                  "2016",
-                  "2015"
-                ]
-              },
-              {
-                "name": "season",
-                "isRequired": false,
-                "options": [
-                  "Current",
-                  "Winter",
-                  "Spring",
-                  "Summer",
-                  "Fall"
-                ]
-              },
-              {
-                "name": "day",
-                "isRequired": false,
-                "options": [
-                  "Sunday",
-                  "Monday",
-                  "Tuesday",
-                  "Wednesday",
-                  "Thursday",
-                  "Friday",
-                  "Saturday"
-                ]
-              },
-              {
-                "name": "length",
-                "isRequired": false,
-                "options": [
-                  "Seasonal only"
-                ]
-              }
-            ],
-            "id": "ys-v3-anime-top"
+            "type": "series",
+            "id": "ys-v2-aio-korean",
+            "name": "YS Korean Drama"
           },
           {
             "type": "movie",
-            "name": "YS Search Asian Movies",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ],
-            "id": "ys-v2-aio-asian-movie-search"
+            "id": "ys-v2-aio-korean-movies",
+            "name": "YS Korean Movies"
           },
           {
             "type": "series",
-            "name": "YS Search Asian Shows",
-            "extra": [
-              {
-                "name": "search",
-                "isRequired": true
-              }
-            ],
-            "id": "ys-v2-aio-asian-search"
+            "id": "ys-v2-onetouchtv-korean",
+            "name": "YS OTT Korean Drama"
           },
           {
             "type": "series",
-            "name": "YS New Asian Shows",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China",
-                  "Japan",
-                  "Hong Kong",
-                  "Thailand",
-                  "Philippines"
-                ]
-              }
-            ],
-            "id": "ys-v2-aio-asian-new"
+            "id": "ys-v2-kisskh-korean",
+            "name": "YS KKH Korean Drama"
           },
           {
             "type": "series",
-            "name": "YS Recently Updated Asian Shows",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China",
-                  "Japan",
-                  "Hong Kong",
-                  "Thailand",
-                  "Philippines"
-                ]
-              }
-            ],
-            "id": "ys-v2-aio-asian-updated"
-          },
-          {
-            "type": "series",
-            "name": "YS Asian Latest Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China",
-                  "Japan",
-                  "Hong Kong",
-                  "Thailand",
-                  "Philippines"
-                ]
-              }
-            ],
-            "id": "ys-v2-aio-asian-latest"
-          },
-          {
-            "type": "series",
-            "name": "YS Korean Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-aio-korean"
-          },
-          {
-            "type": "series",
-            "name": "YS Japanese Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-aio-japanese"
-          },
-          {
-            "type": "series",
-            "name": "YS Chinese Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-aio-chinese"
-          },
-          {
-            "type": "series",
-            "name": "YS Mini Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "China",
-                  "Thailand",
-                  "Korea"
-                ]
-              }
-            ],
-            "id": "ys-v2-aio-mini-drama"
-          },
-          {
-            "type": "series",
-            "name": "YS Hong Kong Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-aio-hongkong"
+            "id": "ys-v2-aio-japanese",
+            "name": "YS Japanese Drama"
           },
           {
             "type": "movie",
-            "name": "YS Korean Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-aio-korean-movies"
+            "id": "ys-v2-aio-japanese-movies",
+            "name": "YS Japanese Movies"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-kisskh-japanese",
+            "name": "YS KKH Japanese Drama"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-aio-chinese",
+            "name": "YS Chinese Drama"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-onetouchtv-chinese",
+            "name": "YS OTT Chinese Drama"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-kisskh-chinese",
+            "name": "YS KKH Chinese Drama"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-aio-asian-new",
+            "name": "YS New Asian Shows"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-aio-asian-updated",
+            "name": "YS Recently Updated Asian Shows"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-mkvdrama-thai",
+            "name": "YS MKV Thai Drama"
+          },
+          {
+            "type": "series",
+            "id": "ys-v2-aio-hongkong",
+            "name": "YS Hong Kong Drama"
           },
           {
             "type": "movie",
-            "name": "YS Japanese Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-aio-japanese-movies"
-          },
-          {
-            "type": "movie",
-            "name": "YS Asian Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China",
-                  "Japan",
-                  "Thailand",
-                  "Philippines"
-                ]
-              }
-            ],
-            "id": "ys-v2-aio-asian-movies"
-          },
-          {
-            "type": "series",
-            "name": "YS Asian Variety",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China"
-                ]
-              }
-            ],
-            "id": "ys-v2-aio-asian-variety"
-          },
-          {
-            "type": "series",
-            "name": "YS Viu Korean Variety",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-viu-korean-variety"
-          },
-          {
-            "type": "series",
-            "name": "YS iQIYI Variety",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-iqiyi-variety"
-          },
-          {
-            "type": "series",
-            "name": "YS WeTV Entertainment",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-wetv-entertainment"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Latest Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China",
-                  "Japan",
-                  "Hong Kong",
-                  "Thailand",
-                  "Philippines"
-                ]
-              }
-            ],
-            "id": "ys-v2-mkvdrama-latest"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Mini Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "China",
-                  "Thailand",
-                  "Korea"
-                ]
-              }
-            ],
-            "id": "ys-v2-mkvdrama-mini"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Korean Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-mkvdrama-korean"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Japanese Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-mkvdrama-japanese"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Chinese Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-mkvdrama-chinese"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Hong Kong Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-mkvdrama-hongkong"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Thai Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-mkvdrama-thai"
-          },
-          {
-            "type": "series",
-            "name": "YS MKV Filipino Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-mkvdrama-filipino"
-          },
-          {
-            "type": "series",
-            "name": "YS KKH Korean Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-kisskh-korean"
-          },
-          {
-            "type": "series",
-            "name": "YS KKH Japanese Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-kisskh-japanese"
-          },
-          {
-            "type": "series",
-            "name": "YS KKH Chinese Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-kisskh-chinese"
-          },
-          {
-            "type": "movie",
-            "name": "YS KKH Korean Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-kisskh-korean-movies"
-          },
-          {
-            "type": "movie",
-            "name": "YS KKH Japanese Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-kisskh-japanese-movies"
-          },
-          {
-            "type": "series",
-            "name": "YS OTT Popular Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China",
-                  "Japan",
-                  "Thailand",
-                  "Philippines"
-                ]
-              }
-            ],
-            "id": "ys-v2-onetouchtv-popular"
-          },
-          {
-            "type": "series",
-            "name": "YS OTT Korean Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-onetouchtv-korean"
-          },
-          {
-            "type": "series",
-            "name": "YS OTT Chinese Drama",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              }
-            ],
-            "id": "ys-v2-onetouchtv-chinese"
-          },
-          {
-            "type": "movie",
-            "name": "YS OTT Popular Movies",
-            "extra": [
-              {
-                "name": "skip",
-                "isRequired": false
-              },
-              {
-                "name": "region",
-                "isRequired": false,
-                "options": [
-                  "Korea",
-                  "China",
-                  "Japan",
-                  "Thailand",
-                  "Philippines"
-                ]
-              }
-            ],
-            "id": "ys-v2-onetouchtv-popular-movies"
+            "id": "ys-v2-aio-asian-movies",
+            "name": "YS Asian Movies"
           }
         ],
         "idPrefixes": [
@@ -5287,26 +3295,16 @@
           "kitsu:",
           "mal:",
           "nyaa:",
-          "yukistreams_raw:",
-          "amatsu_raw:",
           "mkvdrama-",
           "kisskh-",
           "onetouchtv-",
           "viu:",
           "iqiyi:",
-          "wetv:",
-          "shortdrama:"
+          "wetv:"
         ],
-        "background": "https://stremio.yukistreams.xyz/assets/yukistreams-thumbnail.png",
         "logo": "https://stremio.yukistreams.xyz/assets/yukistreams-thumbnail.png",
         "behaviorHints": {
-          "configurable": true,
-          "configurationRequired": false,
-          "adult": false
-        },
-        "stremioAddonsConfig": {
-          "issuer": "https://stremio-addons.net",
-          "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..hU6OpjggUnuP5f-r4tluBA.8v2u_QWj_btIy7sWI5aaCLYiWqq1fPtYGawY7EfHGV0WW3Y0SIf1xLZD2WLnlZZDeaLFk5Rfc_W9-zsJRcXi_QKkA49-Upm2SxcZ9s30CnikhVkvduU0y1JDFY9_NU_z.R0H2mlVVvNKH0cnBYjAFng"
+          "configurable": true
         }
       }
     },
@@ -5319,23 +3317,10 @@
       "manifest": {
         "id": "org.soluserv.animesub",
         "name": "AnimeSub+",
-        "version": "1.17.164",
-        "description": "AnimeSub+: configurable anime stream/subtitle addon for Stremio and Nuvio with torrents, multi-debrid and USENET/Easynews. Searches Nyaa, AnimeTosho, Tokyo Toshokan (including files inside batches), Erai-raws, SeaDex, NekoBT, AnimeGarden, Knaben, The Pirate Bay, Torlock, Zilean/DMM cache candidates, Comet and StremThru Torz; supports Easynews direct HTTPS + native NZB fallback, native multilingual subtitle APIs, optional P2P, anime-aware matching and worldwide audio/subtitle/quality ranking.",
+        "version": "1.17.163",
+        "description": "AnimeSub+: configurable anime stream/subtitle addon for Stremio and Nuvio with torrents, multi-debrid and USENET/Easynews. Searches Nyaa, AnimeTosho, Tokyo Toshokan, Erai-raws, SeaDex, NekoBT, AnimeGarden, Knaben, Comet and StremThru Torz.",
         "resources": [
-          {
-            "name": "stream",
-            "types": [
-              "anime",
-              "movie",
-              "series"
-            ],
-            "idPrefixes": [
-              "anilist:",
-              "kitsu:",
-              "mal:",
-              "tt"
-            ]
-          }
+          "stream"
         ],
         "types": [
           "anime",
@@ -5370,11 +3355,7 @@
               "tt"
             ]
           }
-        ],
-        "stremioAddonsConfig": {
-          "issuer": "https://stremio-addons.net",
-          "signature": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..HBvJl8zzr2_6qsnaRc8LRA.pWFUHzFj_kF5Rc5DGdhbWKyHEoGHzPQ6Gluiy8B40a-MZUhQMA4tIgljZGaNjgqRDBF6oCTMoyy2ael9OxoHtsntAFuTPzWzK_pgSdcH1m6O-xkEUf9DWKdY3_wFstUJ.FPBqu3RpY2VJKzqBmap1yw"
-        }
+        ]
       }
     }
   ],
