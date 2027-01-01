@@ -4154,6 +4154,9 @@ export interface BackendConnectivityState {
 
 let installed = false;
 let detectedNoBackendServer = false;
+let detectedLocalServerUrl = '';
+let localNodeBootPromise: Promise<void> | null = null;
+const LOCAL_COMPANION_SERVER_URL = 'http://127.0.0.1:3000';
 const connectivityListeners = new Set<(state: BackendConnectivityState) => void>();
 
 function isNativeCapacitorApp(): boolean {
@@ -4208,7 +4211,7 @@ export function isPreferEmbeddedMode(): boolean {
 
 export function getDedicatedRemoteBackendUrl(): string {
   if (isPreferEmbeddedMode()) return '';
-  return getCustomRemoteServerUrl() || getBuildTimeApiBaseUrl();
+  return getCustomRemoteServerUrl() || getBuildTimeApiBaseUrl() || detectedLocalServerUrl;
 }
 
 function resolveCurrentBackendMode(): BackendConnectionMode {
@@ -4409,12 +4412,95 @@ export async function testBackendConnection(candidateUrl?: string): Promise<{
   }
 }
 
+function getCapacitorNodejsPlugin(): any {
+  try {
+    const win = typeof window !== 'undefined' ? (window as any) : null;
+    return win?.Capacitor?.Plugins?.Nodejs || null;
+  } catch {
+    return null;
+  }
+}
+
+async function bootServerApkNodeIfAvailable(): Promise<void> {
+  if (localNodeBootPromise) return localNodeBootPromise;
+  const nodejs = getCapacitorNodejsPlugin();
+  if (!nodejs || !isNativeCapacitorApp()) return;
+
+  localNodeBootPromise = (async () => {
+    try {
+      if (typeof nodejs.start === 'function') {
+        await nodejs
+          .start({
+            script: 'server.cjs',
+            args: [],
+            env: {
+              PINEAPPLE_MOBILE_NODE: '1',
+              NODE_ENV: 'production',
+              PORT: '3000',
+            },
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // Ignore if auto-started or already running
+    }
+  })();
+  return localNodeBootPromise;
+}
+
 export async function probeMobileNodeHealth(): Promise<boolean> {
-  if (!getDedicatedRemoteBackendUrl() || isPreferEmbeddedMode()) {
+  if (isPreferEmbeddedMode()) {
     return true;
   }
-  const check = await testBackendConnection();
-  return check.ok;
+  const configuredRemote = getCustomRemoteServerUrl() || getBuildTimeApiBaseUrl();
+  if (configuredRemote) {
+    const check = await testBackendConnection(configuredRemote);
+    return check.ok;
+  }
+  if (!isNativeCapacitorApp()) {
+    return true;
+  }
+
+  // If this is the Separate Android Server APK, boot its Node engine first
+  await bootServerApkNodeIfAvailable();
+
+  // Check if local Pineapple Server APK or Termux/localhost server is listening on 127.0.0.1:3000
+  const maxAttempts = getCapacitorNodejsPlugin() ? 10 : 1;
+  const originalFetch = getNativeFetch();
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 1400) : null;
+      const res = await originalFetch(`${LOCAL_COMPANION_SERVER_URL}/api/health`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller?.signal,
+      }).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+      if (res.ok) {
+        detectedLocalServerUrl = LOCAL_COMPANION_SERVER_URL;
+        emitConnectivityState({
+          status: 'online',
+          lastCheckedAt: Date.now(),
+          lastError: null,
+        });
+        if (typeof window !== 'undefined') {
+          try {
+            window.dispatchEvent(new CustomEvent('pineapple-mobile-node-ready'));
+          } catch {}
+        }
+        return true;
+      }
+    } catch {
+      // Server not running locally; fall back cleanly to Standalone Client mode
+    }
+    if (i < maxAttempts - 1) {
+      await new Promise(r => setTimeout(r, 600));
+    }
+  }
+  detectedLocalServerUrl = '';
+  return false;
 }
 
 export function isMobileNodeServerReady(): boolean {
@@ -4563,6 +4649,7 @@ export function installEmbeddedLocalServer() {
   }
 
   void ensureSeedLoaded();
+  void probeMobileNodeHealth();
 
   try {
     const desc = Object.getOwnPropertyDescriptor(window, 'fetch');

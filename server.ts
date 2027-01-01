@@ -275,10 +275,16 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     nuvio.getStatus(),
     hasFfmpegBinary().catch(() => false)
   ]);
+  const staticDir = resolveStaticFrontendDir();
+  const hasStaticApp =
+    process.env.PINEAPPLE_SERVER_ONLY !== '1' &&
+    fs.existsSync(path.join(staticDir, 'index.html'));
   res.json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
-    service: 'Nuvio Companion Backend',
+    service: hasStaticApp ? 'Nuvio Companion Backend' : 'Pineapple+ Standalone Server',
+    architecture: hasStaticApp ? 'unified' : 'standalone-server',
+    clientServed: hasStaticApp,
     capabilities: {
       ffmpeg: ffmpegReady,
       transmux: ffmpegReady,
@@ -7310,23 +7316,27 @@ function resolveStaticFrontendDir(): string {
 
 async function startServer() {
   const isMobileNode = process.env.PINEAPPLE_MOBILE_NODE === '1';
+  const isServerOnlyEnv = process.env.PINEAPPLE_SERVER_ONLY === '1';
   const isCompiledServer =
     isMobileNode ||
+    isServerOnlyEnv ||
     __filename.endsWith('.mjs') ||
     __filename.endsWith('.cjs') ||
     __filename.endsWith('.js');
   const shouldServeCompiledApp = isProd || isCompiledServer;
 
-  if (!shouldServeCompiledApp) {
+  let servingStaticClient = false;
+  if (!shouldServeCompiledApp && !isServerOnlyEnv) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa'
     });
     app.use(vite.middlewares);
+    servingStaticClient = true;
   } else {
     const staticDir = resolveStaticFrontendDir();
-    if (fs.existsSync(path.join(staticDir, 'index.html'))) {
+    if (!isServerOnlyEnv && fs.existsSync(path.join(staticDir, 'index.html'))) {
       app.use('/nodejs', (_req: Request, res: Response) => {
         res.status(404).end();
       });
@@ -7334,15 +7344,34 @@ async function startServer() {
       app.get('*', (_req: Request, res: Response) => {
         res.sendFile(path.join(staticDir, 'index.html'));
       });
+      servingStaticClient = true;
+    } else {
+      app.get('/', (_req: Request, res: Response) => {
+        res.json({
+          service: 'Pineapple+ Standalone Server',
+          status: 'running',
+          architecture: 'standalone-server',
+          healthEndpoint: '/api/health',
+          port: Number((globalThis as any).__pineappleBoundPort || PORT),
+          message: 'Connect your Pineapple+ Client app or Android APK to this server URL.'
+        });
+      });
     }
   }
 
-  const bindHost = isMobileNode ? '127.0.0.1' : '0.0.0.0';
-  const modeLabel = isMobileNode ? 'mobile-apk-node' : shouldServeCompiledApp ? 'compiled' : 'dev';
+  const bindHost = process.env.HOST || '0.0.0.0';
+  const modeLabel = !servingStaticClient
+    ? 'standalone-server'
+    : isMobileNode
+    ? 'mobile-apk-node'
+    : shouldServeCompiledApp
+    ? 'compiled'
+    : 'dev';
 
   const notifyReady = (boundPort: number) => {
     (globalThis as any).__pineappleBoundPort = boundPort;
-    console.log(`[Nuvio Companion] Unified server+app (${modeLabel}) running on http://${bindHost}:${boundPort}`);
+    const prefix = servingStaticClient ? '[Nuvio Companion] Unified server+app' : '[Pineapple Server] Standalone API server';
+    console.log(`${prefix} (${modeLabel}) running on http://${bindHost}:${boundPort}`);
     const readyHook = (globalThis as any).__pineappleMobileServerReady;
     if (typeof readyHook === 'function') {
       readyHook(boundPort);

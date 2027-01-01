@@ -30,12 +30,14 @@ def targetAbiFilters = (project.findProperty("PINEAPPLE_ABI_FILTERS") ?: "arm64-
     .collect { it.trim() }
     .findAll { it }
 
+def customAppId = (project.findProperty("PINEAPPLE_APP_ID") ?: System.getenv("PINEAPPLE_APP_ID") ?: "com.pineapple.nuvio").toString().trim() ?: "com.pineapple.nuvio"
+
 android {
     namespace = "com.pineapple.nuvio"
     compileSdk = rootProject.ext.compileSdkVersion
 
     defaultConfig {
-        applicationId "com.pineapple.nuvio"
+        applicationId customAppId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode(((project.findProperty("PINEAPPLE_VERSION_CODE") ?: System.getenv("ANDROID_VERSION_CODE") ?: "1").toString().trim() ?: "1").toInteger())

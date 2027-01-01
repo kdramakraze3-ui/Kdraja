@@ -1176,6 +1176,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   : 'Leave blank for same-origin Express server or Standalone Client mode.'}
               </span>
               <div className="flex flex-wrap items-center gap-2">
+                {backendConn.isNativeApp && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const localUrl = 'http://127.0.0.1:3000';
+                      setRemoteServerUrlInput(localUrl);
+                      setCustomRemoteServerUrl(localUrl);
+                      setIsTestingBackend(true);
+                      const check = await testBackendConnection(localUrl);
+                      setIsTestingBackend(false);
+                      setBackendTestResult(
+                        check.ok
+                          ? { ok: true, text: `Connected to local Server App (${check.latencyMs}ms)` }
+                          : { ok: false, text: check.error || 'Local Server App not reachable on 127.0.0.1:3000.' }
+                      );
+                      if (check.ok) onRefreshData();
+                    }}
+                    disabled={isTestingBackend}
+                    className="px-3 py-1.5 rounded-lg bg-sky-300/15 hover:bg-sky-300/25 text-sky-200 border border-sky-300/35 cursor-pointer font-medium disabled:opacity-50"
+                  >
+                    Connect Local Server App
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleResetBackendDefault}

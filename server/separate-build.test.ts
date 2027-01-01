@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync, spawn } from 'node:child_process';
 
 const ROOT = process.cwd();
 
@@ -9,6 +10,7 @@ test('package.json defines separate build:app and build:server scripts without e
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(pkg.scripts['build:app']?.includes('--client-only'));
   assert.ok(pkg.scripts['build:server']?.includes('--server-only'));
+  assert.ok(pkg.scripts['build:server-app']?.includes('--server-only'));
   assert.equal(pkg.scripts.start, 'node dist/server.mjs');
   assert.equal(pkg.scripts['build:nodejs'], undefined);
   assert.equal(pkg.dependencies?.['@capawesome/capacitor-nodejs'], undefined);
@@ -54,4 +56,109 @@ test('separate client/server build outputs and synced Android project contain no
     'utf8'
   );
   assert.equal(capPlugins.includes('capawesome-capacitor-nodejs'), false);
+});
+
+test('dist/server-app contains a self-contained server with full 1:1 web app and no secret files', () => {
+  const appDir = path.join(ROOT, 'dist/server-app');
+  for (const rel of [
+    'server.mjs',
+    'start.mjs',
+    'public/index.html',
+    'public/embedded-seed.json',
+    'package.json',
+    '.env.example',
+    'Dockerfile',
+    'docker-compose.yml',
+    'start.sh',
+    'start.bat',
+    'README.md',
+    'server/collections.lock.json',
+  ]) {
+    assert.equal(fs.existsSync(path.join(appDir, rel)), true, `Missing ${rel} in dist/server-app`);
+  }
+
+  assert.equal(fs.existsSync(path.join(appDir, 'data/local_db.json')), false);
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'));
+  assert.equal(pkg.name, 'pineapple-server-app');
+  assert.equal(pkg.type, 'module');
+  assert.ok(pkg.dependencies.express);
+  assert.ok(pkg.dependencies['ffmpeg-static']);
+  assert.equal(pkg.dependencies.react, undefined);
+  assert.equal(pkg.dependencies.vite, undefined);
+  assert.equal(pkg.dependencies['@capacitor/core'], undefined);
+  assert.equal(pkg.dependencies['@capawesome/capacitor-nodejs'], undefined);
+});
+
+test('dist/server-app boots cleanly and serves both 1:1 web app and playback/health endpoints', async () => {
+  const appDir = path.join(ROOT, 'dist/server-app');
+  const child = spawn(process.execPath, ['start.mjs'], {
+    cwd: appDir,
+    env: {
+      ...process.env,
+      PORT: '0',
+      NODE_ENV: 'production',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    const port = await new Promise<number>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        reject(new Error(`Timed out waiting for standalone server boot. Logs:\n${logs}`));
+      }, 15000);
+      let logs = '';
+
+      const onData = (chunk: Buffer) => {
+        logs += chunk.toString('utf8');
+        const match = logs.match(/running on http:\/\/[^:]+:(\d+)/);
+        if (match) {
+          clearTimeout(timeout);
+          resolve(Number(match[1]));
+        }
+      };
+
+      child.stdout.on('data', onData);
+      child.stderr.on('data', onData);
+      child.once('exit', code => {
+        clearTimeout(timeout);
+        reject(new Error(`Standalone server exited early with code ${code}. Logs:\n${logs}`));
+      });
+    });
+
+    const rootRes = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(rootRes.status, 200);
+    const rootHtml = await rootRes.text();
+    assert.match(rootHtml, /<!doctype html|<html/i);
+    assert.match(rootHtml, /Pineapple/i);
+
+    const healthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.status, 'healthy');
+    assert.equal(healthJson.architecture, 'unified');
+    assert.equal(healthJson.clientServed, true);
+    assert.equal(typeof healthJson.capabilities?.transmux, 'boolean');
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise<void>(resolve => {
+      child.once('exit', () => resolve());
+      setTimeout(resolve, 2000);
+    });
+  }
+});
+
+test('Android Server APK CJS Node bundle builds cleanly with safe import.meta.url banner', () => {
+  execSync('node scripts/build.mjs --android-server-apk', { cwd: ROOT, stdio: 'pipe' });
+  const cjsPath = path.join(ROOT, 'dist/public/nodejs/server.cjs');
+  const pkgPath = path.join(ROOT, 'dist/public/nodejs/package.json');
+  assert.equal(fs.existsSync(cjsPath), true);
+  assert.equal(fs.existsSync(pkgPath), true);
+
+  const bannerHead = fs.readFileSync(cjsPath, 'utf8').slice(0, 600);
+  assert.match(bannerHead, /__pineappleImportMetaUrl/);
+  assert.match(bannerHead, /PINEAPPLE_MOBILE_NODE/);
+
+  // Clean up dist/public/nodejs afterward and re-sync pure client assets
+  fs.rmSync(path.join(ROOT, 'dist/public/nodejs'), { recursive: true, force: true });
 });

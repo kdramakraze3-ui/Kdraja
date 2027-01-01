@@ -32,7 +32,7 @@ function findJavaFiles(dir) {
   return results;
 }
 
-function discoverCapacitorPlugins(pkgJson) {
+function discoverCapacitorPlugins(pkgJson, { includeNodejs = false } = {}) {
   const deps = {
     ...(pkgJson.dependencies || {}),
     ...(pkgJson.devDependencies || {}),
@@ -40,7 +40,7 @@ function discoverCapacitorPlugins(pkgJson) {
   const plugins = [];
 
   for (const pkgName of Object.keys(deps)) {
-    if (pkgName === '@capawesome/capacitor-nodejs') continue;
+    if (pkgName === '@capawesome/capacitor-nodejs' && !includeNodejs) continue;
     const pkgRoot = path.resolve(rootDir, 'node_modules', pkgName);
     const pluginPkgPath = path.join(pkgRoot, 'package.json');
     if (!fs.existsSync(pluginPkgPath)) continue;
@@ -133,8 +133,20 @@ function main() {
     throw new Error('android/ directory not found.');
   }
 
+  const cliArgs = new Set(process.argv.slice(2));
+  const includeNodejs = cliArgs.has('--with-nodejs') || process.env.PINEAPPLE_WITH_NODEJS === '1';
+
   const pkgJson = JSON.parse(fs.readFileSync(path.resolve(rootDir, 'package.json'), 'utf8'));
   const capConfig = JSON.parse(fs.readFileSync(path.resolve(rootDir, 'capacitor.config.json'), 'utf8'));
+  const syncedCapConfig = JSON.parse(JSON.stringify(capConfig));
+  if (includeNodejs) {
+    syncedCapConfig.appId = process.env.PINEAPPLE_APP_ID || 'com.pineapple.nuvio.server';
+    syncedCapConfig.appName = process.env.PINEAPPLE_APP_NAME || 'PINEAPPLE+ Server';
+    syncedCapConfig.plugins = {
+      ...(syncedCapConfig.plugins || {}),
+      Nodejs: { nodeDir: 'nodejs' },
+    };
+  }
   const webDirRel = capConfig.webDir || 'dist/public';
   const webDirAbs = path.resolve(rootDir, webDirRel);
   const referencedAiStudioAssets = collectReferencedAiStudioAssets();
@@ -146,10 +158,13 @@ function main() {
     fs.cpSync(webDirAbs, androidPublicDir, {
       recursive: true,
       filter: srcPath => {
+        const rel = toUnixPath(path.relative(webDirAbs, srcPath));
+        if (!includeNodejs && (rel === 'nodejs' || rel.startsWith('nodejs/'))) {
+          return false;
+        }
         const base = path.basename(srcPath);
         if (base.startsWith('Screenshot_')) return false;
         if (base.startsWith('xperience-doom1-2-collections')) return false;
-        const rel = toUnixPath(path.relative(webDirAbs, srcPath));
         if (rel.startsWith('assets/aistudio/')) {
           try {
             if (fs.statSync(srcPath).isDirectory()) return true;
@@ -161,18 +176,18 @@ function main() {
         return true;
       }
     });
-    console.log(`[Android Configure] Synced web assets: ${webDirRel} -> android/app/src/main/assets/public`);
+    console.log(`[Android Configure] Synced web assets: ${webDirRel} -> android/app/src/main/assets/public (nodejs=${includeNodejs ? 'included' : 'excluded'})`);
   } else {
     console.warn(`[Android Configure] Warning: ${webDirRel} does not exist yet. Run "npm run build" before packaging APK/AAB.`);
   }
 
   fs.writeFileSync(
     path.join(androidAssetsDir, 'capacitor.config.json'),
-    `${JSON.stringify(capConfig, null, 2)}\n`,
+    `${JSON.stringify(syncedCapConfig, null, 2)}\n`,
     'utf8'
   );
 
-  const plugins = discoverCapacitorPlugins(pkgJson);
+  const plugins = discoverCapacitorPlugins(pkgJson, { includeNodejs });
   const pluginRegistry = [];
   for (const plugin of plugins) {
     for (const classpath of plugin.classpaths) {
