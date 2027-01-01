@@ -574,12 +574,17 @@ export async function getServerCodecInventory(): Promise<{
 }
 
 export function sanitizeUrlForLog(rawUrl: string): string {
+  const shortenPath = (pathname: string): string => {
+    if (pathname.length <= 120) return pathname;
+    return `${pathname.slice(0, 80)}…[${pathname.length} chars]`;
+  };
   try {
     const u = new URL(rawUrl);
+    const safePath = shortenPath(u.pathname);
     if (u.search) {
-      return `${u.origin}${u.pathname}?[signed/query]`;
+      return `${u.origin}${safePath}?[signed/query]`;
     }
-    return `${u.origin}${u.pathname}`;
+    return `${u.origin}${safePath}`;
   } catch {
     return rawUrl.split('?')[0].slice(0, 120);
   }
@@ -1069,6 +1074,8 @@ async function preflightCandidate(
   const maxRedirects = 5;
   let workerQuotaRetries = 0;
   let rateLimitRetries = 0;
+  let transient5xxRetries = 0;
+  let networkRetries = 0;
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     let parsed: URL;
@@ -1136,7 +1143,7 @@ async function preflightCandidate(
         method: 'GET',
         headers: {
           ...requestHeaders,
-          Range: 'bytes=0-0'
+          Range: transient5xxRetries > 0 ? 'bytes=0-1' : 'bytes=0-0'
         },
         redirect: 'manual',
         signal: controller.signal
@@ -1148,6 +1155,19 @@ async function preflightCandidate(
       if (abortSignal?.aborted) {
         return { ok: false, httpStatus: 499, error: 'Client disconnected' };
       }
+      if (!isTimeout && networkRetries < 1 && !abortSignal?.aborted) {
+        networkRetries += 1;
+        if (isHakunaOrPenguHost && !useAltUa) {
+          delete currentHeaders.Referer;
+          delete currentHeaders.Origin;
+          currentHeaders['User-Agent'] = DEFAULT_USER_AGENT;
+          (currentHeaders as any)['X-Alt-UA'] = '1';
+        }
+        hop = Math.max(-1, hop - 1);
+        await new Promise(r => setTimeout(r, 250));
+        continue;
+      }
+      mirrorHealthTracker.recordFailure(currentUrl);
       return {
         ok: false,
         httpStatus: isTimeout ? 504 : 502,
@@ -1294,6 +1314,25 @@ async function preflightCandidate(
           (currentHeaders as any)['X-Alt-UA'] = '1';
         }
         rateLimitRetries += 1;
+        hop = Math.max(-1, hop - 1);
+        await new Promise(r => setTimeout(r, waitMs));
+        continue;
+      }
+
+      // Retry transient 500/502/503/504 responses (common on PenguPlay / edge CDNs) with short backoff and UA toggle
+      if (
+        (resp.status === 500 || resp.status === 502 || resp.status === 503 || resp.status === 504) &&
+        transient5xxRetries < 2 &&
+        !abortSignal?.aborted
+      ) {
+        if (isHakunaOrPenguHost && transient5xxRetries === 0 && !useAltUa) {
+          delete currentHeaders.Referer;
+          delete currentHeaders.Origin;
+          currentHeaders['User-Agent'] = DEFAULT_USER_AGENT;
+          (currentHeaders as any)['X-Alt-UA'] = '1';
+        }
+        const waitMs = transient5xxRetries === 0 ? 300 : 650;
+        transient5xxRetries += 1;
         hop = Math.max(-1, hop - 1);
         await new Promise(r => setTimeout(r, waitMs));
         continue;
@@ -1458,9 +1497,12 @@ async function preflightUpstream(
       lastFailure = check;
       if (check.httpStatus === 499) return check;
     }
-    if (cacheKey && lastFailure.httpStatus === 429) {
+    if (cacheKey && (lastFailure.httpStatus === 429 || lastFailure.httpStatus === 502 || lastFailure.httpStatus === 504)) {
       if (preflightFailureCache.size > 100) preflightFailureCache.clear();
-      const ttl = Math.min(15_000, Math.max(3_000, lastFailure.retryAfterMs || 8_000));
+      const ttl =
+        lastFailure.httpStatus === 429
+          ? Math.min(15_000, Math.max(3_000, lastFailure.retryAfterMs || 8_000))
+          : 10_000;
       preflightFailureCache.set(cacheKey, { result: lastFailure, expiry: Date.now() + ttl });
     }
     return lastFailure;

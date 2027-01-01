@@ -4,7 +4,8 @@ import {
   parseMp4BufferMetadata,
   registerHlsTransmuxTarget,
   resolveHlsTransmuxTarget,
-  resolveSafeUpstream
+  resolveSafeUpstream,
+  sanitizeUrlForLog
 } from './stream-transmux';
 import { isDirectTokenHubCloudUrl, isHubCloudUrl } from './hubcloud';
 
@@ -122,4 +123,13 @@ test('parseMp4BufferMetadata detects Dolby Vision (dvh1), E-AC-3 (ec-3), and Tru
   assert.equal(parsed.streams[1].channels, 6);
   assert.equal(parsed.streams[2].codec_name, 'truehd');
   assert.equal(parsed.streams[2].channels, 8);
+});
+
+test('sanitizeUrlForLog truncates oversized encrypted PenguPlay path tokens', () => {
+  const longUrl = `https://pengu.uk/play/${'K'.repeat(900)}?token=secret`;
+  const sanitized = sanitizeUrlForLog(longUrl);
+  assert.ok(sanitized.startsWith('https://pengu.uk/play/'));
+  assert.ok(sanitized.includes('chars]'));
+  assert.ok(sanitized.includes('?[signed/query]'));
+  assert.ok(sanitized.length < 180);
 });
