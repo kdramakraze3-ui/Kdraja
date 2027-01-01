@@ -208,6 +208,7 @@ jobs:
       - name: Publish Standalone Server App Release (APK + Portable Server)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_CHANNEL: ${{ github.event.inputs.release_channel || 'stable' }}
         run: |
           STAGE_DIR="/tmp/pineapple-server-final"
@@ -236,17 +237,22 @@ jobs:
             "${CHECKSUMS}" \
             '```')
           ASSETS=("${STAGE_DIR}"/*)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            OLD_ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            OLD_ASSETS=$(gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' 2>/dev/null || true)
             for ASSET in $OLD_ASSETS; do
-              gh release delete-asset "$TAG" "$ASSET" --yes >/dev/null 2>&1 || true
+              gh release delete-asset "$TAG" "$ASSET" --repo "${GITHUB_REPOSITORY}" --yes >/dev/null 2>&1 || true
             done
-            gh release upload "$TAG" "${ASSETS[@]}" --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --target "${GITHUB_REF_NAME:-main}" || true
+            gh release upload "$TAG" "${ASSETS[@]}" --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TITLE" --notes "$NOTES" --target "${GITHUB_REF_NAME:-main}" || true
           else
             gh release create "$TAG" "${ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
               --title "$TITLE" \
               --notes "$NOTES" \
               --prerelease \
               --target "${GITHUB_REF_NAME:-main}"
           fi
+          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          echo "### Standalone Server App Published (${CHANNEL_LABEL})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release page: ${RELEASE_URL}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published ${RELEASE_URL}"
