@@ -919,6 +919,11 @@ export function resolveSafeUpstream(
     }
 
     const signedStorage = isSignedCloudStorageUrl(parsed);
+    const isDramaStream =
+      parsed.hostname.includes('kisskh') ||
+      parsed.hostname.includes('mkvdrama') ||
+      parsed.hostname.includes('onetouchtv') ||
+      parsed.hostname.includes('dramacool');
     const isPenguOrHakuna =
       parsed.hostname.includes('pengu.uk') ||
       parsed.hostname.includes('shegu.net') ||
@@ -927,13 +932,26 @@ export function resolveSafeUpstream(
     const safeHeaders: Record<string, string> = {
       'User-Agent': isPenguOrHakuna
         ? 'Dalvik/2.1.0 (Linux; U; Android 14; Pixel 8 Build/AP1A.240405.002)'
+        : isDramaStream
+        ? 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
         : DEFAULT_USER_AGENT
     };
 
     // Only synthesize Referer/Origin for regular web CDNs; never inject them onto signed R2/S3/MovieBox/Pengu URLs
-    if (!signedStorage && !isPenguOrHakuna) {
+    if (!signedStorage && !isPenguOrHakuna && !isDramaStream) {
       safeHeaders.Referer = `${parsed.origin}/`;
       safeHeaders.Origin = parsed.origin;
+    } else if (isDramaStream) {
+      if (parsed.hostname.includes('kisskh')) {
+        safeHeaders.Referer = 'https://kisskh.co/';
+        safeHeaders.Origin = 'https://kisskh.co';
+      } else if (parsed.hostname.includes('mkvdrama')) {
+        safeHeaders.Referer = 'https://mkvdrama.com/';
+        safeHeaders.Origin = 'https://mkvdrama.com';
+      } else {
+        safeHeaders.Referer = `${parsed.origin}/`;
+        safeHeaders.Origin = parsed.origin;
+      }
     }
 
     Object.assign(safeHeaders, sanitizeHeaderMap(customHeaders));

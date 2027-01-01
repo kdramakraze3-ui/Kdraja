@@ -1286,35 +1286,7 @@
           "configurable": true,
           "configurationRequired": false,
           "adult": false
-        },
-        "resourceDetails": [
-          {
-            "name": "meta",
-            "types": [
-              "movie",
-              "series",
-              "anime"
-            ],
-            "idPrefixes": [
-              "tt",
-              "tmdb:",
-              "tvdb:",
-              "anilist:",
-              "kitsu:",
-              "mal:",
-              "nyaa:",
-              "yukistreams_raw:",
-              "amatsu_raw:",
-              "mkvdrama-",
-              "kisskh-",
-              "onetouchtv-",
-              "viu:",
-              "iqiyi:",
-              "wetv:",
-              "shortdrama:"
-            ]
-          }
-        ]
+        }
       }
     },
     {
